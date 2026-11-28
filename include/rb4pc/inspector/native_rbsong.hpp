@@ -129,6 +129,7 @@ struct NativeRbsongTreeSummary {
 [[nodiscard]] std::string format_native_rbsong_diagnostic_json(const NativeRbsongDiagnostic& diagnostic);
 [[nodiscard]] std::string format_native_rbsong_header_json(const NativeRbsongHeader& header);
 [[nodiscard]] std::string format_native_rbsong_tree_json(const NativeRbsongTreeSummary& tree);
+[[nodiscard]] std::string format_native_rbsong_census_json(const NativeRbsongTreeSummary& tree);
 [[nodiscard]] std::vector<NativeRbsongVenueTrackSummary> summarize_native_rbsong_venue(const NativeRbsongTreeSummary& tree);
 [[nodiscard]] std::string format_native_rbsong_venue_json(const NativeRbsongTreeSummary& tree);
 [[nodiscard]] NativeRbsongVenueTimingSummary correlate_native_rbsong_venue_timing(

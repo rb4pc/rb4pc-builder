@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iomanip>
 #include <limits>
+#include <map>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -525,6 +526,65 @@ std::string format_native_rbsong_tree_json(const NativeRbsongTreeSummary& tree) 
 
 namespace {
 
+struct CensusData {
+    std::size_t resource_count = 0;
+    std::size_t inline_resource_count = 0;
+    std::size_t maximum_depth = 0;
+    std::map<std::string, std::size_t> resource_shapes;
+    std::map<std::string, std::size_t> layer_shapes;
+    std::map<std::string, std::size_t> object_revisions;
+    std::map<std::string, std::size_t> component_shapes;
+    std::map<std::string, std::size_t> property_types;
+    std::map<std::string, std::size_t> inline_types;
+};
+
+void census_layers(const std::vector<NativeRbsongLayerSummary>& layers, CensusData& census) {
+    for (const auto& layer : layers) {
+        const auto shape = "version=" + std::to_string(layer.version) + "|slot=" + std::to_string(layer.file_slot_index) +
+            "|objectLayers=" + std::to_string(layer.total_object_layers) + "|objects=" + std::to_string(layer.objects.size());
+        ++census.layer_shapes[shape];
+        for (const auto& object : layer.objects) {
+            ++census.object_revisions[std::to_string(object.revision)];
+            for (const auto& component : object.components) {
+                const auto component_shape = component.name + "|revision=" + std::to_string(component.revision) +
+                    "|unknown=" + std::to_string(component.unknown) + "|properties=" + std::to_string(component.properties.size());
+                ++census.component_shapes[component_shape];
+                for (const auto& property : component.properties) {
+                    ++census.property_types[component.name + "." + property.name + "|" + property.type];
+                }
+            }
+        }
+    }
+}
+
+void census_header(const NativeRbsongHeader& header, std::size_t layer_count, std::size_t depth, CensusData& census) {
+    ++census.resource_count;
+    census.maximum_depth = std::max(census.maximum_depth, depth);
+    const auto shape = "resource=" + std::to_string(header.resource_version) + "|entity=" + std::to_string(header.entity_version) +
+        "|layers=" + std::to_string(layer_count) + "|v15=" +
+        (header.version_15_field ? std::to_string(*header.version_15_field) : "absent") + "|v16=" +
+        (header.version_16_field ? std::to_string(*header.version_16_field) : "absent");
+    ++census.resource_shapes[shape];
+}
+
+void census_inline(const std::vector<std::vector<NativeRbsongInlineResourceSummary>>& layers, std::size_t depth, CensusData& census) {
+    for (const auto& resources : layers) for (const auto& resource : resources) {
+        ++census.inline_resource_count;
+        ++census.inline_types[resource.type + "|" + resource.path];
+        census_header(resource.header, resource.layers.size(), depth, census);
+        census_layers(resource.layers, census);
+        census_inline(resource.inline_resources, depth + 1, census);
+    }
+}
+
+void write_count_map(std::ostringstream& output, const std::map<std::string, std::size_t>& values) {
+    output << '['; std::size_t index = 0;
+    for (const auto& [value, count] : values) {
+        output << (index++ == 0 ? "" : ",") << "{\"value\":" << quote_json(value) << ",\"count\":" << count << '}';
+    }
+    output << ']';
+}
+
 void collect_venue_tracks(const std::vector<NativeRbsongLayerSummary>& layers,
                           std::vector<NativeRbsongVenueTrackSummary>& tracks) {
     for (const auto& layer : layers) {
@@ -573,6 +633,25 @@ void collect_inline_venue_tracks(
 }
 
 } // namespace
+
+std::string format_native_rbsong_census_json(const NativeRbsongTreeSummary& tree) {
+    CensusData census;
+    census_header(tree.header, tree.layers.size(), 0, census);
+    census_layers(tree.layers, census);
+    census_inline(tree.inline_resources, 1, census);
+    std::ostringstream output;
+    output << "{\n  \"schemaVersion\":1,\n  \"resourceCount\":" << census.resource_count
+           << ",\n  \"inlineResourceCount\":" << census.inline_resource_count
+           << ",\n  \"maximumInlineDepth\":" << census.maximum_depth
+           << ",\n  \"resourceShapes\":"; write_count_map(output, census.resource_shapes);
+    output << ",\n  \"layerShapes\":"; write_count_map(output, census.layer_shapes);
+    output << ",\n  \"objectRevisions\":"; write_count_map(output, census.object_revisions);
+    output << ",\n  \"componentShapes\":"; write_count_map(output, census.component_shapes);
+    output << ",\n  \"propertyTypes\":"; write_count_map(output, census.property_types);
+    output << ",\n  \"inlineTypes\":"; write_count_map(output, census.inline_types);
+    output << "\n}\n";
+    return output.str();
+}
 
 std::vector<NativeRbsongVenueTrackSummary> summarize_native_rbsong_venue(const NativeRbsongTreeSummary& tree) {
     std::vector<NativeRbsongVenueTrackSummary> tracks;

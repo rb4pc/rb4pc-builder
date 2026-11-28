@@ -27,6 +27,18 @@
 #include <iostream>
 
 int main(int argc, char* argv[]) {
+    if (argc == 4 && std::string(argv[2]) == "--census-native-rbsong") {
+        try {
+            const std::filesystem::path output_path = argv[3];
+            if (std::filesystem::exists(output_path)) throw std::runtime_error("rbsong census report already exists");
+            const auto tree = rb4pc::inspector::read_native_rbsong_tree(argv[1]);
+            std::ofstream output(output_path, std::ios::binary);
+            output << rb4pc::inspector::format_native_rbsong_census_json(tree);
+            if (!output) throw std::runtime_error("could not write rbsong census report");
+            std::cout << "RBSong census: " << output_path.string() << '\n';
+            return 0;
+        } catch (const std::exception& error) { std::cerr << "rb4pc-builder: " << error.what() << '\n'; return 1; }
+    }
     if (argc == 4 && std::string(argv[2]) == "--diagnose-native-rbsong") {
         try {
             const std::filesystem::path output_path = argv[3];
@@ -558,6 +570,7 @@ int main(int argc, char* argv[]) {
         std::cerr << "   or: " << argv[0] << " <file.mogg> --write-native-moggsong <file.rbmid> <new-output.moggsong_dta_pc>\n";
         std::cerr << "   or: " << argv[0] << " <input.rbsong> --inspect-native-rbsong <report.json>\n";
         std::cerr << "   or: " << argv[0] << " <input.rbsong> --diagnose-native-rbsong <report.json>\n";
+        std::cerr << "   or: " << argv[0] << " <input.rbsong> --census-native-rbsong <report.json>\n";
         std::cerr << "   or: " << argv[0] << " <input.rbsong> --inspect-rbsong-venue <report.json>\n";
         std::cerr << "   or: " << argv[0] << " <input.rbsong> --classify-rbsong-venue <report.json>\n";
         std::cerr << "   or: " << argv[0] << " <input.rbsong> --correlate-rbsong-midi <input.mid> <report.json>\n";
