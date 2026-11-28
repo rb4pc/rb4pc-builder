@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(RB4PC VERSION 0.2440.0 LANGUAGES CXX)
+project(RB4PC VERSION 0.2480.0 LANGUAGES CXX)
 
 option(RB4PC_BUILD_TESTS "Build RB4PC tests" ON)
 
@@ -77,6 +77,7 @@ add_library(rb4pc_inspection
     src/runtime/interactive_song.cpp
     src/runtime/five_fret_chart.cpp
     src/runtime/timed_chart.cpp
+    src/runtime/venue_timeline.cpp
     src/runtime/five_fret_gameplay.cpp
     src/runtime/note_highway.cpp
     src/runtime/five_fret_input.cpp

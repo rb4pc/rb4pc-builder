@@ -20,12 +20,28 @@
 #include "rb4pc/inspector/native_csv.hpp"
 #include "rb4pc/inspector/native_rbsong.hpp"
 #include "rb4pc/inspector/payload_catalog.hpp"
+#include "rb4pc/runtime/venue_timeline.hpp"
 
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 
 int main(int argc, char* argv[]) {
+    if (argc == 5 && std::string(argv[2]) == "--build-rbsong-venue-timeline") {
+        try {
+            const std::filesystem::path output_path = argv[4];
+            if (std::filesystem::exists(output_path)) throw std::runtime_error("rbsong venue timeline report already exists");
+            const auto tree = rb4pc::inspector::read_native_rbsong_tree(argv[1]);
+            const auto midi = rb4pc::runtime::parse_standard_midi(argv[3]);
+            const auto timeline = rb4pc::runtime::build_venue_timeline(tree, midi);
+            std::ofstream output(output_path, std::ios::binary);
+            output << rb4pc::runtime::format_venue_timeline_json(timeline);
+            if (!output) throw std::runtime_error("could not write rbsong venue timeline report");
+            std::cout << "RBSong venue timeline: " << output_path.string()
+                      << "\nEvents: " << timeline.events.size() << '\n';
+            return 0;
+        } catch (const std::exception& error) { std::cerr << "rb4pc-builder: " << error.what() << '\n'; return 1; }
+    }
     if (argc == 5 && std::string(argv[2]) == "--correlate-rbsong-midi") {
         try {
             const std::filesystem::path output_path = argv[4];
@@ -515,6 +531,7 @@ int main(int argc, char* argv[]) {
         std::cerr << "   or: " << argv[0] << " <input.rbsong> --inspect-native-rbsong <report.json>\n";
         std::cerr << "   or: " << argv[0] << " <input.rbsong> --inspect-rbsong-venue <report.json>\n";
         std::cerr << "   or: " << argv[0] << " <input.rbsong> --correlate-rbsong-midi <input.mid> <report.json>\n";
+        std::cerr << "   or: " << argv[0] << " <input.rbsong> --build-rbsong-venue-timeline <input.mid> <report.json>\n";
         std::cerr << "   or: " << argv[0] << " <input.csv_pc> --inspect-native-csv <report.json>\n";
         std::cerr << "   or: " << argv[0] << " <input.songdta_pc> --inspect-native-songdata <report.json>\n";
         std::cerr << "   or: " << argv[0] << " <input.songdta_pc> --roundtrip-native-songdata <new-output.songdta_pc>\n";

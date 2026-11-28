@@ -27,6 +27,7 @@
 #include "rb4pc/runtime/shell_render.hpp"
 #include "rb4pc/runtime/midi_parser.hpp"
 #include "rb4pc/runtime/rbmid_parser.hpp"
+#include "rb4pc/runtime/venue_timeline.hpp"
 #include "rb4pc/runtime/five_fret_import.hpp"
 #include "rb4pc/runtime/mogg_parser.hpp"
 #include "rb4pc/runtime/mogg_mix.hpp"
@@ -613,6 +614,15 @@ int main() {
     const auto track_midi_summary = rb4pc::runtime::parse_standard_midi(track_midi_path);
     const auto native_rbsong_timing = rb4pc::inspector::correlate_native_rbsong_venue_timing(native_rbsong_tree, track_midi_summary);
     const auto native_rbsong_timing_json = rb4pc::inspector::format_native_rbsong_venue_timing_json(native_rbsong_tree, track_midi_summary);
+    const auto venue_timeline = rb4pc::runtime::build_venue_timeline(native_rbsong_tree, track_midi_summary);
+    const auto venue_timeline_json = rb4pc::runtime::format_venue_timeline_json(venue_timeline);
+    rb4pc::runtime::VenueEventScheduler venue_scheduler(venue_timeline);
+    const auto venue_first_dispatch = venue_scheduler.advance_to(0.5);
+    bool venue_backward_rejected = false;
+    try { (void)venue_scheduler.advance_to(0.4); } catch (const std::runtime_error&) { venue_backward_rejected = true; }
+    venue_scheduler.seek(0.5);
+    const auto venue_second_dispatch = venue_scheduler.advance_to(1.0);
+    venue_scheduler.reset();
     const auto imported_five_fret = rb4pc::runtime::import_five_fret_midi(
         track_midi_path, "Test", rb4pc::runtime::ChartDifficulty::easy);
     const auto rbmid_header = rb4pc::runtime::parse_rbmid_header(rbmid_path);
@@ -965,6 +975,12 @@ int main() {
                          native_rbsong_timing.midi_event_tick_match_count == 1 &&
                          native_rbsong_timing.maximum_tick_residual == 0.0 &&
                          native_rbsong_timing_json.find("\"allKeysOnMidiTickGrid\":true" ) != std::string::npos &&
+                         venue_timeline.events.size() == 2 && venue_timeline.events[0].value == "verse" &&
+                         venue_timeline.events[0].seconds == 0.5 && venue_timeline.events[1].seconds == 1.0 &&
+                         venue_timeline_json.find("\"timeUnit\":\"quarter-note\"" ) != std::string::npos &&
+                         venue_first_dispatch.size() == 1 && venue_second_dispatch.size() == 1 &&
+                         venue_backward_rejected &&
+                         venue_scheduler.pending_event_count() == 2 &&
                          native_rbsong_tree.inline_resources.size() == 1 && native_rbsong_tree.inline_resources[0].empty() &&
                          native_rbsong_json.find("\"entityVersion\":20") != std::string::npos,
                      "native rbsong structural header reader mismatch");
