@@ -27,6 +27,20 @@
 #include <iostream>
 
 int main(int argc, char* argv[]) {
+    if (argc == 4 && std::string(argv[2]) == "--classify-rbsong-venue") {
+        try {
+            const std::filesystem::path output_path = argv[3];
+            if (std::filesystem::exists(output_path)) throw std::runtime_error("rbsong venue classification report already exists");
+            const auto tree = rb4pc::inspector::read_native_rbsong_tree(argv[1]);
+            const auto properties = rb4pc::runtime::classify_venue_properties(tree);
+            std::ofstream output(output_path, std::ios::binary);
+            output << rb4pc::runtime::format_venue_property_classification_json(tree);
+            if (!output) throw std::runtime_error("could not write rbsong venue classification report");
+            std::cout << "RBSong venue classification: " << output_path.string()
+                      << "\nProperties: " << properties.size() << '\n';
+            return 0;
+        } catch (const std::exception& error) { std::cerr << "rb4pc-builder: " << error.what() << '\n'; return 1; }
+    }
     if (argc == 5 && std::string(argv[2]) == "--build-rbsong-venue-timeline") {
         try {
             const std::filesystem::path output_path = argv[4];
@@ -530,6 +544,7 @@ int main(int argc, char* argv[]) {
         std::cerr << "   or: " << argv[0] << " <file.mogg> --write-native-moggsong <file.rbmid> <new-output.moggsong_dta_pc>\n";
         std::cerr << "   or: " << argv[0] << " <input.rbsong> --inspect-native-rbsong <report.json>\n";
         std::cerr << "   or: " << argv[0] << " <input.rbsong> --inspect-rbsong-venue <report.json>\n";
+        std::cerr << "   or: " << argv[0] << " <input.rbsong> --classify-rbsong-venue <report.json>\n";
         std::cerr << "   or: " << argv[0] << " <input.rbsong> --correlate-rbsong-midi <input.mid> <report.json>\n";
         std::cerr << "   or: " << argv[0] << " <input.rbsong> --build-rbsong-venue-timeline <input.mid> <report.json>\n";
         std::cerr << "   or: " << argv[0] << " <input.csv_pc> --inspect-native-csv <report.json>\n";

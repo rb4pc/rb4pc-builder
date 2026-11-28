@@ -20,6 +20,18 @@ struct VenueTimelineEvent {
     std::size_t source_key_index = 0;
 };
 
+struct VenuePropertyClassification {
+    std::string property_name;
+    std::string behavior_candidate;
+    std::string confidence;
+    std::string rationale;
+    std::size_t track_count = 0;
+    std::size_t key_count = 0;
+    std::size_t distinct_value_count = 0;
+    std::size_t adjacent_repeat_count = 0;
+    std::size_t starts_at_or_before_zero_count = 0;
+};
+
 struct VenueTimeline {
     std::uint16_t midi_division = 0;
     std::vector<VenueTimelineEvent> events;
@@ -29,6 +41,10 @@ struct VenueTimeline {
     const inspector::NativeRbsongTreeSummary& tree,
     const MidiFileSummary& midi);
 [[nodiscard]] std::string format_venue_timeline_json(const VenueTimeline& timeline);
+[[nodiscard]] std::vector<VenuePropertyClassification> classify_venue_properties(
+    const inspector::NativeRbsongTreeSummary& tree);
+[[nodiscard]] std::string format_venue_property_classification_json(
+    const inspector::NativeRbsongTreeSummary& tree);
 
 class VenueEventScheduler {
 public:

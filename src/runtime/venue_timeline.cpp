@@ -4,6 +4,8 @@
 #include <bit>
 #include <cmath>
 #include <iomanip>
+#include <map>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <utility>
@@ -82,6 +84,80 @@ std::string format_venue_timeline_json(const VenueTimeline& timeline) {
                << ",\"value\":" << quote_json(event.value)
                << ",\"sourceTrackIndex\":" << event.source_track_index
                << ",\"sourceKeyIndex\":" << event.source_key_index << '}';
+    }
+    output << "\n  ]\n}\n";
+    return output.str();
+}
+
+std::vector<VenuePropertyClassification> classify_venue_properties(
+    const inspector::NativeRbsongTreeSummary& tree) {
+    struct Aggregate {
+        VenuePropertyClassification result;
+        std::set<std::string> values;
+    };
+    std::map<std::string, Aggregate> properties;
+    for (const auto& track : inspector::summarize_native_rbsong_venue(tree)) {
+        auto& aggregate = properties[track.property_name];
+        aggregate.result.property_name = track.property_name;
+        ++aggregate.result.track_count;
+        aggregate.result.key_count += track.symbol_keys.size();
+        if (!track.symbol_keys.empty() && track.symbol_keys.front().frame <= 0.0F) {
+            ++aggregate.result.starts_at_or_before_zero_count;
+        }
+        for (std::size_t index = 0; index < track.symbol_keys.size(); ++index) {
+            aggregate.values.insert(track.symbol_keys[index].value);
+            if (index != 0 && track.symbol_keys[index].value == track.symbol_keys[index - 1].value) {
+                ++aggregate.result.adjacent_repeat_count;
+            }
+        }
+    }
+    std::vector<VenuePropertyClassification> result;
+    result.reserve(properties.size());
+    for (auto& [name, aggregate] : properties) {
+        auto& classification = aggregate.result;
+        classification.distinct_value_count = aggregate.values.size();
+        if (name == "lightpreset_keyframe" || name == "world_event") {
+            classification.behavior_candidate = "momentary-command";
+            classification.confidence = name == "lightpreset_keyframe" ? "high" : "moderate";
+            classification.rationale = name == "lightpreset_keyframe"
+                ? "command vocabulary (first/next/prev) and repeated adjacent commands"
+                : "event vocabulary (verse/chorus/bonusfx/none) aligned with MIDI text events";
+        } else if (name == "pattern_keys") {
+            classification.behavior_candidate = "authoring-marker";
+            classification.confidence = "moderate";
+            classification.rationale = "start/end and named pattern-marker vocabulary";
+        } else if (name == "manual_cams") {
+            classification.behavior_candidate = "unclassified";
+            classification.confidence = "insufficient-corpus";
+            classification.rationale = "observed in only one strict corpus record";
+        } else {
+            classification.behavior_candidate = "persistent-step-state";
+            classification.confidence = "structural-candidate";
+            classification.rationale = "symbol-key track selects a discrete value until another key replaces it";
+        }
+        result.push_back(std::move(classification));
+    }
+    return result;
+}
+
+std::string format_venue_property_classification_json(
+    const inspector::NativeRbsongTreeSummary& tree) {
+    const auto classifications = classify_venue_properties(tree);
+    std::ostringstream output;
+    output << "{\n  \"schemaVersion\":1,\n  \"classificationStatus\":\"candidate-not-renderer-contract\","
+           << "\n  \"propertyCount\":" << classifications.size() << ",\n  \"properties\":[";
+    for (std::size_t index = 0; index < classifications.size(); ++index) {
+        const auto& property = classifications[index];
+        output << (index == 0 ? "\n" : ",\n")
+               << "    {\"propertyName\":" << quote_json(property.property_name)
+               << ",\"behaviorCandidate\":" << quote_json(property.behavior_candidate)
+               << ",\"confidence\":" << quote_json(property.confidence)
+               << ",\"rationale\":" << quote_json(property.rationale)
+               << ",\"trackCount\":" << property.track_count
+               << ",\"keyCount\":" << property.key_count
+               << ",\"distinctValueCount\":" << property.distinct_value_count
+               << ",\"adjacentRepeatCount\":" << property.adjacent_repeat_count
+               << ",\"startsAtOrBeforeZeroCount\":" << property.starts_at_or_before_zero_count << '}';
     }
     output << "\n  ]\n}\n";
     return output.str();

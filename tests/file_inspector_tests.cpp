@@ -614,6 +614,8 @@ int main() {
     const auto track_midi_summary = rb4pc::runtime::parse_standard_midi(track_midi_path);
     const auto native_rbsong_timing = rb4pc::inspector::correlate_native_rbsong_venue_timing(native_rbsong_tree, track_midi_summary);
     const auto native_rbsong_timing_json = rb4pc::inspector::format_native_rbsong_venue_timing_json(native_rbsong_tree, track_midi_summary);
+    const auto venue_classification = rb4pc::runtime::classify_venue_properties(native_rbsong_tree);
+    const auto venue_classification_json = rb4pc::runtime::format_venue_property_classification_json(native_rbsong_tree);
     const auto venue_timeline = rb4pc::runtime::build_venue_timeline(native_rbsong_tree, track_midi_summary);
     const auto venue_timeline_json = rb4pc::runtime::format_venue_timeline_json(venue_timeline);
     rb4pc::runtime::VenueEventScheduler venue_scheduler(venue_timeline);
@@ -975,6 +977,9 @@ int main() {
                          native_rbsong_timing.midi_event_tick_match_count == 1 &&
                          native_rbsong_timing.maximum_tick_residual == 0.0 &&
                          native_rbsong_timing_json.find("\"allKeysOnMidiTickGrid\":true" ) != std::string::npos &&
+                         venue_classification.size() == 1 && venue_classification[0].property_name == "world_event" &&
+                         venue_classification[0].behavior_candidate == "momentary-command" &&
+                         venue_classification_json.find("\"classificationStatus\":\"candidate-not-renderer-contract\"" ) != std::string::npos &&
                          venue_timeline.events.size() == 2 && venue_timeline.events[0].value == "verse" &&
                          venue_timeline.events[0].seconds == 0.5 && venue_timeline.events[1].seconds == 1.0 &&
                          venue_timeline_json.find("\"timeUnit\":\"quarter-note\"" ) != std::string::npos &&
