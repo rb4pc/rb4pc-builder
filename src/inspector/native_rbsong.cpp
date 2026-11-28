@@ -1,6 +1,7 @@
 #include "rb4pc/inspector/native_rbsong.hpp"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <fstream>
@@ -650,6 +651,28 @@ std::string format_native_rbsong_census_json(const NativeRbsongTreeSummary& tree
     output << ",\n  \"propertyTypes\":"; write_count_map(output, census.property_types);
     output << ",\n  \"inlineTypes\":"; write_count_map(output, census.inline_types);
     output << "\n}\n";
+    return output.str();
+}
+
+std::string format_native_rbsong_writer_readiness_json(const NativeRbsongTreeSummary& tree) {
+    const auto census_json = format_native_rbsong_census_json(tree);
+    const std::array<std::pair<std::string_view, std::string_view>, 6> blockers{{
+        {"layer-envelope-field", "entity layer version-23+ field is consumed but not preserved"},
+        {"tombstone-payload", "revision-3+ empty-object payload fields are consumed but not preserved"},
+        {"inline-envelope", "inline marker and marker fields are consumed but not preserved"},
+        {"type-descriptor", "raw recursive type codes are rendered canonically but not retained as a writable model"},
+        {"general-property-values", "most decoded values are retained as JSON text rather than typed writable values"},
+        {"consumer-validation", "no independently validated native RBSong writer/consumer round-trip exists"}
+    }};
+    std::ostringstream output;
+    output << "{\n  \"schemaVersion\":1,\n  \"strictReadable\":true,\n  \"losslessModel\":false,"
+           << "\n  \"writerReady\":false,\n  \"blockerCount\":" << blockers.size()
+           << ",\n  \"blockers\":[";
+    for (std::size_t index = 0; index < blockers.size(); ++index) {
+        output << (index == 0 ? "" : ",") << "{\"code\":" << quote_json(blockers[index].first)
+               << ",\"reason\":" << quote_json(blockers[index].second) << '}';
+    }
+    output << "],\n  \"inputCensus\":" << census_json.substr(0, census_json.size() - 1) << "\n}\n";
     return output.str();
 }
 
