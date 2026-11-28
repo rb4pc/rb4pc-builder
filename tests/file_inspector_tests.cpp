@@ -214,7 +214,12 @@ int main() {
     append_u32(native_rbsong_bytes, 0); append_u32(native_rbsong_bytes, 20);
     append_u32(native_rbsong_bytes, 1); append_u32(native_rbsong_bytes, 20); append_u32(native_rbsong_bytes, 0);
     native_rbsong_bytes.push_back(1); native_rbsong_bytes.push_back(0);
-    append_u32(native_rbsong_bytes, 1); append_u32(native_rbsong_bytes, 0xffffffffU);
+    append_u32(native_rbsong_bytes, 1); append_u32(native_rbsong_bytes, 0);
+    append_u32(native_rbsong_bytes, 2); append_string(native_rbsong_bytes, "root"); append_u32(native_rbsong_bytes, 1);
+    append_string(native_rbsong_bytes, "Test"); append_string(native_rbsong_bytes, "Test");
+    append_u32(native_rbsong_bytes, 3); append_u64(native_rbsong_bytes, 0); append_u32(native_rbsong_bytes, 1);
+    append_string(native_rbsong_bytes, "answer"); append_u32(native_rbsong_bytes, 3); append_u32(native_rbsong_bytes, 42);
+    append_u32(native_rbsong_bytes, 0); append_u32(native_rbsong_bytes, 0);
     write_file(native_rbsong_path, std::string(native_rbsong_bytes.begin(), native_rbsong_bytes.end()));
     const auto native_rbsong = rb4pc::inspector::read_native_rbsong_header(native_rbsong_path);
     const auto native_rbsong_tree = rb4pc::inspector::read_native_rbsong_tree(native_rbsong_path);
@@ -931,8 +936,12 @@ int main() {
                          native_rbsong.inline_layer_names[0].empty() && !native_rbsong.version_15_field &&
                          !native_rbsong.version_16_field &&
                          native_rbsong_tree.layers.size() == 1 && native_rbsong_tree.layers[0].objects.size() == 1 &&
-                         native_rbsong_tree.layers[0].objects[0].sentinel &&
-                         native_rbsong_json.find("\"entityVersion\": 20") != std::string::npos,
+                         native_rbsong_tree.layers[0].objects[0].name == "root" &&
+                         native_rbsong_tree.layers[0].objects[0].components.size() == 1 &&
+                         native_rbsong_tree.layers[0].objects[0].components[0].properties.size() == 1 &&
+                         native_rbsong_tree.layers[0].objects[0].components[0].properties[0].value_json == "42" &&
+                         native_rbsong_tree.inline_resources.size() == 1 && native_rbsong_tree.inline_resources[0].empty() &&
+                         native_rbsong_json.find("\"entityVersion\":20") != std::string::npos,
                      "native rbsong structural header reader mismatch");
     passed &= expect(native_csv.version == 1 && native_csv.encoding == 2 && native_csv.separator == ',' &&
                          native_csv.headers == std::vector<std::string>({"A", "B"}) && native_csv.rows.size() == 1 &&

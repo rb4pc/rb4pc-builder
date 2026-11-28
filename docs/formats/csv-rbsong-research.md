@@ -46,16 +46,17 @@ The loose version-14 sample also round-trips byte for byte through LibForge: 949
 rb4pc-builder <input.rbsong> --inspect-native-rbsong <report.json>
 ```
 
-Version 0.2320.0 adds an independent structural tree reader for the verified single-layer layout. It walks entity layers, game objects, empty/sentinel entries, components, property definitions, recursive struct/array type descriptors, and every observed value encoding to preserve stream alignment. Reports expose names and type shapes, but deliberately do not expose or assign semantics to property values yet.
+Version 0.2320.0 added the independent structural tree reader. Version 0.2360.0 now preserves values as typed JSON and recursively reads inline entity resources. Supported observed value encodings include floats, signed and unsigned integers, booleans, symbols, resource paths, colors, game-object identifiers, `DrivenProp`, structs, and arrays. Values are reported exactly as stored; their names are not treated as proof of gameplay semantics.
 
-Across the 76-record installed corpus, 70 records parse completely into eight observed structural shapes spanning resource versions 14–17, entity/layer versions 20, 23, and 30, two or four object slots, and 31–34 root property definitions. Every parsed root contains the four components `Editor`, `EntityHeader`, `RBSongMetadata`, and `RBVenueAuthoring`. Six tutorial records are rejected because their component counts become impossible at the same point where LibForge fails with an arithmetic overflow; they are retained as an explicit unsupported/corrupt cohort rather than guessed through.
+The installed version-17 validation record contains one inline `PropAnimResource` at `venue_authoring_data`, with entity/layer version 30 and 24 objects. The loose version-14 record contains the equivalent version-14/entity-20 resource with 23 objects. Both resources finish at the exact end of their input, contain no nested inline resources, and match the object/component/property shapes independently recovered through LibForge.
 
-Inline-resource payloads are still outside RB4PC's tree report, and no `rbsong` writer is claimed.
+Strict end-to-end parsing succeeds for 68 of 76 installed records across seven measured outer/inline shapes. Six tutorial records remain rejected at the same invalid component counts where LibForge raises arithmetic overflow. `panama.rbsong` and `tutorial_maps2.rbsong` are also rejected because they declare strings larger than the remaining file; LibForge tolerates these truncated reads, but RB4PC keeps the strict bounds check and classifies them as malformed outliers.
+
+No `rbsong` writer or gameplay interpretation of the reported values is claimed.
 
 ## Next evidence steps
 
-1. Run the logical CSV reader across the complete 65-record corpus and classify schema shapes.
-2. Validate tree/component/property shapes across the complete 76-record `rbsong` corpus.
-3. Decode and classify inline resources and property values without assigning unsupported meanings.
-4. Add semantic readers only after independent cross-sample validation.
-5. Add writers only after byte-level and consumer-level validation of every supported structure.
+1. Correlate repeated `PropAnimResource` property values across the 68 strict records.
+2. Determine whether the eight malformed/outlier records have a distinct valid variant or damaged authoring data.
+3. Add semantic readers only after independent cross-sample validation.
+4. Add writers only after byte-level and consumer-level validation of every supported structure.

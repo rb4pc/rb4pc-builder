@@ -20,6 +20,7 @@ struct NativeRbsongHeader {
 struct NativeRbsongPropertySummary {
     std::string name;
     std::string type;
+    std::string value_json;
 };
 
 struct NativeRbsongComponentSummary {
@@ -46,9 +47,18 @@ struct NativeRbsongLayerSummary {
     std::vector<NativeRbsongObjectSummary> objects;
 };
 
+struct NativeRbsongInlineResourceSummary {
+    std::string type;
+    std::string path;
+    NativeRbsongHeader header;
+    std::vector<NativeRbsongLayerSummary> layers;
+    std::vector<std::vector<NativeRbsongInlineResourceSummary>> inline_resources;
+};
+
 struct NativeRbsongTreeSummary {
     NativeRbsongHeader header;
     std::vector<NativeRbsongLayerSummary> layers;
+    std::vector<std::vector<NativeRbsongInlineResourceSummary>> inline_resources;
 };
 
 [[nodiscard]] NativeRbsongHeader read_native_rbsong_header(const std::filesystem::path& path);

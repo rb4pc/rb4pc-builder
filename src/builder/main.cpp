@@ -38,7 +38,8 @@ int main(int argc, char* argv[]) {
             std::cout << "Native rbsong report: " << output_path.string()
                       << "\nResource version: " << header.resource_version
                       << "\nEntity version: " << header.entity_version
-                      << "\nLayers: " << tree.layers.size() << '\n';
+                      << "\nLayers: " << tree.layers.size()
+                      << "\nInline resource layers: " << tree.inline_resources.size() << '\n';
             return 0;
         } catch (const std::exception& error) { std::cerr << "rb4pc-builder: " << error.what() << '\n'; return 1; }
     }
