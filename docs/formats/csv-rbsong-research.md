@@ -59,6 +59,6 @@ No `rbsong` writer or gameplay interpretation of the reported values is claimed.
 ## Next evidence steps
 
 1. Classify stateful, momentary, and interpolated venue properties before connecting scheduled events to rendering.
-2. Determine whether the eight malformed/outlier records have a distinct valid variant or damaged authoring data.
+2. Measure version-gated and unknown fields across every strict structural shape.
 3. Add runtime venue semantics only after independent cross-sample validation.
 4. Add writers only after byte-level and consumer-level validation of every supported structure.

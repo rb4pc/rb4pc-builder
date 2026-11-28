@@ -271,8 +271,13 @@ NativeRbsongObjectSummary read_object(std::istream& input, std::int32_t layer_ve
         if (object.revision >= 4) static_cast<void>(read_i32(input, "empty object field"));
         return object;
     }
+    const auto component_count_offset = input.tellg();
     const auto component_count = read_u32(input, "component count");
-    if (component_count > 100000) throw std::runtime_error("rbsong component count is unreasonably large");
+    if (component_count > 100000) {
+        throw std::runtime_error("rbsong component count " + std::to_string(component_count) +
+                                 " is unreasonably large at offset " +
+                                 std::to_string(static_cast<std::uint64_t>(component_count_offset)));
+    }
     object.components.reserve(component_count);
     for (std::uint32_t index = 0; index < component_count; ++index) {
         object.components.push_back(read_component(input, object.revision, layer_version));
@@ -425,6 +430,72 @@ NativeRbsongTreeSummary read_native_rbsong_tree(const std::filesystem::path& pat
     return result;
 }
 
+NativeRbsongDiagnostic diagnose_native_rbsong(const std::filesystem::path& path) {
+    NativeRbsongDiagnostic result;
+    if (!std::filesystem::is_regular_file(path)) {
+        result.failure_category = "not-a-file";
+        result.failure_message = "rbsong path is not a regular file";
+        return result;
+    }
+    result.file_size = std::filesystem::file_size(path);
+    try { result.header = read_native_rbsong_header(path); }
+    catch (const std::exception& error) {
+        result.failure_category = "invalid-header";
+        result.failure_message = error.what();
+        return result;
+    }
+    try {
+        static_cast<void>(read_native_rbsong_tree(path));
+        result.strict_valid = true;
+        return result;
+    } catch (const std::exception& error) {
+        result.failure_message = error.what();
+        const std::string message = error.what();
+        if (message.find("ended while reading a string") != std::string::npos) result.failure_category = "truncated-string";
+        else if (message.find("unreasonably large") != std::string::npos || message.find("count is invalid") != std::string::npos) result.failure_category = "impossible-count";
+        else if (message.find("unsupported") != std::string::npos) result.failure_category = "unsupported-structure";
+        else if (message.find("trailing bytes") != std::string::npos) result.failure_category = "trailing-data";
+        else result.failure_category = "strict-parse-failure";
+        const auto parse_number_after = [&message](std::string_view marker) -> std::optional<std::uint64_t> {
+            const auto marker_position = message.find(marker);
+            if (marker_position == std::string::npos) return std::nullopt;
+            const auto number_start = marker_position + marker.size();
+            const auto number_end = message.find_first_not_of("0123456789", number_start);
+            if (number_start == number_end) return std::nullopt;
+            try { return std::stoull(message.substr(number_start, number_end - number_start)); }
+            catch (const std::exception&) { return std::nullopt; }
+        };
+        result.failure_offset = parse_number_after("at offset ");
+        if (result.failure_category == "truncated-string") result.declared_value = parse_number_after("string of ");
+        else if (result.failure_category == "impossible-count") result.declared_value = parse_number_after("component count ");
+        if (result.failure_offset && *result.failure_offset + 4 <= result.file_size) {
+            result.remaining_after_field = result.file_size - (*result.failure_offset + 4);
+        }
+        return result;
+    }
+}
+
+std::string format_native_rbsong_diagnostic_json(const NativeRbsongDiagnostic& diagnostic) {
+    std::ostringstream output;
+    output << "{\n  \"schemaVersion\":1,\n  \"fileSize\":" << diagnostic.file_size
+           << ",\n  \"strictValid\":" << (diagnostic.strict_valid ? "true" : "false")
+           << ",\n  \"failureCategory\":" << quote_json(diagnostic.failure_category)
+           << ",\n  \"failureMessage\":" << quote_json(diagnostic.failure_message)
+           << ",\n  \"failureOffset\":";
+    if (diagnostic.failure_offset) output << *diagnostic.failure_offset; else output << "null";
+    output << ",\n  \"declaredValue\":";
+    if (diagnostic.declared_value) output << *diagnostic.declared_value; else output << "null";
+    output << ",\n  \"remainingAfterField\":";
+    if (diagnostic.remaining_after_field) output << *diagnostic.remaining_after_field; else output << "null";
+    output << ",\n  \"header\":";
+    if (!diagnostic.header) output << "null";
+    else output << "{\"resourceVersion\":" << diagnostic.header->resource_version
+                << ",\"entityVersion\":" << diagnostic.header->entity_version
+                << ",\"entityOffset\":" << diagnostic.header->entity_offset
+                << ",\"inlineLayerCount\":" << diagnostic.header->inline_layer_names.size() << '}';
+    output << "\n}\n";
+    return output.str();
+}
 std::string format_native_rbsong_header_json(const NativeRbsongHeader& header) {
     std::ostringstream output;
     output << "{\n  \"schemaVersion\":1,\n  \"resourceVersion\":" << header.resource_version

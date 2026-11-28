@@ -106,6 +106,17 @@ struct NativeRbsongVenueTimingSummary {
     std::vector<NativeRbsongVenueTimingTrackSummary> tracks;
 };
 
+struct NativeRbsongDiagnostic {
+    std::uintmax_t file_size = 0;
+    std::optional<NativeRbsongHeader> header;
+    bool strict_valid = false;
+    std::string failure_category;
+    std::string failure_message;
+    std::optional<std::uint64_t> failure_offset;
+    std::optional<std::uint64_t> declared_value;
+    std::optional<std::uint64_t> remaining_after_field;
+};
+
 struct NativeRbsongTreeSummary {
     NativeRbsongHeader header;
     std::vector<NativeRbsongLayerSummary> layers;
@@ -114,6 +125,8 @@ struct NativeRbsongTreeSummary {
 
 [[nodiscard]] NativeRbsongHeader read_native_rbsong_header(const std::filesystem::path& path);
 [[nodiscard]] NativeRbsongTreeSummary read_native_rbsong_tree(const std::filesystem::path& path);
+[[nodiscard]] NativeRbsongDiagnostic diagnose_native_rbsong(const std::filesystem::path& path);
+[[nodiscard]] std::string format_native_rbsong_diagnostic_json(const NativeRbsongDiagnostic& diagnostic);
 [[nodiscard]] std::string format_native_rbsong_header_json(const NativeRbsongHeader& header);
 [[nodiscard]] std::string format_native_rbsong_tree_json(const NativeRbsongTreeSummary& tree);
 [[nodiscard]] std::vector<NativeRbsongVenueTrackSummary> summarize_native_rbsong_venue(const NativeRbsongTreeSummary& tree);

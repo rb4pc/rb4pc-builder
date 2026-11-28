@@ -232,6 +232,8 @@ int main() {
     write_file(native_rbsong_path, std::string(native_rbsong_bytes.begin(), native_rbsong_bytes.end()));
     const auto native_rbsong = rb4pc::inspector::read_native_rbsong_header(native_rbsong_path);
     const auto native_rbsong_tree = rb4pc::inspector::read_native_rbsong_tree(native_rbsong_path);
+    const auto native_rbsong_diagnostic = rb4pc::inspector::diagnose_native_rbsong(native_rbsong_path);
+    const auto native_rbsong_diagnostic_json = rb4pc::inspector::format_native_rbsong_diagnostic_json(native_rbsong_diagnostic);
     const auto native_rbsong_json = rb4pc::inspector::format_native_rbsong_tree_json(native_rbsong_tree);
     const auto native_rbsong_venue = rb4pc::inspector::summarize_native_rbsong_venue(native_rbsong_tree);
     const auto native_rbsong_venue_json = rb4pc::inspector::format_native_rbsong_venue_json(native_rbsong_tree);
@@ -986,6 +988,8 @@ int main() {
                          venue_first_dispatch.size() == 1 && venue_second_dispatch.size() == 1 &&
                          venue_backward_rejected &&
                          venue_scheduler.pending_event_count() == 2 &&
+                         native_rbsong_diagnostic.strict_valid && native_rbsong_diagnostic.failure_category.empty() &&
+                         native_rbsong_diagnostic_json.find("\"strictValid\":true" ) != std::string::npos &&
                          native_rbsong_tree.inline_resources.size() == 1 && native_rbsong_tree.inline_resources[0].empty() &&
                          native_rbsong_json.find("\"entityVersion\":20") != std::string::npos,
                      "native rbsong structural header reader mismatch");
