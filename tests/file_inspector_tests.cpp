@@ -611,6 +611,8 @@ int main() {
     const auto custom_song_catalog = rb4pc::builder::scan_custom_songs(directory);
     const auto midi_header = rb4pc::runtime::parse_standard_midi_header(midi_path);
     const auto track_midi_summary = rb4pc::runtime::parse_standard_midi(track_midi_path);
+    const auto native_rbsong_timing = rb4pc::inspector::correlate_native_rbsong_venue_timing(native_rbsong_tree, track_midi_summary);
+    const auto native_rbsong_timing_json = rb4pc::inspector::format_native_rbsong_venue_timing_json(native_rbsong_tree, track_midi_summary);
     const auto imported_five_fret = rb4pc::runtime::import_five_fret_midi(
         track_midi_path, "Test", rb4pc::runtime::ChartDifficulty::easy);
     const auto rbmid_header = rb4pc::runtime::parse_rbmid_header(rbmid_path);
@@ -709,6 +711,8 @@ int main() {
                          track_midi_summary.tracks[0].note_on_count == 1 &&
                          track_midi_summary.tracks[0].note_off_count == 1 &&
                          track_midi_summary.tracks[0].notes.size() == 1 &&
+                         track_midi_summary.tracks[0].event_ticks.size() == track_midi_summary.tracks[0].event_count &&
+                         !track_midi_summary.tracks[0].text_events.empty() &&
                          track_midi_summary.tracks[0].notes[0].channel == 0 &&
                          track_midi_summary.tracks[0].notes[0].key == 60 &&
                          track_midi_summary.tracks[0].notes[0].velocity == 100 &&
@@ -719,6 +723,8 @@ int main() {
                          track_midi_summary.tempo_changes.size() == 1 &&
                          track_midi_summary.tempo_changes[0].microseconds_per_quarter == 500000 &&
                          rb4pc::runtime::midi_tick_to_seconds(track_midi_summary, 480) == 0.5 &&
+                         rb4pc::runtime::midi_quarter_note_to_seconds(track_midi_summary, 1.5) == 0.75 &&
+                         rb4pc::runtime::midi_quarter_note_to_seconds(track_midi_summary, -1.0) == -0.5 &&
                          track_midi_summary.tracks[0].end_tick == 480,
                      "standard MIDI track parse mismatch");
     passed &= expect(midi_session_plan.ready && midi_session_plan.guitar.easy_chords == 0 &&
@@ -953,6 +959,12 @@ int main() {
                          native_rbsong_venue.size() == 1 && native_rbsong_venue[0].property_name == "world_event" &&
                          native_rbsong_venue[0].key_count == 2 && native_rbsong_venue[0].frames_monotonic &&
                          native_rbsong_venue_json.find("\"totalKeys\":2") != std::string::npos &&
+                         native_rbsong_timing.key_count == 2 && native_rbsong_timing.quantized_key_count == 2 &&
+                         native_rbsong_timing.outside_midi_timeline_count == 1 &&
+                         native_rbsong_timing.before_midi_start_count == 0 && native_rbsong_timing.after_midi_end_count == 1 &&
+                         native_rbsong_timing.midi_event_tick_match_count == 1 &&
+                         native_rbsong_timing.maximum_tick_residual == 0.0 &&
+                         native_rbsong_timing_json.find("\"allKeysOnMidiTickGrid\":true" ) != std::string::npos &&
                          native_rbsong_tree.inline_resources.size() == 1 && native_rbsong_tree.inline_resources[0].empty() &&
                          native_rbsong_json.find("\"entityVersion\":20") != std::string::npos,
                      "native rbsong structural header reader mismatch");

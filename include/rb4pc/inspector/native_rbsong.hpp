@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+#include "rb4pc/runtime/midi_parser.hpp"
+
 namespace rb4pc::inspector {
 
 struct NativeRbsongHeader {
@@ -71,6 +73,37 @@ struct NativeRbsongVenueTrackSummary {
     float last_frame = 0.0F;
     bool frames_monotonic = true;
     std::vector<std::string> distinct_values;
+    std::vector<NativeRbsongSymbolKey> symbol_keys;
+};
+
+struct NativeRbsongVenueTimingTrackSummary {
+    std::string property_name;
+    std::size_t key_count = 0;
+    std::size_t quantized_key_count = 0;
+    std::size_t outside_midi_timeline_count = 0;
+    std::size_t before_midi_start_count = 0;
+    std::size_t after_midi_end_count = 0;
+    std::size_t midi_event_tick_match_count = 0;
+    std::size_t midi_text_tick_match_count = 0;
+    std::int64_t first_tick = 0;
+    std::int64_t last_tick = 0;
+    double maximum_tick_residual = 0.0;
+    double first_seconds = 0.0;
+    double last_seconds = 0.0;
+};
+
+struct NativeRbsongVenueTimingSummary {
+    std::uint16_t midi_division = 0;
+    std::uint64_t midi_end_tick = 0;
+    std::size_t key_count = 0;
+    std::size_t quantized_key_count = 0;
+    std::size_t outside_midi_timeline_count = 0;
+    std::size_t before_midi_start_count = 0;
+    std::size_t after_midi_end_count = 0;
+    std::size_t midi_event_tick_match_count = 0;
+    std::size_t midi_text_tick_match_count = 0;
+    double maximum_tick_residual = 0.0;
+    std::vector<NativeRbsongVenueTimingTrackSummary> tracks;
 };
 
 struct NativeRbsongTreeSummary {
@@ -85,5 +118,9 @@ struct NativeRbsongTreeSummary {
 [[nodiscard]] std::string format_native_rbsong_tree_json(const NativeRbsongTreeSummary& tree);
 [[nodiscard]] std::vector<NativeRbsongVenueTrackSummary> summarize_native_rbsong_venue(const NativeRbsongTreeSummary& tree);
 [[nodiscard]] std::string format_native_rbsong_venue_json(const NativeRbsongTreeSummary& tree);
+[[nodiscard]] NativeRbsongVenueTimingSummary correlate_native_rbsong_venue_timing(
+    const NativeRbsongTreeSummary& tree, const runtime::MidiFileSummary& midi);
+[[nodiscard]] std::string format_native_rbsong_venue_timing_json(
+    const NativeRbsongTreeSummary& tree, const runtime::MidiFileSummary& midi);
 
 } // namespace rb4pc::inspector

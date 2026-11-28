@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <deque>
+#include <cmath>
 #include <fstream>
 #include <stdexcept>
 #include <string>
@@ -57,12 +58,16 @@ MidiFileSummary parse_standard_midi(const std::filesystem::path& path) {
             if (status < 0x80) { if (running == 0) throw std::runtime_error("MIDI running status without status byte"); status = running; }
             else { ++position; if (status < 0xf0) running = status; }
             ++track.event_count;
+            track.event_ticks.push_back(tick);
             if (status == 0xff) {
                 running = 0;
                 if (position >= end) throw std::runtime_error("truncated MIDI meta event");
                 const auto type = data[position++]; const auto size = vlq(data, position, end);
                 if (size > end - position) throw std::runtime_error("MIDI meta event exceeds track");
                 if (type == 0x03 && track.name.empty()) track.name.assign(reinterpret_cast<const char*>(data.data() + position), size);
+                if (type >= 0x01 && type <= 0x09) {
+                    track.text_events.push_back({tick, type, std::string(reinterpret_cast<const char*>(data.data() + position), size)});
+                }
                 if (type == 0x51) {
                     if (size != 3) throw std::runtime_error("invalid MIDI tempo event length");
                     ++result.tempo_events;
@@ -123,4 +128,27 @@ double midi_tick_to_seconds(const MidiFileSummary& midi, std::uint64_t tick) {
                (static_cast<double>(midi.header.division) * 1'000'000.0);
     return seconds;
 }
-} // namespace rb4pc::runtime
+
+double midi_quarter_note_to_seconds(const MidiFileSummary& midi, double quarter_note) {
+    if ((midi.header.division & 0x8000U) != 0 || midi.header.division == 0)
+        throw std::runtime_error("SMPTE or zero MIDI division is unsupported");
+    if (!std::isfinite(quarter_note))
+        throw std::runtime_error("MIDI quarter-note position must be finite");
+    const auto target_tick = quarter_note * midi.header.division;
+    double previous_tick = 0.0;
+    std::uint32_t tempo = 500000;
+    double seconds = 0.0;
+    for (const auto& change : midi.tempo_changes) {
+        const auto change_tick = static_cast<double>(change.tick);
+        if (change_tick > target_tick) break;
+        if (change_tick > previous_tick) {
+            seconds += (change_tick - previous_tick) * tempo /
+                       (static_cast<double>(midi.header.division) * 1'000'000.0);
+        }
+        previous_tick = change_tick;
+        tempo = change.microseconds_per_quarter;
+    }
+    seconds += (target_tick - previous_tick) * tempo /
+               (static_cast<double>(midi.header.division) * 1'000'000.0);
+    return seconds;
+}} // namespace rb4pc::runtime

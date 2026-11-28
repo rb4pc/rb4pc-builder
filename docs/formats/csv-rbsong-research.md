@@ -58,7 +58,7 @@ No `rbsong` writer or gameplay interpretation of the reported values is claimed.
 
 ## Next evidence steps
 
-1. Correlate stored venue frames with independently decoded tempo/MIDI timing without assuming their unit.
+1. Extend the verified quarter-note timing map into a read-only venue-event runtime without normalizing stored symbols.
 2. Determine whether the eight malformed/outlier records have a distinct valid variant or damaged authoring data.
 3. Add runtime venue semantics only after independent cross-sample validation.
 4. Add writers only after byte-level and consumer-level validation of every supported structure.

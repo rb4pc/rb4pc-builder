@@ -17,6 +17,11 @@ struct MidiTempoChange {
     std::uint64_t tick = 0;
     std::uint32_t microseconds_per_quarter = 500000;
 };
+struct MidiTextEvent {
+    std::uint64_t tick = 0;
+    std::uint8_t type = 0;
+    std::string text;
+};
 struct MidiTrackSummary {
     std::string name;
     std::size_t event_count = 0;
@@ -26,6 +31,8 @@ struct MidiTrackSummary {
     std::size_t dangling_note_on_count = 0;
     std::uint64_t end_tick = 0;
     std::vector<MidiNote> notes;
+    std::vector<std::uint64_t> event_ticks;
+    std::vector<MidiTextEvent> text_events;
 };
 struct MidiFileSummary {
     MidiHeader header;
@@ -36,4 +43,5 @@ struct MidiFileSummary {
 [[nodiscard]] MidiHeader parse_standard_midi_header(const std::filesystem::path& path);
 [[nodiscard]] MidiFileSummary parse_standard_midi(const std::filesystem::path& path);
 [[nodiscard]] double midi_tick_to_seconds(const MidiFileSummary& midi, std::uint64_t tick);
+[[nodiscard]] double midi_quarter_note_to_seconds(const MidiFileSummary& midi, double quarter_note);
 } // namespace rb4pc::runtime

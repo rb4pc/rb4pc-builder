@@ -187,9 +187,10 @@ New native records can be created from `song.ini` with explicit `song_id` and `s
 rb4pc-builder <input.csv_pc> --inspect-native-csv <report.json>
 rb4pc-builder <input.rbsong> --inspect-native-rbsong <report.json>
 rb4pc-builder <input.rbsong> --inspect-rbsong-venue <report.json>
+rb4pc-builder <input.rbsong> --correlate-rbsong-midi <input.mid> <report.json>
 ```
 
-These two formats remain read-only research targets. The general `rbsong` report includes layers, objects, components, recursively typed property values, and inline `EntityResource` trees. The venue report classifies decoded `PropKeysSymCom` tracks by their `RBVenueAuthoring` target, preserves every stored frame and symbol literally, and reports ordering without assuming that a frame represents seconds, beats, or MIDI ticks. RB4PC does not yet provide logical writers. See [the metadata guide](docs/formats/song-metadata-writing.md), [moggsong evidence](docs/formats/native-moggsong-metadata.md), [songdata evidence](docs/formats/native-songdata-pc.md), [`csv_pc`/`rbsong` evidence](docs/formats/csv-rbsong-research.md), and [venue-track evidence](docs/formats/rbsong-venue-tracks.md).
+These two formats remain read-only research targets. The general `rbsong` report includes layers, objects, components, recursively typed property values, and inline `EntityResource` trees. The venue report classifies decoded `PropKeysSymCom` tracks by their `RBVenueAuthoring` target, preserves every stored frame and symbol literally, and reports ordering without assuming that a frame represents seconds, beats, or MIDI ticks. RB4PC does not yet provide logical writers. See [the metadata guide](docs/formats/song-metadata-writing.md), [moggsong evidence](docs/formats/native-moggsong-metadata.md), [songdata evidence](docs/formats/native-songdata-pc.md), [`csv_pc`/`rbsong` evidence](docs/formats/csv-rbsong-research.md), and [venue-track evidence](docs/formats/rbsong-venue-tracks.md), and [venue timing evidence](docs/formats/rbsong-venue-timing.md).
 ### 12. Generate a metadata catalog
 
 Open **Tools > PC Metadata Catalog**, select a PC HDR or folder, and choose a

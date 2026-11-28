@@ -483,6 +483,7 @@ void collect_venue_tracks(const std::vector<NativeRbsongLayerSummary>& layers,
                     }
                 }
                 track.distinct_values.assign(values.begin(), values.end());
+                track.symbol_keys = keys->symbol_keys;
                 tracks.push_back(std::move(track));
             }
         }
@@ -544,4 +545,98 @@ std::string format_native_rbsong_venue_json(const NativeRbsongTreeSummary& tree)
     return output.str();
 }
 
+NativeRbsongVenueTimingSummary correlate_native_rbsong_venue_timing(
+    const NativeRbsongTreeSummary& tree, const runtime::MidiFileSummary& midi) {
+    if (midi.header.division == 0 || (midi.header.division & 0x8000U) != 0) {
+        throw std::runtime_error("venue timing correlation requires a positive MIDI PPQ division");
+    }
+    NativeRbsongVenueTimingSummary result;
+    result.midi_division = midi.header.division;
+    std::set<std::uint64_t> midi_event_ticks;
+    std::set<std::uint64_t> midi_text_ticks;
+    for (const auto& midi_track : midi.tracks) {
+        result.midi_end_tick = std::max(result.midi_end_tick, midi_track.end_tick);
+        midi_event_ticks.insert(midi_track.event_ticks.begin(), midi_track.event_ticks.end());
+        for (const auto& event : midi_track.text_events) midi_text_ticks.insert(event.tick);
+    }
+    for (const auto& venue_track : summarize_native_rbsong_venue(tree)) {
+        NativeRbsongVenueTimingTrackSummary timing;
+        timing.property_name = venue_track.property_name;
+        timing.key_count = venue_track.symbol_keys.size();
+        for (std::size_t index = 0; index < venue_track.symbol_keys.size(); ++index) {
+            const auto scaled = static_cast<double>(venue_track.symbol_keys[index].frame) * result.midi_division;
+            const auto tick = static_cast<std::int64_t>(std::llround(scaled));
+            const auto residual = std::abs(scaled - static_cast<double>(tick));
+            if (index == 0) timing.first_tick = tick;
+            timing.last_tick = tick;
+            timing.maximum_tick_residual = std::max(timing.maximum_tick_residual, residual);
+            if (residual <= 0.01) ++timing.quantized_key_count;
+            if (residual <= 0.01 && tick >= 0 && midi_event_ticks.contains(static_cast<std::uint64_t>(tick))) ++timing.midi_event_tick_match_count;
+            if (residual <= 0.01 && tick >= 0 && midi_text_ticks.contains(static_cast<std::uint64_t>(tick))) ++timing.midi_text_tick_match_count;
+            if (tick < 0) {
+                ++timing.before_midi_start_count;
+                ++timing.outside_midi_timeline_count;
+            } else if (static_cast<std::uint64_t>(tick) > result.midi_end_tick) {
+                ++timing.after_midi_end_count;
+                ++timing.outside_midi_timeline_count;
+            }
+        }
+        if (!venue_track.symbol_keys.empty()) {
+            timing.first_seconds = runtime::midi_quarter_note_to_seconds(midi, venue_track.symbol_keys.front().frame);
+            timing.last_seconds = runtime::midi_quarter_note_to_seconds(midi, venue_track.symbol_keys.back().frame);
+        }
+        result.key_count += timing.key_count;
+        result.quantized_key_count += timing.quantized_key_count;
+        result.outside_midi_timeline_count += timing.outside_midi_timeline_count;
+        result.before_midi_start_count += timing.before_midi_start_count;
+        result.after_midi_end_count += timing.after_midi_end_count;
+        result.midi_event_tick_match_count += timing.midi_event_tick_match_count;
+        result.midi_text_tick_match_count += timing.midi_text_tick_match_count;
+        result.maximum_tick_residual = std::max(result.maximum_tick_residual, timing.maximum_tick_residual);
+        result.tracks.push_back(std::move(timing));
+    }
+    return result;
+}
+
+std::string format_native_rbsong_venue_timing_json(
+    const NativeRbsongTreeSummary& tree, const runtime::MidiFileSummary& midi) {
+    const auto timing = correlate_native_rbsong_venue_timing(tree, midi);
+    std::ostringstream output;
+    output << std::setprecision(12)
+           << "{\n  \"schemaVersion\":1,\n  \"midiDivision\":" << timing.midi_division
+           << ",\n  \"midiEndTick\":" << timing.midi_end_tick
+           << ",\n  \"midiEndQuarterNotes\":"
+           << static_cast<double>(timing.midi_end_tick) / timing.midi_division
+           << ",\n  \"testedMapping\":\"midiTick=storedFrame*midiDivision\""
+           << ",\n  \"keyCount\":" << timing.key_count
+           << ",\n  \"quantizedKeyCount\":" << timing.quantized_key_count
+           << ",\n  \"allKeysOnMidiTickGrid\":"
+           << (timing.key_count != 0 && timing.quantized_key_count == timing.key_count ? "true" : "false")
+           << ",\n  \"outsideMidiTimelineCount\":" << timing.outside_midi_timeline_count
+           << ",\n  \"beforeMidiStartCount\":" << timing.before_midi_start_count
+           << ",\n  \"afterMidiEndCount\":" << timing.after_midi_end_count
+           << ",\n  \"midiEventTickMatchCount\":" << timing.midi_event_tick_match_count
+           << ",\n  \"midiTextTickMatchCount\":" << timing.midi_text_tick_match_count
+           << ",\n  \"maximumTickResidual\":" << timing.maximum_tick_residual
+           << ",\n  \"tracks\":[";
+    for (std::size_t index = 0; index < timing.tracks.size(); ++index) {
+        const auto& track = timing.tracks[index];
+        output << (index == 0 ? "\n" : ",\n")
+               << "    {\"propertyName\":" << quote_json(track.property_name)
+               << ",\"keyCount\":" << track.key_count
+               << ",\"quantizedKeyCount\":" << track.quantized_key_count
+               << ",\"outsideMidiTimelineCount\":" << track.outside_midi_timeline_count
+               << ",\"beforeMidiStartCount\":" << track.before_midi_start_count
+               << ",\"afterMidiEndCount\":" << track.after_midi_end_count
+               << ",\"midiEventTickMatchCount\":" << track.midi_event_tick_match_count
+               << ",\"midiTextTickMatchCount\":" << track.midi_text_tick_match_count
+               << ",\"firstTick\":" << track.first_tick
+               << ",\"lastTick\":" << track.last_tick
+               << ",\"maximumTickResidual\":" << track.maximum_tick_residual
+               << ",\"firstSeconds\":" << track.first_seconds
+               << ",\"lastSeconds\":" << track.last_seconds << '}';
+    }
+    output << "\n  ]\n}\n";
+    return output.str();
+}
 } // namespace rb4pc::inspector
