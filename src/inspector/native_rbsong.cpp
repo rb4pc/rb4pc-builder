@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iomanip>
 #include <limits>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 
@@ -121,7 +122,8 @@ std::vector<NativeRbsongPropertySummary> read_property_definitions(
     for (std::uint32_t index = 0; index < count; ++index) {
         auto name = read_string(input);
         auto type = read_type(input);
-        properties.push_back({std::move(name), type.name, {}});
+        NativeRbsongPropertySummary property; property.name = std::move(name); property.type = type.name;
+        properties.push_back(std::move(property));
         types.push_back(std::move(type));
     }
     return properties;
@@ -172,14 +174,25 @@ std::string float_json(std::uint32_t bits) {
     return output.str();
 }
 
-std::string read_value_json(std::istream& input, const TypeDescription& type) {
+std::string read_value_json(std::istream& input, const TypeDescription& type,
+                            NativeRbsongPropertySummary* property = nullptr) {
     if ((type.code & 256) == 256) {
         const auto count = read_u32(input, "array value count");
         if (count > 1000000) throw std::runtime_error("rbsong array value count is unreasonably large");
+        const auto& element = type.children.at(0);
+        const bool frame_symbol_keys = property && (element.code & 15) == 15 &&
+            element.child_names == std::vector<std::string>({"frame", "value"}) &&
+            element.children.size() == 2 && element.children[0].code == 0 && element.children[1].code == 11;
         std::ostringstream output; output << '[';
         for (std::uint32_t index = 0; index < count; ++index) {
             if (index != 0) output << ',';
-            output << read_value_json(input, type.children.at(0));
+            if (frame_symbol_keys) {
+                const auto frame_bits = read_u32(input, "venue key frame");
+                const auto frame = std::bit_cast<float>(frame_bits);
+                const auto value = read_string(input);
+                property->symbol_keys.push_back({frame, value});
+                output << "{\"frame\":" << float_json(frame_bits) << ",\"value\":" << quote_json(value) << '}';
+            } else output << read_value_json(input, element);
         }
         output << ']'; return output.str();
     }
@@ -198,19 +211,9 @@ std::string read_value_json(std::istream& input, const TypeDescription& type) {
     case 7: return std::to_string(read_u32(input, "unsigned value"));
     case 8: return std::to_string(read_u64(input, "long value"));
     case 9: return read_byte(input, "boolean value") == 0 ? "false" : "true";
-    case 10: {
-        std::ostringstream output; output << '[';
-        for (int index = 0; index < 6; ++index) {
-            if (index != 0) output << ',';
-            output << read_i32(input, "game object id value");
-        }
-        output << ']'; return output.str();
-    }
+    case 10: { std::ostringstream output; output << '['; for (int index = 0; index < 6; ++index) { if (index != 0) output << ','; output << read_i32(input, "game object id value"); } output << ']'; return output.str(); }
     case 11: return quote_json(read_string(input));
-    case 12: {
-        const auto prefix = read_byte(input, "resource path prefix");
-        return std::string("{\"prefix\":") + std::to_string(prefix) + ",\"path\":" + quote_json(read_string(input)) + '}';
-    }
+    case 12: { const auto prefix = read_byte(input, "resource path prefix"); return std::string("{\"prefix\":") + std::to_string(prefix) + ",\"path\":" + quote_json(read_string(input)) + '}'; }
     case 13: {
         std::ostringstream output; output << "{\"rgba\":[";
         for (int index = 0; index < 4; ++index) { if (index != 0) output << ','; output << float_json(read_u32(input, "color value")); }
@@ -221,12 +224,11 @@ std::string read_value_json(std::istream& input, const TypeDescription& type) {
     case 16: {
         const auto first = read_i32(input, "driven property field");
         const auto mode = read_i32(input, "driven property mode");
-        std::optional<std::string> class_name;
-        if (mode == 0) class_name = read_string(input);
+        std::optional<std::string> class_name; if (mode == 0) class_name = read_string(input);
         const auto third = read_i32(input, "driven property field");
         const auto fourth = read_i64(input, "driven property field");
-        std::optional<std::string> property_name;
-        if (mode == 0) property_name = read_string(input);
+        std::optional<std::string> property_name; if (mode == 0) property_name = read_string(input);
+        if (property) { property->driven_class_name = class_name; property->driven_property_name = property_name; }
         std::ostringstream output;
         output << "{\"unknown1\":" << first << ",\"mode\":" << mode << ",\"className\":"
                << (class_name ? quote_json(*class_name) : "null") << ",\"unknown3\":" << third
@@ -237,7 +239,6 @@ std::string read_value_json(std::istream& input, const TypeDescription& type) {
     default: throw std::runtime_error("unsupported rbsong value type " + std::to_string(type.code));
     }
 }
-
 NativeRbsongComponentSummary read_component(std::istream& input, std::int32_t object_revision,
                                              std::int32_t layer_version) {
     NativeRbsongComponentSummary component;
@@ -249,7 +250,7 @@ NativeRbsongComponentSummary read_component(std::istream& input, std::int32_t ob
         std::vector<TypeDescription> types;
         component.properties = read_property_definitions(input, types);
         for (std::size_t index = 0; index < types.size(); ++index) {
-            component.properties[index].value_json = read_value_json(input, types[index]);
+            component.properties[index].value_json = read_value_json(input, types[index], &component.properties[index]);
         }
     }
     return component;
@@ -448,6 +449,98 @@ std::string format_native_rbsong_tree_json(const NativeRbsongTreeSummary& tree) 
     output << ",\n  \"inlineResources\":";
     write_inline_json(output, tree.inline_resources, 4);
     output << "\n}\n";
+    return output.str();
+}
+
+namespace {
+
+void collect_venue_tracks(const std::vector<NativeRbsongLayerSummary>& layers,
+                          std::vector<NativeRbsongVenueTrackSummary>& tracks) {
+    for (const auto& layer : layers) {
+        for (const auto& object : layer.objects) {
+            for (const auto& component : object.components) {
+                if (component.name != "PropKeysSymCom") continue;
+                const NativeRbsongPropertySummary* keys = nullptr;
+                const NativeRbsongPropertySummary* driven = nullptr;
+                for (const auto& property : component.properties) {
+                    if (property.name == "keys") keys = &property;
+                    else if (property.name == "driven_prop") driven = &property;
+                }
+                if (!keys || !driven || !driven->driven_class_name || !driven->driven_property_name) continue;
+                NativeRbsongVenueTrackSummary track;
+                track.class_name = *driven->driven_class_name;
+                track.property_name = *driven->driven_property_name;
+                track.key_count = keys->symbol_keys.size();
+                if (!keys->symbol_keys.empty()) {
+                    track.first_frame = keys->symbol_keys.front().frame;
+                    track.last_frame = keys->symbol_keys.back().frame;
+                }
+                std::set<std::string> values;
+                for (std::size_t index = 0; index < keys->symbol_keys.size(); ++index) {
+                    values.insert(keys->symbol_keys[index].value);
+                    if (index != 0 && keys->symbol_keys[index].frame < keys->symbol_keys[index - 1].frame) {
+                        track.frames_monotonic = false;
+                    }
+                }
+                track.distinct_values.assign(values.begin(), values.end());
+                tracks.push_back(std::move(track));
+            }
+        }
+    }
+}
+
+void collect_inline_venue_tracks(
+    const std::vector<std::vector<NativeRbsongInlineResourceSummary>>& resource_layers,
+    std::vector<NativeRbsongVenueTrackSummary>& tracks) {
+    for (const auto& layer : resource_layers) {
+        for (const auto& resource : layer) {
+            collect_venue_tracks(resource.layers, tracks);
+            collect_inline_venue_tracks(resource.inline_resources, tracks);
+        }
+    }
+}
+
+} // namespace
+
+std::vector<NativeRbsongVenueTrackSummary> summarize_native_rbsong_venue(const NativeRbsongTreeSummary& tree) {
+    std::vector<NativeRbsongVenueTrackSummary> tracks;
+    collect_venue_tracks(tree.layers, tracks);
+    collect_inline_venue_tracks(tree.inline_resources, tracks);
+    return tracks;
+}
+
+std::string format_native_rbsong_venue_json(const NativeRbsongTreeSummary& tree) {
+    const auto tracks = summarize_native_rbsong_venue(tree);
+    std::set<std::string> properties;
+    std::size_t total_keys = 0;
+    std::size_t non_monotonic_tracks = 0;
+    for (const auto& track : tracks) {
+        properties.insert(track.property_name);
+        total_keys += track.key_count;
+        if (!track.frames_monotonic) ++non_monotonic_tracks;
+    }
+    std::ostringstream output;
+    output << "{\n  \"schemaVersion\":1,\n  \"trackCount\":" << tracks.size()
+           << ",\n  \"propertyCount\":" << properties.size()
+           << ",\n  \"totalKeys\":" << total_keys
+           << ",\n  \"nonMonotonicTracks\":" << non_monotonic_tracks
+           << ",\n  \"tracks\":[";
+    for (std::size_t index = 0; index < tracks.size(); ++index) {
+        const auto& track = tracks[index];
+        output << (index == 0 ? "\n" : ",\n")
+               << "    {\"className\":" << quote_json(track.class_name)
+               << ",\"propertyName\":" << quote_json(track.property_name)
+               << ",\"keyCount\":" << track.key_count
+               << ",\"firstFrame\":" << float_json(std::bit_cast<std::uint32_t>(track.first_frame))
+               << ",\"lastFrame\":" << float_json(std::bit_cast<std::uint32_t>(track.last_frame))
+               << ",\"framesMonotonic\":" << (track.frames_monotonic ? "true" : "false")
+               << ",\"distinctValues\":[";
+        for (std::size_t value_index = 0; value_index < track.distinct_values.size(); ++value_index) {
+            output << (value_index == 0 ? "" : ",") << quote_json(track.distinct_values[value_index]);
+        }
+        output << "]}";
+    }
+    output << "\n  ]\n}\n";
     return output.str();
 }
 

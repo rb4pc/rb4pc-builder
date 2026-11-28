@@ -17,10 +17,18 @@ struct NativeRbsongHeader {
     std::uint64_t entity_offset = 0;
 };
 
+struct NativeRbsongSymbolKey {
+    float frame = 0.0F;
+    std::string value;
+};
+
 struct NativeRbsongPropertySummary {
     std::string name;
     std::string type;
     std::string value_json;
+    std::vector<NativeRbsongSymbolKey> symbol_keys;
+    std::optional<std::string> driven_class_name;
+    std::optional<std::string> driven_property_name;
 };
 
 struct NativeRbsongComponentSummary {
@@ -55,6 +63,16 @@ struct NativeRbsongInlineResourceSummary {
     std::vector<std::vector<NativeRbsongInlineResourceSummary>> inline_resources;
 };
 
+struct NativeRbsongVenueTrackSummary {
+    std::string class_name;
+    std::string property_name;
+    std::size_t key_count = 0;
+    float first_frame = 0.0F;
+    float last_frame = 0.0F;
+    bool frames_monotonic = true;
+    std::vector<std::string> distinct_values;
+};
+
 struct NativeRbsongTreeSummary {
     NativeRbsongHeader header;
     std::vector<NativeRbsongLayerSummary> layers;
@@ -65,5 +83,7 @@ struct NativeRbsongTreeSummary {
 [[nodiscard]] NativeRbsongTreeSummary read_native_rbsong_tree(const std::filesystem::path& path);
 [[nodiscard]] std::string format_native_rbsong_header_json(const NativeRbsongHeader& header);
 [[nodiscard]] std::string format_native_rbsong_tree_json(const NativeRbsongTreeSummary& tree);
+[[nodiscard]] std::vector<NativeRbsongVenueTrackSummary> summarize_native_rbsong_venue(const NativeRbsongTreeSummary& tree);
+[[nodiscard]] std::string format_native_rbsong_venue_json(const NativeRbsongTreeSummary& tree);
 
 } // namespace rb4pc::inspector

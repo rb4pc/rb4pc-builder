@@ -52,11 +52,13 @@ The installed version-17 validation record contains one inline `PropAnimResource
 
 Strict end-to-end parsing succeeds for 68 of 76 installed records across seven measured outer/inline shapes. Six tutorial records remain rejected at the same invalid component counts where LibForge raises arithmetic overflow. `panama.rbsong` and `tutorial_maps2.rbsong` are also rejected because they declare strings larger than the remaining file; LibForge tolerates these truncated reads, but RB4PC keeps the strict bounds check and classifies them as malformed outliers.
 
+Version 0.2400.0 additionally classifies the decoded `PropKeysSymCom` venue tracks. Across the 68 strict records, it finds 1,349 tracks targeting 25 `RBVenueAuthoring` properties; every stored key sequence is non-decreasing. See [RBSong venue tracks](rbsong-venue-tracks.md) for the measured distribution and the explicit interpretation boundary.
+
 No `rbsong` writer or gameplay interpretation of the reported values is claimed.
 
 ## Next evidence steps
 
-1. Correlate repeated `PropAnimResource` property values across the 68 strict records.
+1. Correlate stored venue frames with independently decoded tempo/MIDI timing without assuming their unit.
 2. Determine whether the eight malformed/outlier records have a distinct valid variant or damaged authoring data.
-3. Add semantic readers only after independent cross-sample validation.
+3. Add runtime venue semantics only after independent cross-sample validation.
 4. Add writers only after byte-level and consumer-level validation of every supported structure.

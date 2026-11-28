@@ -216,14 +216,24 @@ int main() {
     native_rbsong_bytes.push_back(1); native_rbsong_bytes.push_back(0);
     append_u32(native_rbsong_bytes, 1); append_u32(native_rbsong_bytes, 0);
     append_u32(native_rbsong_bytes, 2); append_string(native_rbsong_bytes, "root"); append_u32(native_rbsong_bytes, 1);
-    append_string(native_rbsong_bytes, "Test"); append_string(native_rbsong_bytes, "Test");
-    append_u32(native_rbsong_bytes, 3); append_u64(native_rbsong_bytes, 0); append_u32(native_rbsong_bytes, 1);
-    append_string(native_rbsong_bytes, "answer"); append_u32(native_rbsong_bytes, 3); append_u32(native_rbsong_bytes, 42);
+    append_string(native_rbsong_bytes, "PropKeysSymCom"); append_string(native_rbsong_bytes, "PropKeys");
+    append_u32(native_rbsong_bytes, 3); append_u64(native_rbsong_bytes, 1); append_u32(native_rbsong_bytes, 2);
+    append_string(native_rbsong_bytes, "keys"); append_u32(native_rbsong_bytes, 256); append_u32(native_rbsong_bytes, 15);
+    append_u64(native_rbsong_bytes, 0); append_u32(native_rbsong_bytes, 2);
+    append_string(native_rbsong_bytes, "frame"); append_u32(native_rbsong_bytes, 0);
+    append_string(native_rbsong_bytes, "value"); append_u32(native_rbsong_bytes, 11);
+    append_string(native_rbsong_bytes, "driven_prop"); append_u32(native_rbsong_bytes, 16);
+    append_u32(native_rbsong_bytes, 2); append_u32(native_rbsong_bytes, 0x3f800000U); append_string(native_rbsong_bytes, "verse");
+    append_u32(native_rbsong_bytes, 0x40000000U); append_string(native_rbsong_bytes, "chorus");
+    append_u32(native_rbsong_bytes, 0); append_u32(native_rbsong_bytes, 0); append_string(native_rbsong_bytes, "RBVenueAuthoring");
+    append_u32(native_rbsong_bytes, 0); append_u64(native_rbsong_bytes, 1); append_string(native_rbsong_bytes, "world_event");
     append_u32(native_rbsong_bytes, 0); append_u32(native_rbsong_bytes, 0);
     write_file(native_rbsong_path, std::string(native_rbsong_bytes.begin(), native_rbsong_bytes.end()));
     const auto native_rbsong = rb4pc::inspector::read_native_rbsong_header(native_rbsong_path);
     const auto native_rbsong_tree = rb4pc::inspector::read_native_rbsong_tree(native_rbsong_path);
     const auto native_rbsong_json = rb4pc::inspector::format_native_rbsong_tree_json(native_rbsong_tree);
+    const auto native_rbsong_venue = rb4pc::inspector::summarize_native_rbsong_venue(native_rbsong_tree);
+    const auto native_rbsong_venue_json = rb4pc::inspector::format_native_rbsong_venue_json(native_rbsong_tree);
 
     const auto native_csv_path = directory / "test.csv_pc";
     std::vector<unsigned char> native_csv_bytes;
@@ -938,8 +948,11 @@ int main() {
                          native_rbsong_tree.layers.size() == 1 && native_rbsong_tree.layers[0].objects.size() == 1 &&
                          native_rbsong_tree.layers[0].objects[0].name == "root" &&
                          native_rbsong_tree.layers[0].objects[0].components.size() == 1 &&
-                         native_rbsong_tree.layers[0].objects[0].components[0].properties.size() == 1 &&
-                         native_rbsong_tree.layers[0].objects[0].components[0].properties[0].value_json == "42" &&
+                         native_rbsong_tree.layers[0].objects[0].components[0].properties.size() == 2 &&
+                         native_rbsong_tree.layers[0].objects[0].components[0].properties[0].symbol_keys.size() == 2 &&
+                         native_rbsong_venue.size() == 1 && native_rbsong_venue[0].property_name == "world_event" &&
+                         native_rbsong_venue[0].key_count == 2 && native_rbsong_venue[0].frames_monotonic &&
+                         native_rbsong_venue_json.find("\"totalKeys\":2") != std::string::npos &&
                          native_rbsong_tree.inline_resources.size() == 1 && native_rbsong_tree.inline_resources[0].empty() &&
                          native_rbsong_json.find("\"entityVersion\":20") != std::string::npos,
                      "native rbsong structural header reader mismatch");
