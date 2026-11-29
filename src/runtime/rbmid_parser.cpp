@@ -544,17 +544,28 @@ RBMidStructuralPrefix parse_rbmid_structural_prefix(const std::filesystem::path&
     const auto vocal_range_count = reader.u32();
     if (vocal_range_count > reader.remaining() / 16) throw std::runtime_error("RBMID vocal-range count exceeds remaining bounded data");
     result.global_fields.vocal_range_count = vocal_range_count;
+    bool has_real_vocal_range = false;
     for (std::uint32_t index = 0; index < vocal_range_count; ++index) {
         const auto start_millis = reader.f32();
         const auto start_tick = reader.i32();
         const auto low_note = reader.f32();
         const auto high_note = reader.f32();
-        if (!std::isfinite(start_millis) || !std::isfinite(low_note) || !std::isfinite(high_note) || high_note < low_note) throw std::runtime_error("RBMID vocal-range record is invalid");
-        if (index == 0) {
+        if (!std::isfinite(start_millis) || !std::isfinite(low_note) || !std::isfinite(high_note))
+            throw std::runtime_error("RBMID vocal-range record contains non-finite value");
+        if (high_note < low_note) {
+            const auto empty_rb4_sentinel = result.header.format == RBMidFormat::rb4 &&
+                result.total_vocal_note_count == 0 && start_millis == 0.0F && start_tick == 0 &&
+                low_note == 100.0F && high_note == 0.0F;
+            if (!empty_rb4_sentinel) throw std::runtime_error("RBMID vocal-range record is invalid");
+            ++result.global_fields.empty_vocal_range_sentinel_count;
+            continue;
+        }
+        if (!has_real_vocal_range) {
             result.global_fields.minimum_vocal_range_tick = start_tick;
             result.global_fields.maximum_vocal_range_tick = start_tick;
             result.global_fields.minimum_vocal_low_note = low_note;
             result.global_fields.maximum_vocal_high_note = high_note;
+            has_real_vocal_range = true;
         } else {
             result.global_fields.minimum_vocal_range_tick = std::min(result.global_fields.minimum_vocal_range_tick, start_tick);
             result.global_fields.maximum_vocal_range_tick = std::max(result.global_fields.maximum_vocal_range_tick, start_tick);
@@ -1135,6 +1146,7 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
            << ",\"firstTickFloatTick\":" << prefix.global_fields.first_tick_float_tick
            << ",\"lastTickFloatTick\":" << prefix.global_fields.last_tick_float_tick
            << ",\"vocalRangeCount\":" << prefix.global_fields.vocal_range_count
+           << ",\"emptyVocalRangeSentinelCount\":" << prefix.global_fields.empty_vocal_range_sentinel_count
            << ",\"minimumVocalRangeTick\":" << prefix.global_fields.minimum_vocal_range_tick
            << ",\"maximumVocalRangeTick\":" << prefix.global_fields.maximum_vocal_range_tick
            << ",\"minimumVocalLowNote\":" << prefix.global_fields.minimum_vocal_low_note

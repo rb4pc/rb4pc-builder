@@ -149,6 +149,7 @@ struct RBMidVocalTrackCorrelation {
     bool exact_geometry_match = false;
 };
 struct RBMidMidiCorrelationReport {
+    RBMidFormat source_format = RBMidFormat::rb4;
     std::size_t eligible_rbmid_track_count = 0;
     std::size_t paired_track_count = 0;
     std::size_t exact_track_count = 0;

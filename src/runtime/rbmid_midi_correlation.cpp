@@ -21,6 +21,7 @@ bool is_five_fret_track(const std::string& name) {
 RBMidMidiCorrelationReport correlate_rbmid_instruments(
     const RBMidStructuralPrefix& rbmid, const MidiFileSummary& midi) {
     RBMidMidiCorrelationReport report;
+    report.source_format = rbmid.header.format;
     const auto track_count = std::min(rbmid.lyric_tracks.size(), rbmid.gem_tracks.size());
     constexpr std::array difficulties = {
         ChartDifficulty::easy, ChartDifficulty::medium,
@@ -314,7 +315,8 @@ RBMidMidiCorrelationReport correlate_rbmid_instruments(
         correlation.hidden_lyric_candidate_character_codes.assign(
             lyric_shift_candidates.begin(), lyric_shift_candidates.end());
         correlation.hidden_lyric_candidate_mismatch_counts.assign(
-            lyric_shift_candidates.size(), 0);        std::map<std::uint64_t, std::string> own_lyrics;
+            lyric_shift_candidates.size(), 0);
+        std::map<std::uint64_t, std::string> own_lyrics;
         for (const auto& event : midi_iterator->text_events) {
             if (event.type == 1) own_lyrics.try_emplace(event.tick, event.text);
             if (event.type == 5) own_lyrics[event.tick] = event.text;
@@ -495,7 +497,8 @@ RBMidMidiCorrelationReport correlate_rbmid_instruments(
                                candidate.start_tick > phrase.start_tick &&
                                candidate.start_tick < phrase.end_tick;
                     });
-                if (!continuous_portamento && !overlaps_next_phrase)
+                if (rbmid.header.format == RBMidFormat::rb4 ||
+                    (!continuous_portamento && !overlaps_next_phrase))
                     predicted_last_notes.insert(last);
             }
         }
@@ -693,6 +696,8 @@ std::string format_rbmid_midi_correlation_json(const RBMidMidiCorrelationReport&
     std::ostringstream output;
     output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"rbmid-midi-correlation\""
            << ",\n  \"evidencePolicy\":\"paired-instrument-vocal-geometry-flags\""
+           << ",\n  \"sourceFormat\":\""
+           << (report.source_format == RBMidFormat::rb4 ? "RB4" : "RBVR") << "\""
            << ",\n  \"eligibleRbmidTrackCount\":" << report.eligible_rbmid_track_count
            << ",\n  \"pairedTrackCount\":" << report.paired_track_count
            << ",\n  \"exactTrackCount\":" << report.exact_track_count
@@ -729,7 +734,8 @@ std::string format_rbmid_midi_correlation_json(const RBMidMidiCorrelationReport&
                << ",\"noTailHopoThresholdMismatchCount\":" << track.no_tail_hopo_threshold_mismatch_count
                << ",\"noTailFixed160MismatchCount\":" << track.no_tail_fixed_160_mismatch_count
                << ",\"hopoEventCount\":" << track.hopo_event_count
-               << ",\"hopoRuleMismatchCount\":" << track.hopo_rule_mismatch_count               << ",\"distinctLongestLaneLengthDeltas\":[";
+               << ",\"hopoRuleMismatchCount\":" << track.hopo_rule_mismatch_count
+               << ",\"distinctLongestLaneLengthDeltas\":[";
         for (std::size_t value = 0; value < track.distinct_longest_lane_length_deltas.size(); ++value)
             output << (value == 0 ? "" : ",") << track.distinct_longest_lane_length_deltas[value];
         output << "],\"drumEventsPerLane\":[";

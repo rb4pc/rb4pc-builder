@@ -184,6 +184,7 @@ struct RBMidGlobalFieldsSummary {
     std::uint32_t first_tick_float_tick = 0;
     std::uint32_t last_tick_float_tick = 0;
     std::size_t vocal_range_count = 0;
+    std::size_t empty_vocal_range_sentinel_count = 0;
     std::int32_t minimum_vocal_range_tick = 0;
     std::int32_t maximum_vocal_range_tick = 0;
     float minimum_vocal_low_note = 0.0F;

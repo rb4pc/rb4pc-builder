@@ -936,6 +936,7 @@ int main() {
     rbmid_vocal_first.unpitched = true;
     rbmid_vocal_first.unknown_byte = 1;
     rbmid_vocal_first.show_lyric = false;
+    rbmid_vocal_first.last_note = true;
     rb4pc::runtime::RBMidVocalNote rbmid_vocal_portamento;
     rbmid_vocal_portamento.midi_note = 60;
     rbmid_vocal_portamento.midi_note_two = 62;
@@ -960,11 +961,17 @@ int main() {
     correlation_vocal_fixture.name = "PART VOCALS";
     correlation_vocal_fixture.notes = {
         {0, 60, 100, 100, 120, 0}, {0, 62, 100, 140, 160, 1},
-        {0, 105, 100, 90, 170, 2}, {0, 96, 100, 180, 190, 3}};
+        {0, 105, 100, 90, 130, 2}, {0, 105, 100, 130, 170, 3},
+        {0, 96, 100, 180, 190, 4}};
     correlation_vocal_fixture.text_events = {{100, 5, "talk#$"}, {140, 5, "+"}};
     correlation_midi_fixture.tracks.push_back(correlation_vocal_fixture);
     const auto rbmid_midi_correlation = rb4pc::runtime::correlate_rbmid_instruments(
         rbmid_midi_fixture, correlation_midi_fixture);
+    auto rbmid_midi_rbvr_fixture = rbmid_midi_fixture;
+    rbmid_midi_rbvr_fixture.header.format = rb4pc::runtime::RBMidFormat::rbvr;
+    rbmid_midi_rbvr_fixture.vocal_tracks[0].notes[0].last_note = false;
+    const auto rbmid_midi_rbvr_correlation = rb4pc::runtime::correlate_rbmid_instruments(
+        rbmid_midi_rbvr_fixture, correlation_midi_fixture);
     const auto rbmid_midi_correlation_json =
         rb4pc::runtime::format_rbmid_midi_correlation_json(rbmid_midi_correlation);
     const auto mogg_header = rb4pc::runtime::parse_mogg_header(mogg_path);
@@ -1261,6 +1268,8 @@ int main() {
                          rbmid_semantics.measure_minus_downbeat_count == 1 &&
                          rbmid_semantics_json.find("\"scope\":\"rbmid-semantic-baseline\"") != std::string::npos &&
                          rbmid_midi_correlation.eligible_rbmid_track_count == 2 &&
+                         rbmid_midi_correlation.source_format == rb4pc::runtime::RBMidFormat::rb4 &&
+                         rbmid_midi_correlation_json.find("\"sourceFormat\":\"RB4\"") != std::string::npos &&
                          rbmid_midi_correlation.paired_track_count == 2 &&
                          rbmid_midi_correlation.exact_track_count == 2 &&
                          rbmid_midi_correlation.exact_geometry_track_count == 2 &&
@@ -1311,9 +1320,12 @@ int main() {
                          rbmid_midi_correlation.vocal_tracks[0].authored_portamento_marker_mismatch_count == 0 &&
                          rbmid_midi_correlation.vocal_tracks[0].unpitched_marker_rule_mismatch_count == 0 &&
                          rbmid_midi_correlation.vocal_tracks[0].generous_unpitched_marker_rule_mismatch_count == 0 &&
-                         rbmid_midi_correlation.vocal_tracks[0].authored_last_note_count == 1 &&
-                         rbmid_midi_correlation.vocal_tracks[0].predicted_last_note_count == 1 &&
+                         rbmid_midi_correlation.vocal_tracks[0].authored_last_note_count == 2 &&
+                         rbmid_midi_correlation.vocal_tracks[0].predicted_last_note_count == 2 &&
                          rbmid_midi_correlation.vocal_tracks[0].last_note_rule_mismatch_count == 0 &&
+                         rbmid_midi_rbvr_correlation.source_format == rb4pc::runtime::RBMidFormat::rbvr &&
+                         rbmid_midi_rbvr_correlation.vocal_tracks[0].predicted_last_note_count == 1 &&
+                         rbmid_midi_rbvr_correlation.vocal_tracks[0].last_note_rule_mismatch_count == 0 &&
                          rbmid_midi_correlation.vocal_tracks[0].distinct_authored_unknown_bytes ==
                              std::vector<std::uint8_t>({1}) &&
                          rbmid_midi_correlation.vocal_tracks[0].rbmid_percussion_tick_count == 1 &&
