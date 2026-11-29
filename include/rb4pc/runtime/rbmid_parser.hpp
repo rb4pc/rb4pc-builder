@@ -162,6 +162,17 @@ struct RBMidMarkupArraySummary {
     std::size_t nested_value_count = 0;
     std::vector<std::int32_t> distinct_values;
 };
+struct RBMidVrEventArraySummary {
+    std::size_t record_count = 0;
+    std::size_t nested_string_count = 0;
+    std::size_t distinct_string_count = 0;
+    std::uint32_t first_tick = 0;
+    std::uint32_t last_end_tick = 0;
+    std::uint8_t flags_union = 0;
+    std::size_t reversed_by_one_tick_count = 0;
+    std::vector<std::int32_t> distinct_unknown_values;
+    std::vector<std::uint8_t> distinct_unknown_bytes;
+};
 struct RBMidStructuralPrefix {
     RBMidHeader header;
     std::vector<RBMidLyricTrackSummary> lyric_tracks;
@@ -179,6 +190,7 @@ struct RBMidStructuralPrefix {
     std::vector<RBMidHandPositionTrackSummary> left_hand_position_tracks;
     std::vector<RBMidMapTrackSummary> strum_map_tracks;
     std::vector<RBMidMarkupArraySummary> markup_arrays;
+    std::vector<RBMidVrEventArraySummary> vr_event_arrays;
     std::size_t total_lyric_count = 0;
     std::size_t total_drum_lane_marker_count = 0;
     std::size_t total_drum_fill_count = 0;
@@ -196,6 +208,7 @@ struct RBMidStructuralPrefix {
     std::size_t total_strum_map_event_count = 0;
     std::size_t total_markup_record_count = 0;
     std::size_t total_markup_pitch_count = 0;
+    std::size_t total_vr_event_record_count = 0;
     std::uint64_t drum_fills_offset = 0;
     std::uint64_t animations_offset = 0;
     std::uint64_t pro_markers_offset = 0;
@@ -209,6 +222,7 @@ struct RBMidStructuralPrefix {
     std::uint64_t maps_offset = 0;
     std::uint64_t markup_offset = 0;
     std::uint64_t vr_events_offset = 0;
+    std::uint64_t midi_resource_offset = 0;
     std::uint64_t remaining_bytes = 0;
 };
 

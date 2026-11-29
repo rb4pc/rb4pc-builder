@@ -622,6 +622,7 @@ RBMidStructuralPrefix parse_rbmid_structural_prefix(const std::filesystem::path&
             const auto start_tick = reader.u32();
             const auto end_tick = reader.u32();
             if (end_tick < start_tick) throw std::runtime_error(std::string("RBMID ") + label + " tick range is invalid");
+
             if (index == 0) summary.first_tick = start_tick;
             summary.last_end_tick = std::max(summary.last_end_tick, end_tick);
             if (has_value) values.insert(reader.i32());
@@ -656,13 +657,132 @@ RBMidStructuralPrefix parse_rbmid_structural_prefix(const std::filesystem::path&
     read_fixed_markup("markup solo-notes-3", true);
     read_fixed_markup("markup loop-2", false);
     result.vr_events_offset = reader.offset();
+    result.vr_event_arrays.reserve(8);
+    const auto finish_vr_summary = [&](RBMidVrEventArraySummary summary, const std::set<std::string>& strings, const std::set<std::int32_t>& unknown_values, const std::set<std::uint8_t>& unknown_bytes) {
+        summary.distinct_string_count = strings.size();
+        summary.distinct_unknown_values.assign(unknown_values.begin(), unknown_values.end());
+        summary.distinct_unknown_bytes.assign(unknown_bytes.begin(), unknown_bytes.end());
+        result.total_vr_event_record_count += summary.record_count;
+        result.vr_event_arrays.push_back(std::move(summary));
+    };
+    const auto update_vr_tick_range = [](RBMidVrEventArraySummary& summary, std::uint32_t index, std::uint32_t start_tick, std::uint32_t end_tick, const char* label) {
+        if (end_tick < start_tick && start_tick - end_tick > 1) { std::ostringstream message; message << "RBMID " << label << " tick range is invalid: " << start_tick << ".." << end_tick; throw std::runtime_error(message.str()); }
+        if (end_tick < start_tick) ++summary.reversed_by_one_tick_count;
+        if (index == 0) summary.first_tick = start_tick;
+        summary.last_end_tick = std::max(summary.last_end_tick, end_tick);
+    };
+    {
+        RBMidVrEventArraySummary summary;
+        const auto count = reader.u32();
+        if (count > reader.remaining() / 16) throw std::runtime_error("RBMID beatmatch-section count exceeds remaining bounded data");
+        summary.record_count = count;
+        std::set<std::string> strings; std::set<std::int32_t> unknown_values; std::set<std::uint8_t> unknown_bytes;
+        for (std::uint32_t index = 0; index < count; ++index) {
+            if (reader.i32() != 0) throw std::runtime_error("RBMID beatmatch-section constant is not zero");
+            strings.insert(reader.string());
+            const auto start_tick = reader.u32(); const auto end_tick = reader.u32();
+            update_vr_tick_range(summary, index, start_tick, end_tick, "beatmatch-section");
+        }
+        finish_vr_summary(std::move(summary), strings, unknown_values, unknown_bytes);
+    }
+    {
+        RBMidVrEventArraySummary summary;
+        const auto count = reader.u32();
+        if (count > reader.remaining() / 24) throw std::runtime_error("RBMID VR structure-1 count exceeds remaining bounded data");
+        summary.record_count = count;
+        std::set<std::string> strings; std::set<std::int32_t> unknown_values; std::set<std::uint8_t> unknown_bytes;
+        for (std::uint32_t index = 0; index < count; ++index) {
+            unknown_values.insert(reader.i32());
+            const auto start_percentage = reader.f32(); const auto end_percentage = reader.f32();
+            const auto start_tick = reader.u32(); const auto end_tick = reader.u32();
+            unknown_values.insert(reader.i32());
+            if (!std::isfinite(start_percentage) || !std::isfinite(end_percentage)) throw std::runtime_error("RBMID VR structure-1 contains non-finite percentage");
+            update_vr_tick_range(summary, index, start_tick, end_tick, "VR structure-1");
+        }
+        finish_vr_summary(std::move(summary), strings, unknown_values, unknown_bytes);
+    }
+    {
+        RBMidVrEventArraySummary summary;
+        const auto count = reader.u32();
+        if (count > reader.remaining() / 12) throw std::runtime_error("RBMID VR structure-2 count exceeds remaining bounded data");
+        summary.record_count = count;
+        std::set<std::string> strings; std::set<std::int32_t> unknown_values; std::set<std::uint8_t> unknown_bytes;
+        for (std::uint32_t index = 0; index < count; ++index) {
+            unknown_values.insert(reader.i32()); strings.insert(reader.string()); const auto tick = reader.u32();
+            if (index == 0) summary.first_tick = tick; summary.last_end_tick = std::max(summary.last_end_tick, tick);
+        }
+        finish_vr_summary(std::move(summary), strings, unknown_values, unknown_bytes);
+    }
+    {
+        RBMidVrEventArraySummary summary;
+        const auto count = reader.u32();
+        if (count > reader.remaining() / 27) throw std::runtime_error("RBMID VR structure-3 count exceeds remaining bounded data");
+        summary.record_count = count;
+        std::set<std::string> strings; std::set<std::int32_t> unknown_values; std::set<std::uint8_t> unknown_bytes;
+        for (std::uint32_t index = 0; index < count; ++index) {
+            unknown_values.insert(reader.i32()); strings.insert(reader.string());
+            const auto start_tick = reader.u32(); const auto end_tick = reader.u32();
+            for (int flag_index = 0; flag_index < 7; ++flag_index) summary.flags_union |= reader.byte();
+            unknown_values.insert(reader.i32()); update_vr_tick_range(summary, index, start_tick, end_tick, "VR structure-3");
+        }
+        finish_vr_summary(std::move(summary), strings, unknown_values, unknown_bytes);
+    }
+    {
+        RBMidVrEventArraySummary summary;
+        const auto count = reader.u32();
+        if (count > reader.remaining() / 16) throw std::runtime_error("RBMID VR structure-4 count exceeds remaining bounded data");
+        summary.record_count = count;
+        std::set<std::string> strings; std::set<std::int32_t> unknown_values; std::set<std::uint8_t> unknown_bytes;
+        for (std::uint32_t index = 0; index < count; ++index) {
+            unknown_values.insert(reader.i32()); strings.insert(reader.string());
+            const auto start_tick = reader.u32(); const auto end_tick = reader.u32(); update_vr_tick_range(summary, index, start_tick, end_tick, "VR structure-4");
+        }
+        finish_vr_summary(std::move(summary), strings, unknown_values, unknown_bytes);
+    }
+    {
+        RBMidVrEventArraySummary summary;
+        const auto count = reader.u32();
+        if (count > reader.remaining() / 21) throw std::runtime_error("RBMID VR structure-5 count exceeds remaining bounded data");
+        summary.record_count = count;
+        std::set<std::string> strings; std::set<std::int32_t> unknown_values; std::set<std::uint8_t> unknown_bytes;
+        for (std::uint32_t index = 0; index < count; ++index) {
+            unknown_values.insert(reader.i32()); strings.insert(reader.string());
+            const auto nested_count = reader.u32();
+            if (nested_count > reader.remaining() / 4) throw std::runtime_error("RBMID VR structure-5 nested string count exceeds remaining bounded data");
+            summary.nested_string_count += nested_count;
+            for (std::uint32_t nested_index = 0; nested_index < nested_count; ++nested_index) strings.insert(reader.string());
+            const auto start_tick = reader.u32(); const auto end_tick = reader.u32(); unknown_bytes.insert(reader.byte());
+            update_vr_tick_range(summary, index, start_tick, end_tick, "VR structure-5");
+        }
+        finish_vr_summary(std::move(summary), strings, unknown_values, unknown_bytes);
+    }
+    {
+        RBMidVrEventArraySummary summary;
+        const auto count = reader.u32();
+        if (count > reader.remaining() / 4) throw std::runtime_error("RBMID VR unknown-tick count exceeds remaining bounded data");
+        summary.record_count = count;
+        std::set<std::string> strings; std::set<std::int32_t> unknown_values; std::set<std::uint8_t> unknown_bytes;
+        for (std::uint32_t index = 0; index < count; ++index) { const auto tick = reader.u32(); if (index == 0) summary.first_tick = tick; summary.last_end_tick = std::max(summary.last_end_tick, tick); }
+        finish_vr_summary(std::move(summary), strings, unknown_values, unknown_bytes);
+    }
+    if (reader.i32() != 0) throw std::runtime_error("RBMID VR trailing constant is not zero");
+    {
+        RBMidVrEventArraySummary summary;
+        const auto count = reader.u32();
+        if (count > reader.remaining() / 8) throw std::runtime_error("RBMID VR structure-6 count exceeds remaining bounded data");
+        summary.record_count = count;
+        std::set<std::string> strings; std::set<std::int32_t> unknown_values; std::set<std::uint8_t> unknown_bytes;
+        for (std::uint32_t index = 0; index < count; ++index) { const auto tick = reader.u32(); unknown_values.insert(reader.i32()); if (index == 0) summary.first_tick = tick; summary.last_end_tick = std::max(summary.last_end_tick, tick); }
+        finish_vr_summary(std::move(summary), strings, unknown_values, unknown_bytes);
+    }
+    result.midi_resource_offset = reader.offset();
     result.remaining_bytes = reader.remaining();
     return result;
 }
 
 std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& prefix) {
     std::ostringstream output;
-    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"through-markup-arrays\","
+    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"through-rbvr-events\","
            << "\n  \"format\":" << static_cast<std::uint32_t>(prefix.header.format)
            << ",\n  \"fileSize\":" << prefix.header.file_size
            << ",\n  \"lyricTrackCount\":" << prefix.lyric_tracks.size()
@@ -709,6 +829,9 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
            << ",\n  \"totalMarkupRecordCount\":" << prefix.total_markup_record_count
            << ",\n  \"totalMarkupPitchCount\":" << prefix.total_markup_pitch_count
            << ",\n  \"vrEventsOffset\":" << prefix.vr_events_offset
+           << ",\n  \"vrEventArrayCount\":" << prefix.vr_event_arrays.size()
+           << ",\n  \"totalVrEventRecordCount\":" << prefix.total_vr_event_record_count
+           << ",\n  \"midiResourceOffset\":" << prefix.midi_resource_offset
            << ",\n  \"remainingBytes\":" << prefix.remaining_bytes
            << ",\n  \"tracks\":[";
     for (std::size_t index = 0; index < prefix.lyric_tracks.size(); ++index) {
@@ -911,6 +1034,19 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
                << ",\"firstTick\":" << summary.first_tick << ",\"lastEndTick\":" << summary.last_end_tick
                << ",\"nestedValueCount\":" << summary.nested_value_count << ",\"distinctValues\":[";
         for (std::size_t value_index = 0; value_index < summary.distinct_values.size(); ++value_index) output << (value_index == 0 ? "" : ",") << summary.distinct_values[value_index];
+        output << "]}";
+    }
+    output << "\n  ],\n  \"vrEventArrays\":[";
+    static constexpr std::array<const char*, 8> vr_labels = {"beatmatchSections", "unknown1", "unknown2", "unknown3", "unknown4", "unknown5", "unknownTicks", "unknown6"};
+    for (std::size_t index = 0; index < prefix.vr_event_arrays.size(); ++index) {
+        const auto& summary = prefix.vr_event_arrays[index];
+        output << (index == 0 ? "\n" : ",\n") << "    {\"label\":\"" << vr_labels[index] << "\",\"recordCount\":" << summary.record_count
+               << ",\"nestedStringCount\":" << summary.nested_string_count << ",\"distinctStringCount\":" << summary.distinct_string_count
+               << ",\"firstTick\":" << summary.first_tick << ",\"lastEndTick\":" << summary.last_end_tick
+               << ",\"flagsUnion\":" << static_cast<std::uint32_t>(summary.flags_union) << ",\"reversedByOneTickCount\":" << summary.reversed_by_one_tick_count << ",\"distinctUnknownValues\":[";
+        for (std::size_t value_index = 0; value_index < summary.distinct_unknown_values.size(); ++value_index) output << (value_index == 0 ? "" : ",") << summary.distinct_unknown_values[value_index];
+        output << "],\"distinctUnknownBytes\":[";
+        for (std::size_t value_index = 0; value_index < summary.distinct_unknown_bytes.size(); ++value_index) output << (value_index == 0 ? "" : ",") << static_cast<std::uint32_t>(summary.distinct_unknown_bytes[value_index]);
         output << "]}";
     }
     output << "\n  ]\n}\n";
