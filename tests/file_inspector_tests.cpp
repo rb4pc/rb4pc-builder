@@ -552,6 +552,24 @@ int main() {
     append_u32(rbmid_prefix_bytes, 1);
     append_u32(rbmid_prefix_bytes, 0x40800000U);
     append_u32(rbmid_prefix_bytes, 0x40a00000U);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 0xffffffffU);
+    append_u32(rbmid_prefix_bytes, 0x42c80000U);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 1000);
+    append_u32(rbmid_prefix_bytes, 0x3fa00000U);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 0x40800000U);
+    append_u32(rbmid_prefix_bytes, 960);
+    append_u32(rbmid_prefix_bytes, 0x425e0000U);
+    append_u32(rbmid_prefix_bytes, 0x42908000U);
+    append_u32(rbmid_prefix_bytes, 170);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 1200);
+    append_u32(rbmid_prefix_bytes, 1250);
+    rbmid_prefix_bytes.push_back(0);
+    append_u32(rbmid_prefix_bytes, 0x461c4000U);
+    append_u32(rbmid_prefix_bytes, 0x46ea6000U);
     append_u32(rbmid_prefix_bytes, 0x12345678U);
     write_file(rbmid_prefix_path, std::string(rbmid_prefix_bytes.begin(), rbmid_prefix_bytes.end()));
     std::vector<unsigned char> synthetic_mogg;
@@ -969,8 +987,20 @@ int main() {
                          rbmid_prefix.vocal_tracks[0].last_note_end_tick == 940 &&
                          rbmid_prefix.vocal_tracks[0].minimum_midi_note == 60 &&
                          rbmid_prefix.vocal_tracks[0].maximum_midi_note == 60 &&
+                         rbmid_prefix.global_fields.tick_float_record_count == 1 &&
+                         rbmid_prefix.global_fields.first_tick_float_tick == 1000 &&
+                         rbmid_prefix.global_fields.vocal_range_count == 1 &&
+                         rbmid_prefix.global_fields.minimum_vocal_range_tick == 960 &&
+                         rbmid_prefix.global_fields.minimum_vocal_low_note == 55.5F &&
+                         rbmid_prefix.global_fields.maximum_vocal_high_note == 72.25F &&
+                         rbmid_prefix.global_fields.hopo_threshold == 170 &&
+                         rbmid_prefix.global_fields.playable_track_count == 1 &&
+                         rbmid_prefix.global_fields.final_event_tick == 1200 &&
+                         rbmid_prefix.global_fields.rbvr_tick == 1250 &&
+                         rbmid_prefix.global_fields.preview_start_millis == 10000.0F &&
+                         rbmid_prefix.global_fields.preview_end_millis == 30000.0F &&
                          rbmid_prefix.remaining_bytes == 4 &&
-                         rbmid_prefix_json.find("\"scope\":\"through-vocal-tracks\"") != std::string::npos,
+                         rbmid_prefix_json.find("\"scope\":\"through-global-timing-fields\"") != std::string::npos,
                      "RBMID structural-prefix parse mismatch");
     passed &= expect(imported_five_fret.track_name == "Test" && imported_five_fret.chart.chords.size() == 1 &&
                          imported_five_fret.chart.chords[0].start_seconds == 0.0 &&

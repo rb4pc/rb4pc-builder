@@ -40,7 +40,10 @@ int main(int argc, char* argv[]) {
                       << "\nOverdrive/solo sections: " << prefix.total_section_count
                       << "\nVocal tracks: " << prefix.vocal_tracks.size()
                       << "\nVocal notes: " << prefix.total_vocal_note_count
-                      << "\nNext section offset: " << prefix.global_fields_offset << '\n';
+                      << "\nGlobal tick/float records: " << prefix.global_fields.tick_float_record_count
+                      << "\nVocal ranges: " << prefix.global_fields.vocal_range_count
+                      << "\nFinal event tick: " << prefix.global_fields.final_event_tick
+                      << "\nNext section offset: " << prefix.maps_offset << '\n';
             return 0;
         }
         std::cerr << "Usage: " << argv[0] << " <input.rbmid_pc>\n"

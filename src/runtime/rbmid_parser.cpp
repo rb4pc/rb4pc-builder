@@ -507,13 +507,58 @@ RBMidStructuralPrefix parse_rbmid_structural_prefix(const std::filesystem::path&
         result.vocal_tracks.push_back(std::move(track));
     }
     result.global_fields_offset = reader.offset();
+    if (reader.i32() != 1) throw std::runtime_error("RBMID global constant one is invalid");
+    if (reader.i32() != -1) throw std::runtime_error("RBMID global constant negative one is invalid");
+    const auto global_hundred = reader.f32();
+    if (!std::isfinite(global_hundred) || global_hundred != 100.0F) throw std::runtime_error("RBMID global constant hundred is invalid");
+    const auto tick_float_count = reader.u32();
+    if (tick_float_count > reader.remaining() / 8) throw std::runtime_error("RBMID global tick/float count exceeds remaining bounded data");
+    result.global_fields.tick_float_record_count = tick_float_count;
+    for (std::uint32_t index = 0; index < tick_float_count; ++index) {
+        const auto tick = reader.u32();
+        const auto value = reader.f32();
+        if (!std::isfinite(value)) throw std::runtime_error("RBMID global tick/float record contains non-finite value");
+        if (index == 0) result.global_fields.first_tick_float_tick = tick;
+        result.global_fields.last_tick_float_tick = tick;
+    }
+    const auto vocal_range_count = reader.u32();
+    if (vocal_range_count > reader.remaining() / 16) throw std::runtime_error("RBMID vocal-range count exceeds remaining bounded data");
+    result.global_fields.vocal_range_count = vocal_range_count;
+    for (std::uint32_t index = 0; index < vocal_range_count; ++index) {
+        const auto start_millis = reader.f32();
+        const auto start_tick = reader.i32();
+        const auto low_note = reader.f32();
+        const auto high_note = reader.f32();
+        if (!std::isfinite(start_millis) || !std::isfinite(low_note) || !std::isfinite(high_note) || high_note < low_note) throw std::runtime_error("RBMID vocal-range record is invalid");
+        if (index == 0) {
+            result.global_fields.minimum_vocal_range_tick = start_tick;
+            result.global_fields.maximum_vocal_range_tick = start_tick;
+            result.global_fields.minimum_vocal_low_note = low_note;
+            result.global_fields.maximum_vocal_high_note = high_note;
+        } else {
+            result.global_fields.minimum_vocal_range_tick = std::min(result.global_fields.minimum_vocal_range_tick, start_tick);
+            result.global_fields.maximum_vocal_range_tick = std::max(result.global_fields.maximum_vocal_range_tick, start_tick);
+            result.global_fields.minimum_vocal_low_note = std::min(result.global_fields.minimum_vocal_low_note, low_note);
+            result.global_fields.maximum_vocal_high_note = std::max(result.global_fields.maximum_vocal_high_note, high_note);
+        }
+    }
+    result.global_fields.hopo_threshold = reader.i32();
+    result.global_fields.playable_track_count = reader.u32();
+    if (result.global_fields.playable_track_count != result.lyric_tracks.size()) throw std::runtime_error("RBMID playable-track count does not match lyric-track count");
+    result.global_fields.final_event_tick = reader.u32();
+    if (result.header.format == RBMidFormat::rbvr) result.global_fields.rbvr_tick = reader.u32();
+    if (reader.byte() != 0) throw std::runtime_error("RBMID global zero byte is not zero");
+    result.global_fields.preview_start_millis = reader.f32();
+    result.global_fields.preview_end_millis = reader.f32();
+    if (!std::isfinite(result.global_fields.preview_start_millis) || !std::isfinite(result.global_fields.preview_end_millis) || result.global_fields.preview_end_millis < result.global_fields.preview_start_millis) throw std::runtime_error("RBMID preview range is invalid");
+    result.maps_offset = reader.offset();
     result.remaining_bytes = reader.remaining();
     return result;
 }
 
 std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& prefix) {
     std::ostringstream output;
-    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"through-vocal-tracks\","
+    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"through-global-timing-fields\","
            << "\n  \"format\":" << static_cast<std::uint32_t>(prefix.header.format)
            << ",\n  \"fileSize\":" << prefix.header.file_size
            << ",\n  \"lyricTrackCount\":" << prefix.lyric_tracks.size()
@@ -548,6 +593,7 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
            << ",\n  \"vocalTrackCount\":" << prefix.vocal_tracks.size()
            << ",\n  \"totalVocalNoteCount\":" << prefix.total_vocal_note_count
            << ",\n  \"globalFieldsOffset\":" << prefix.global_fields_offset
+           << ",\n  \"mapsOffset\":" << prefix.maps_offset
            << ",\n  \"remainingBytes\":" << prefix.remaining_bytes
            << ",\n  \"tracks\":[";
     for (std::size_t index = 0; index < prefix.lyric_tracks.size(); ++index) {
@@ -700,7 +746,21 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
                << ",\"minimumMidiNote\":" << track.minimum_midi_note
                << ",\"maximumMidiNote\":" << track.maximum_midi_note << '}';
     }
-    output << "\n  ]\n}\n";
+    output << "\n  ],\n  \"globalFields\":{"
+           << "\"tickFloatRecordCount\":" << prefix.global_fields.tick_float_record_count
+           << ",\"firstTickFloatTick\":" << prefix.global_fields.first_tick_float_tick
+           << ",\"lastTickFloatTick\":" << prefix.global_fields.last_tick_float_tick
+           << ",\"vocalRangeCount\":" << prefix.global_fields.vocal_range_count
+           << ",\"minimumVocalRangeTick\":" << prefix.global_fields.minimum_vocal_range_tick
+           << ",\"maximumVocalRangeTick\":" << prefix.global_fields.maximum_vocal_range_tick
+           << ",\"minimumVocalLowNote\":" << prefix.global_fields.minimum_vocal_low_note
+           << ",\"maximumVocalHighNote\":" << prefix.global_fields.maximum_vocal_high_note
+           << ",\"hopoThreshold\":" << prefix.global_fields.hopo_threshold
+           << ",\"playableTrackCount\":" << prefix.global_fields.playable_track_count
+           << ",\"finalEventTick\":" << prefix.global_fields.final_event_tick
+           << ",\"rbvrTick\":" << prefix.global_fields.rbvr_tick
+           << ",\"previewStartMillis\":" << prefix.global_fields.preview_start_millis
+           << ",\"previewEndMillis\":" << prefix.global_fields.preview_end_millis << "}\n}\n";
     return output.str();
 }
 

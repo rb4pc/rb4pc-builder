@@ -124,6 +124,22 @@ struct RBMidVocalTrackSummary {
     std::int32_t maximum_midi_note = 0;
 };
 
+struct RBMidGlobalFieldsSummary {
+    std::size_t tick_float_record_count = 0;
+    std::uint32_t first_tick_float_tick = 0;
+    std::uint32_t last_tick_float_tick = 0;
+    std::size_t vocal_range_count = 0;
+    std::int32_t minimum_vocal_range_tick = 0;
+    std::int32_t maximum_vocal_range_tick = 0;
+    float minimum_vocal_low_note = 0.0F;
+    float maximum_vocal_high_note = 0.0F;
+    std::int32_t hopo_threshold = 0;
+    std::uint32_t playable_track_count = 0;
+    std::uint32_t final_event_tick = 0;
+    std::uint32_t rbvr_tick = 0;
+    float preview_start_millis = 0.0F;
+    float preview_end_millis = 0.0F;
+};
 struct RBMidStructuralPrefix {
     RBMidHeader header;
     std::vector<RBMidLyricTrackSummary> lyric_tracks;
@@ -136,6 +152,7 @@ struct RBMidStructuralPrefix {
     std::vector<RBMidGemTrackSummary> gem_tracks;
     std::vector<RBMidSectionTrackSummary> section_tracks;
     std::vector<RBMidVocalTrackSummary> vocal_tracks;
+    RBMidGlobalFieldsSummary global_fields;
     std::size_t total_lyric_count = 0;
     std::size_t total_drum_lane_marker_count = 0;
     std::size_t total_drum_fill_count = 0;
@@ -158,6 +175,7 @@ struct RBMidStructuralPrefix {
     std::uint64_t overdrive_solo_offset = 0;
     std::uint64_t vocal_tracks_offset = 0;
     std::uint64_t global_fields_offset = 0;
+    std::uint64_t maps_offset = 0;
     std::uint64_t remaining_bytes = 0;
 };
 
