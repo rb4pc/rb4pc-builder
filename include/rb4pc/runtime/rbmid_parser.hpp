@@ -140,6 +140,21 @@ struct RBMidGlobalFieldsSummary {
     float preview_start_millis = 0.0F;
     float preview_end_millis = 0.0F;
 };
+struct RBMidMapTrackSummary {
+    std::size_t event_count = 0;
+    float first_start_time = 0.0F;
+    float last_start_time = 0.0F;
+    std::vector<std::int32_t> distinct_map_codes;
+};
+
+struct RBMidHandPositionTrackSummary {
+    std::size_t event_count = 0;
+    float first_start_time = 0.0F;
+    float last_end_time = 0.0F;
+    std::int32_t minimum_position = 0;
+    std::int32_t maximum_position = 0;
+    std::vector<std::uint8_t> distinct_unknown_bytes;
+};
 struct RBMidStructuralPrefix {
     RBMidHeader header;
     std::vector<RBMidLyricTrackSummary> lyric_tracks;
@@ -153,6 +168,9 @@ struct RBMidStructuralPrefix {
     std::vector<RBMidSectionTrackSummary> section_tracks;
     std::vector<RBMidVocalTrackSummary> vocal_tracks;
     RBMidGlobalFieldsSummary global_fields;
+    std::vector<RBMidMapTrackSummary> hand_map_tracks;
+    std::vector<RBMidHandPositionTrackSummary> left_hand_position_tracks;
+    std::vector<RBMidMapTrackSummary> strum_map_tracks;
     std::size_t total_lyric_count = 0;
     std::size_t total_drum_lane_marker_count = 0;
     std::size_t total_drum_fill_count = 0;
@@ -165,6 +183,9 @@ struct RBMidStructuralPrefix {
     std::size_t total_gem_count = 0;
     std::size_t total_section_count = 0;
     std::size_t total_vocal_note_count = 0;
+    std::size_t total_hand_map_event_count = 0;
+    std::size_t total_left_hand_position_count = 0;
+    std::size_t total_strum_map_event_count = 0;
     std::uint64_t drum_fills_offset = 0;
     std::uint64_t animations_offset = 0;
     std::uint64_t pro_markers_offset = 0;
@@ -176,6 +197,7 @@ struct RBMidStructuralPrefix {
     std::uint64_t vocal_tracks_offset = 0;
     std::uint64_t global_fields_offset = 0;
     std::uint64_t maps_offset = 0;
+    std::uint64_t markup_offset = 0;
     std::uint64_t remaining_bytes = 0;
 };
 

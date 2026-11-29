@@ -201,17 +201,17 @@ These two formats remain read-only research targets. The general `rbsong` report
 ### 12. Inspect the native RBMID structure
 
 The read-only RBMID probe recognizes raw RB4/RBVR containers and now validates
-the format and every section through the global timing fields before
-reporting the exact start of the hand/strum-map section:
+the format and every section through the three per-track map arrays before
+reporting the exact start of the markup-array section:
 
 ```text
 rb4pc-rbmid-probe <input.rbmid_pc>
 rb4pc-rbmid-probe <input.rbmid_pc> --inspect-structure <report.json>
 ```
 
-The expanded complete installed corpus contains 98 distinct readable RBVR payloads, all of which pass every section currently covered through global timing fields.
+The expanded complete installed corpus contains 98 distinct readable RBVR payloads, all of which pass every section currently covered through the map arrays.
 Deeper chart sections remain under investigation; the tool does not modify or
-convert native RBMID files. See [RBMID structural-prefix evidence](docs/formats/rbmid-structural-prefix.md) and [drum-fill evidence](docs/formats/rbmid-drum-fills.md), and [animation evidence](docs/formats/rbmid-animations.md), and [pro-marker evidence](docs/formats/rbmid-pro-markers.md), and [lane-marker evidence](docs/formats/rbmid-lane-markers.md), and [trill-marker evidence](docs/formats/rbmid-trill-markers.md), and [drum-mix evidence](docs/formats/rbmid-drum-mixes.md), and [gem-track evidence](docs/formats/rbmid-gem-tracks.md), [overdrive/solo evidence](docs/formats/rbmid-overdrive-solo.md), [vocal-track evidence](docs/formats/rbmid-vocals.md), and [global/timing-field evidence](docs/formats/rbmid-global-timing.md).
+convert native RBMID files. See [RBMID structural-prefix evidence](docs/formats/rbmid-structural-prefix.md) and [drum-fill evidence](docs/formats/rbmid-drum-fills.md), and [animation evidence](docs/formats/rbmid-animations.md), and [pro-marker evidence](docs/formats/rbmid-pro-markers.md), and [lane-marker evidence](docs/formats/rbmid-lane-markers.md), and [trill-marker evidence](docs/formats/rbmid-trill-markers.md), and [drum-mix evidence](docs/formats/rbmid-drum-mixes.md), and [gem-track evidence](docs/formats/rbmid-gem-tracks.md), [overdrive/solo evidence](docs/formats/rbmid-overdrive-solo.md), [vocal-track evidence](docs/formats/rbmid-vocals.md), [global/timing-field evidence](docs/formats/rbmid-global-timing.md), and [map-array evidence](docs/formats/rbmid-map-arrays.md).
 
 ### 13. Generate a metadata catalog
 

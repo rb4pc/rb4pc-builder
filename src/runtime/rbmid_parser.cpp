@@ -552,13 +552,71 @@ RBMidStructuralPrefix parse_rbmid_structural_prefix(const std::filesystem::path&
     result.global_fields.preview_end_millis = reader.f32();
     if (!std::isfinite(result.global_fields.preview_start_millis) || !std::isfinite(result.global_fields.preview_end_millis) || result.global_fields.preview_end_millis < result.global_fields.preview_start_millis) throw std::runtime_error("RBMID preview range is invalid");
     result.maps_offset = reader.offset();
+    const auto read_map_tracks = [&](const char* label, std::vector<RBMidMapTrackSummary>& tracks, std::size_t& total_count) {
+        const auto track_count = reader.u32();
+        if (track_count > result.lyric_tracks.size()) throw std::runtime_error(std::string("RBMID ") + label + " track count exceeds lyric-track count");
+        tracks.reserve(track_count);
+        for (std::uint32_t track_index = 0; track_index < track_count; ++track_index) {
+            RBMidMapTrackSummary track;
+            const auto event_count = reader.u32();
+            if (event_count > reader.remaining() / 8) throw std::runtime_error(std::string("RBMID ") + label + " event count exceeds remaining bounded data");
+            track.event_count = event_count;
+            std::set<std::int32_t> codes;
+            for (std::uint32_t event_index = 0; event_index < event_count; ++event_index) {
+                const auto start_time = reader.f32();
+                const auto code = reader.i32();
+                if (!std::isfinite(start_time)) throw std::runtime_error(std::string("RBMID ") + label + " event contains non-finite time");
+                if (event_index == 0) track.first_start_time = start_time;
+                track.last_start_time = start_time;
+                codes.insert(code);
+            }
+            track.distinct_map_codes.assign(codes.begin(), codes.end());
+            total_count += track.event_count;
+            tracks.push_back(std::move(track));
+        }
+    };
+    read_map_tracks("hand-map", result.hand_map_tracks, result.total_hand_map_event_count);
+    const auto hand_position_track_count = reader.u32();
+    if (hand_position_track_count > result.lyric_tracks.size()) throw std::runtime_error("RBMID left-hand-position track count exceeds lyric-track count");
+    result.left_hand_position_tracks.reserve(hand_position_track_count);
+    for (std::uint32_t track_index = 0; track_index < hand_position_track_count; ++track_index) {
+        RBMidHandPositionTrackSummary track;
+        const auto event_count = reader.u32();
+        if (event_count > reader.remaining() / 13) throw std::runtime_error("RBMID left-hand-position count exceeds remaining bounded data");
+        track.event_count = event_count;
+        std::set<std::uint8_t> unknown_bytes;
+        for (std::uint32_t event_index = 0; event_index < event_count; ++event_index) {
+            const auto start_time = reader.f32();
+            const auto length = reader.f32();
+            const auto position = reader.i32();
+            const auto unknown = reader.byte();
+            const auto end_time = start_time + length;
+            if (!std::isfinite(start_time) || !std::isfinite(length) || !std::isfinite(end_time) || length < 0.0F) throw std::runtime_error("RBMID left-hand-position event contains invalid time");
+            if (event_index == 0) {
+                track.first_start_time = start_time;
+                track.last_end_time = end_time;
+                track.minimum_position = position;
+                track.maximum_position = position;
+            } else {
+                track.last_end_time = std::max(track.last_end_time, end_time);
+            }
+            track.minimum_position = std::min(track.minimum_position, position);
+            track.maximum_position = std::max(track.maximum_position, position);
+            unknown_bytes.insert(unknown);
+        }
+        track.distinct_unknown_bytes.assign(unknown_bytes.begin(), unknown_bytes.end());
+        result.total_left_hand_position_count += track.event_count;
+        result.left_hand_position_tracks.push_back(std::move(track));
+    }
+    read_map_tracks("strum-map", result.strum_map_tracks, result.total_strum_map_event_count);
+    result.markup_offset = reader.offset();
     result.remaining_bytes = reader.remaining();
     return result;
 }
 
 std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& prefix) {
     std::ostringstream output;
-    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"through-global-timing-fields\","
+    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"through-map-arrays\","
            << "\n  \"format\":" << static_cast<std::uint32_t>(prefix.header.format)
            << ",\n  \"fileSize\":" << prefix.header.file_size
            << ",\n  \"lyricTrackCount\":" << prefix.lyric_tracks.size()
@@ -594,6 +652,13 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
            << ",\n  \"totalVocalNoteCount\":" << prefix.total_vocal_note_count
            << ",\n  \"globalFieldsOffset\":" << prefix.global_fields_offset
            << ",\n  \"mapsOffset\":" << prefix.maps_offset
+           << ",\n  \"handMapTrackCount\":" << prefix.hand_map_tracks.size()
+           << ",\n  \"totalHandMapEventCount\":" << prefix.total_hand_map_event_count
+           << ",\n  \"leftHandPositionTrackCount\":" << prefix.left_hand_position_tracks.size()
+           << ",\n  \"totalLeftHandPositionCount\":" << prefix.total_left_hand_position_count
+           << ",\n  \"strumMapTrackCount\":" << prefix.strum_map_tracks.size()
+           << ",\n  \"totalStrumMapEventCount\":" << prefix.total_strum_map_event_count
+           << ",\n  \"markupOffset\":" << prefix.markup_offset
            << ",\n  \"remainingBytes\":" << prefix.remaining_bytes
            << ",\n  \"tracks\":[";
     for (std::size_t index = 0; index < prefix.lyric_tracks.size(); ++index) {
@@ -760,7 +825,35 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
            << ",\"finalEventTick\":" << prefix.global_fields.final_event_tick
            << ",\"rbvrTick\":" << prefix.global_fields.rbvr_tick
            << ",\"previewStartMillis\":" << prefix.global_fields.preview_start_millis
-           << ",\"previewEndMillis\":" << prefix.global_fields.preview_end_millis << "}\n}\n";
+           << ",\"previewEndMillis\":" << prefix.global_fields.preview_end_millis << "},\n  \"handMapTracks\":[";
+    for (std::size_t index = 0; index < prefix.hand_map_tracks.size(); ++index) {
+        const auto& track = prefix.hand_map_tracks[index];
+        output << (index == 0 ? "\n" : ",\n") << "    {\"eventCount\":" << track.event_count
+               << ",\"firstStartTime\":" << track.first_start_time << ",\"lastStartTime\":" << track.last_start_time
+               << ",\"distinctMapCodes\":[";
+        for (std::size_t code_index = 0; code_index < track.distinct_map_codes.size(); ++code_index) output << (code_index == 0 ? "" : ",") << track.distinct_map_codes[code_index];
+        output << "]}";
+    }
+    output << "\n  ],\n  \"leftHandPositionTracks\":[";
+    for (std::size_t index = 0; index < prefix.left_hand_position_tracks.size(); ++index) {
+        const auto& track = prefix.left_hand_position_tracks[index];
+        output << (index == 0 ? "\n" : ",\n") << "    {\"eventCount\":" << track.event_count
+               << ",\"firstStartTime\":" << track.first_start_time << ",\"lastEndTime\":" << track.last_end_time
+               << ",\"minimumPosition\":" << track.minimum_position << ",\"maximumPosition\":" << track.maximum_position
+               << ",\"distinctUnknownBytes\":[";
+        for (std::size_t value_index = 0; value_index < track.distinct_unknown_bytes.size(); ++value_index) output << (value_index == 0 ? "" : ",") << static_cast<std::uint32_t>(track.distinct_unknown_bytes[value_index]);
+        output << "]}";
+    }
+    output << "\n  ],\n  \"strumMapTracks\":[";
+    for (std::size_t index = 0; index < prefix.strum_map_tracks.size(); ++index) {
+        const auto& track = prefix.strum_map_tracks[index];
+        output << (index == 0 ? "\n" : ",\n") << "    {\"eventCount\":" << track.event_count
+               << ",\"firstStartTime\":" << track.first_start_time << ",\"lastStartTime\":" << track.last_start_time
+               << ",\"distinctMapCodes\":[";
+        for (std::size_t code_index = 0; code_index < track.distinct_map_codes.size(); ++code_index) output << (code_index == 0 ? "" : ",") << track.distinct_map_codes[code_index];
+        output << "]}";
+    }
+    output << "\n  ]\n}\n";
     return output.str();
 }
 

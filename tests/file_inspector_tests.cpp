@@ -570,6 +570,20 @@ int main() {
     rbmid_prefix_bytes.push_back(0);
     append_u32(rbmid_prefix_bytes, 0x461c4000U);
     append_u32(rbmid_prefix_bytes, 0x46ea6000U);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 0x40a00000U);
+    append_u32(rbmid_prefix_bytes, 2);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 0x40c00000U);
+    append_u32(rbmid_prefix_bytes, 0x3fc00000U);
+    append_u32(rbmid_prefix_bytes, 3);
+    rbmid_prefix_bytes.push_back(4);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 0x40e00000U);
+    append_u32(rbmid_prefix_bytes, 5);
     append_u32(rbmid_prefix_bytes, 0x12345678U);
     write_file(rbmid_prefix_path, std::string(rbmid_prefix_bytes.begin(), rbmid_prefix_bytes.end()));
     std::vector<unsigned char> synthetic_mogg;
@@ -999,8 +1013,18 @@ int main() {
                          rbmid_prefix.global_fields.rbvr_tick == 1250 &&
                          rbmid_prefix.global_fields.preview_start_millis == 10000.0F &&
                          rbmid_prefix.global_fields.preview_end_millis == 30000.0F &&
+                         rbmid_prefix.hand_map_tracks.size() == 1 &&
+                         rbmid_prefix.total_hand_map_event_count == 1 &&
+                         rbmid_prefix.hand_map_tracks[0].distinct_map_codes == std::vector<std::int32_t>({2}) &&
+                         rbmid_prefix.left_hand_position_tracks.size() == 1 &&
+                         rbmid_prefix.total_left_hand_position_count == 1 &&
+                         rbmid_prefix.left_hand_position_tracks[0].minimum_position == 3 &&
+                         rbmid_prefix.left_hand_position_tracks[0].distinct_unknown_bytes == std::vector<std::uint8_t>({4}) &&
+                         rbmid_prefix.strum_map_tracks.size() == 1 &&
+                         rbmid_prefix.total_strum_map_event_count == 1 &&
+                         rbmid_prefix.strum_map_tracks[0].distinct_map_codes == std::vector<std::int32_t>({5}) &&
                          rbmid_prefix.remaining_bytes == 4 &&
-                         rbmid_prefix_json.find("\"scope\":\"through-global-timing-fields\"") != std::string::npos,
+                         rbmid_prefix_json.find("\"scope\":\"through-map-arrays\"") != std::string::npos,
                      "RBMID structural-prefix parse mismatch");
     passed &= expect(imported_five_fret.track_name == "Test" && imported_five_fret.chart.chords.size() == 1 &&
                          imported_five_fret.chart.chords[0].start_seconds == 0.0 &&
