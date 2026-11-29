@@ -1204,6 +1204,95 @@ RB4LyricPrefix build_rb4_map_prefix(const MidiFileSummary& midi) {
     return prefix;
 }
 
+RB4LyricPrefix build_rb4_markup_prefix(const MidiFileSummary& midi) {
+    struct SoloNote { std::uint32_t start = 0; std::uint32_t end = 0; std::int32_t offset = 0; };
+    struct TwoTicks { std::uint32_t start = 0; std::uint32_t end = 0; };
+    struct Chord { std::uint32_t start = 0; std::uint32_t end = 0x7fffffffU; std::vector<std::int32_t> pitches; };
+    auto prefix = build_rb4_map_prefix(midi);
+    const auto markup = std::find_if(midi.tracks.begin(), midi.tracks.end(),
+        [](const MidiTrackSummary& track) { return track.name == "MARKUP"; });
+    std::vector<SoloNote> solo_one;
+    std::vector<TwoTicks> loop_one;
+    std::vector<Chord> chords;
+    std::vector<SoloNote> solo_two;
+    std::vector<SoloNote> solo_three;
+    std::vector<TwoTicks> loop_two;
+    if (markup != midi.tracks.end()) {
+        auto notes = markup->notes;
+        std::stable_sort(notes.begin(), notes.end(), [](const auto& left, const auto& right) {
+            if (left.start_tick != right.start_tick) return left.start_tick < right.start_tick;
+            return left.source_order < right.source_order;
+        });
+        for (const auto& note : notes) {
+            if (note.start_tick > 0xffffffffULL || note.end_tick > 0xffffffffULL)
+                throw std::runtime_error("RB4 markup note tick exceeds 32-bit range");
+            const auto start = static_cast<std::uint32_t>(note.start_tick);
+            const auto end = static_cast<std::uint32_t>(note.end_tick);
+            if (note.key >= 36 && note.key <= 64) {
+                const auto pitch = static_cast<std::int32_t>(note.key % 12);
+                if (chords.empty() || chords.back().start != start) {
+                    if (!chords.empty()) chords.back().end = start;
+                    chords.push_back({start, 0x7fffffffU, {pitch}});
+                } else if (std::find(chords.back().pitches.begin(), chords.back().pitches.end(), pitch) ==
+                           chords.back().pitches.end()) {
+                    chords.back().pitches.push_back(pitch);
+                    std::sort(chords.back().pitches.begin(), chords.back().pitches.end());
+                }
+            } else if (note.key <= 11) {
+                solo_one.push_back({start, end, static_cast<std::int32_t>(note.key)});
+            } else if (note.key >= 12 && note.key <= 23) {
+                solo_three.push_back({start, end, static_cast<std::int32_t>(note.key) - 12});
+            } else if (note.key == 127) {
+                solo_two.push_back({start, end, static_cast<std::int32_t>(note.velocity)});
+            }
+        }
+        const auto measures = forge_midi_measure_ticks(midi);
+        for (const auto& event : markup->text_events) {
+            constexpr std::string_view open = "[sololoop ";
+            if (!event.text.starts_with(open) || !event.text.ends_with("]")) continue;
+            const auto number = std::string_view(event.text).substr(open.size(), event.text.size() - open.size() - 1);
+            if (number.empty() || !std::all_of(number.begin(), number.end(), [](char c) { return c >= '0' && c <= '9'; }))
+                continue;
+            std::uint64_t measure = 0;
+            for (const char c : number) {
+                measure = measure * 10 + static_cast<unsigned>(c - '0');
+                if (measure > measures.size()) throw std::runtime_error("RB4 markup sololoop measure is out of range");
+            }
+            if (measure == 0 || event.tick > 0xffffffffULL)
+                throw std::runtime_error("RB4 markup sololoop measure is invalid");
+            const TwoTicks loop{static_cast<std::uint32_t>(event.tick), measures[measure - 1]};
+            loop_one.push_back(loop); loop_two.push_back(loop);
+        }
+    }
+    LittleEndianWriter writer(std::move(prefix.bytes));
+    const auto write_solos = [&writer, &prefix](const std::vector<SoloNote>& records) {
+        writer.u32(static_cast<std::uint32_t>(records.size()));
+        for (const auto& record : records) {
+            writer.u32(record.start); writer.u32(record.end); writer.i32(record.offset);
+            ++prefix.markup_record_count;
+        }
+    };
+    const auto write_loops = [&writer, &prefix](const std::vector<TwoTicks>& records) {
+        writer.u32(static_cast<std::uint32_t>(records.size()));
+        for (const auto& record : records) {
+            writer.u32(record.start); writer.u32(record.end); ++prefix.markup_record_count;
+        }
+    };
+    write_solos(solo_one);
+    write_loops(loop_one);
+    writer.u32(static_cast<std::uint32_t>(chords.size()));
+    for (const auto& chord : chords) {
+        writer.u32(chord.start); writer.u32(chord.end);
+        writer.u32(static_cast<std::uint32_t>(chord.pitches.size()));
+        for (const auto pitch : chord.pitches) { writer.i32(pitch); ++prefix.markup_pitch_count; }
+        ++prefix.markup_record_count;
+    }
+    write_solos(solo_two);
+    write_solos(solo_three);
+    write_loops(loop_two);
+    prefix.bytes = writer.take();
+    return prefix;
+}
 void write_rb4_lyric_prefix(const std::filesystem::path& output_path,
                             const RB4LyricPrefix& prefix) {
     if (std::filesystem::exists(output_path))

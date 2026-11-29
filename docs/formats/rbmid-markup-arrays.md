@@ -19,5 +19,6 @@ contributes 11,931 records in all 98 files with 40,383 nested values, and
 Literal values observed in `soloNotes1` range from `0` to `10`; `soloNotes3`
 uses `0–3, 5–9`; chord nested values use `0–11`. These distributions are not
 promoted to exhaustive enums or gameplay meanings. Reports identify the exact
-start of the following RBVR-event block. Reading remains strict and read-only;
-native writing is still disabled.
+start of the following RBVR-event block.
+
+Version 0.4440.0 adds deterministic RB4 serialization for all six arrays. Across the independent 68-file ForgeTool RB4 oracle, all 9,288 records, 27,801 chord pitches, and 17,187,907 cumulative bytes match through `vrEventsOffset`. See [the native RB4 markup-prefix writer](rbmid-rb4-markup-prefix.md). Complete native writing remains disabled.
