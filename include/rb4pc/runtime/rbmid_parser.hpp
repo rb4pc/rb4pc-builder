@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -117,7 +118,51 @@ struct RBMidSectionTrackSummary {
     std::vector<std::uint32_t> sections_per_type;
 };
 
+struct RBMidVocalPhrase {
+    float start_millis = 0.0F;
+    float length_millis = 0.0F;
+    std::uint32_t start_tick = 0;
+    std::uint32_t length_ticks = 0;
+    std::int32_t unknown_index_a = 0;
+    std::int32_t unknown_index_b = 0;
+    bool pitched = false;
+    bool unpitched = false;
+    std::array<std::uint8_t, 9> padding{};
+    float low_note = 0.0F;
+    float high_note = 0.0F;
+    std::uint8_t unknown_byte = 0;
+    bool percussion = false;
+};
+
+struct RBMidVocalNote {
+    std::int32_t unknown_index = 0;
+    std::int32_t midi_note = 0;
+    std::int32_t midi_note_two = 0;
+    float start_millis = 0.0F;
+    std::uint32_t start_tick = 0;
+    float length_millis = 0.0F;
+    std::uint16_t length_ticks = 0;
+    std::string lyric;
+    bool last_note = false;
+    bool unpitched = false;
+    bool generous_unpitched = false;
+    bool range_divider = false;
+    std::uint8_t unknown_byte = 0;
+    bool portamento = false;
+    bool lyric_shift = false;
+    bool show_lyric = false;
+};
+
+struct RBMidVocalFreestyleRegion {
+    float start_millis = 0.0F;
+    float end_millis = 0.0F;
+};
 struct RBMidVocalTrackSummary {
+    std::vector<RBMidVocalPhrase> fake_phrases;
+    std::vector<RBMidVocalPhrase> authored_phrases;
+    std::vector<RBMidVocalNote> notes;
+    std::vector<std::uint32_t> percussion_ticks;
+    std::vector<RBMidVocalFreestyleRegion> freestyle_regions;
     std::size_t fake_phrase_count = 0;
     std::size_t authored_phrase_count = 0;
     std::size_t note_count = 0;

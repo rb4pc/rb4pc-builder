@@ -1137,6 +1137,19 @@ int main() {
                          rbmid_prefix.vocal_tracks[0].last_note_end_tick == 940 &&
                          rbmid_prefix.vocal_tracks[0].minimum_midi_note == 60 &&
                          rbmid_prefix.vocal_tracks[0].maximum_midi_note == 60 &&
+                         rbmid_prefix.vocal_tracks[0].notes.size() == 1 &&
+                         rbmid_prefix.vocal_tracks[0].notes[0].unknown_index == 0 &&
+                         rbmid_prefix.vocal_tracks[0].notes[0].midi_note == 60 &&
+                         rbmid_prefix.vocal_tracks[0].notes[0].start_tick == 900 &&
+                         rbmid_prefix.vocal_tracks[0].notes[0].length_ticks == 40 &&
+                         rbmid_prefix.vocal_tracks[0].notes[0].lyric == "la" &&
+                         rbmid_prefix.vocal_tracks[0].notes[0].last_note &&
+                         rbmid_prefix.vocal_tracks[0].notes[0].unknown_byte == 1 &&
+                         rbmid_prefix.vocal_tracks[0].notes[0].show_lyric &&
+                         rbmid_prefix.vocal_tracks[0].percussion_ticks == std::vector<std::uint32_t>({950}) &&
+                         rbmid_prefix.vocal_tracks[0].freestyle_regions.size() == 1 &&
+                         rbmid_prefix.vocal_tracks[0].freestyle_regions[0].start_millis == 4.0F &&
+                         rbmid_prefix.vocal_tracks[0].freestyle_regions[0].end_millis == 5.0F &&
                          rbmid_prefix.global_fields.tick_float_record_count == 1 &&
                          rbmid_prefix.global_fields.first_tick_float_tick == 1000 &&
                          rbmid_prefix.global_fields.vocal_range_count == 1 &&
