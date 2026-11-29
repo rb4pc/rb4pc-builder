@@ -49,7 +49,9 @@ int main(int argc, char* argv[]) {
                       << "\nMarkup records: " << prefix.total_markup_record_count
                       << "\nMarkup pitches: " << prefix.total_markup_pitch_count
                       << "\nRBVR event records: " << prefix.total_vr_event_record_count
-                      << "\nNext section offset: " << prefix.midi_resource_offset << '\n';
+                      << "\nEmbedded MIDI tracks: " << prefix.midi_tracks.size()
+                      << "\nEmbedded MIDI events: " << prefix.total_midi_event_count
+                      << "\nNext section offset: " << prefix.midi_timing_offset << '\n';
             return 0;
         }
         std::cerr << "Usage: " << argv[0] << " <input.rbmid_pc>\n"

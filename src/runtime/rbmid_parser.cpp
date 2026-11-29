@@ -657,6 +657,7 @@ RBMidStructuralPrefix parse_rbmid_structural_prefix(const std::filesystem::path&
     read_fixed_markup("markup solo-notes-3", true);
     read_fixed_markup("markup loop-2", false);
     result.vr_events_offset = reader.offset();
+    if (result.header.format == RBMidFormat::rbvr) {
     result.vr_event_arrays.reserve(8);
     const auto finish_vr_summary = [&](RBMidVrEventArraySummary summary, const std::set<std::string>& strings, const std::set<std::int32_t>& unknown_values, const std::set<std::uint8_t>& unknown_bytes) {
         summary.distinct_string_count = strings.size();
@@ -775,14 +776,74 @@ RBMidStructuralPrefix parse_rbmid_structural_prefix(const std::filesystem::path&
         for (std::uint32_t index = 0; index < count; ++index) { const auto tick = reader.u32(); unknown_values.insert(reader.i32()); if (index == 0) summary.first_tick = tick; summary.last_end_tick = std::max(summary.last_end_tick, tick); }
         finish_vr_summary(std::move(summary), strings, unknown_values, unknown_bytes);
     }
+    }
     result.midi_resource_offset = reader.offset();
+    if (reader.i32() != 2) throw std::runtime_error("RBMID embedded MIDI magic is not 2");
+    result.last_track_final_tick = reader.u32();
+    const auto midi_track_count = reader.u32();
+    if (midi_track_count > 1024) throw std::runtime_error("RBMID embedded MIDI track count exceeds safety limit");
+    result.midi_tracks.reserve(midi_track_count);
+    for (std::uint32_t track_index = 0; track_index < midi_track_count; ++track_index) {
+        RBMidMidiTrackSummary track;
+        track.unknown_header_byte = reader.byte();
+        track.unknown_header_value = reader.i32();
+        const auto event_count = reader.u32();
+        if (event_count > reader.remaining() / 8) throw std::runtime_error("RBMID embedded MIDI event count exceeds remaining bounded data");
+        track.event_count = event_count;
+        std::set<std::uint8_t> event_kinds;
+        std::set<std::uint8_t> midi_types;
+        std::set<std::uint8_t> text_types;
+        std::vector<std::uint16_t> text_indices;
+        std::uint32_t previous_tick = 0;
+        for (std::uint32_t event_index = 0; event_index < event_count; ++event_index) {
+            const auto tick = reader.u32();
+            const auto kind = reader.byte();
+            const auto payload_one = reader.byte();
+            const auto payload_two = reader.byte();
+            const auto payload_three = reader.byte();
+            if (event_index != 0 && tick < previous_tick) throw std::runtime_error("RBMID embedded MIDI event ticks are not monotonic");
+            if (event_index == 0) track.first_tick = tick;
+            track.last_tick = tick;
+            previous_tick = tick;
+            event_kinds.insert(kind);
+            switch (kind) {
+            case 1:
+                midi_types.insert(static_cast<std::uint8_t>(payload_one >> 4U));
+                break;
+            case 2:
+            case 4:
+                break;
+            case 8:
+                text_types.insert(payload_one);
+                text_indices.push_back(static_cast<std::uint16_t>(payload_two | (static_cast<std::uint16_t>(payload_three) << 8U)));
+                ++track.text_event_count;
+                break;
+            default:
+                throw std::runtime_error("RBMID embedded MIDI event kind is unsupported");
+            }
+        }
+        const auto string_count = reader.u32();
+        if (string_count > reader.remaining() / 4) throw std::runtime_error("RBMID embedded MIDI string count exceeds remaining bounded data");
+        track.string_pool_count = string_count;
+        std::set<std::string> strings;
+        for (std::uint32_t string_index = 0; string_index < string_count; ++string_index) strings.insert(reader.string());
+        for (const auto text_index : text_indices) if (text_index >= string_count) throw std::runtime_error("RBMID embedded MIDI text index exceeds string pool");
+        track.distinct_string_count = strings.size();
+        track.distinct_event_kinds.assign(event_kinds.begin(), event_kinds.end());
+        track.distinct_midi_message_types.assign(midi_types.begin(), midi_types.end());
+        track.distinct_text_types.assign(text_types.begin(), text_types.end());
+        result.total_midi_event_count += track.event_count;
+        result.total_midi_text_event_count += track.text_event_count;
+        result.midi_tracks.push_back(std::move(track));
+    }
+    result.midi_timing_offset = reader.offset();
     result.remaining_bytes = reader.remaining();
     return result;
 }
 
 std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& prefix) {
     std::ostringstream output;
-    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"through-rbvr-events\","
+    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"through-embedded-midi-tracks\","
            << "\n  \"format\":" << static_cast<std::uint32_t>(prefix.header.format)
            << ",\n  \"fileSize\":" << prefix.header.file_size
            << ",\n  \"lyricTrackCount\":" << prefix.lyric_tracks.size()
@@ -832,6 +893,11 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
            << ",\n  \"vrEventArrayCount\":" << prefix.vr_event_arrays.size()
            << ",\n  \"totalVrEventRecordCount\":" << prefix.total_vr_event_record_count
            << ",\n  \"midiResourceOffset\":" << prefix.midi_resource_offset
+           << ",\n  \"midiTrackCount\":" << prefix.midi_tracks.size()
+           << ",\n  \"totalMidiEventCount\":" << prefix.total_midi_event_count
+           << ",\n  \"totalMidiTextEventCount\":" << prefix.total_midi_text_event_count
+           << ",\n  \"lastTrackFinalTick\":" << prefix.last_track_final_tick
+           << ",\n  \"midiTimingOffset\":" << prefix.midi_timing_offset
            << ",\n  \"remainingBytes\":" << prefix.remaining_bytes
            << ",\n  \"tracks\":[";
     for (std::size_t index = 0; index < prefix.lyric_tracks.size(); ++index) {
@@ -1047,6 +1113,21 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
         for (std::size_t value_index = 0; value_index < summary.distinct_unknown_values.size(); ++value_index) output << (value_index == 0 ? "" : ",") << summary.distinct_unknown_values[value_index];
         output << "],\"distinctUnknownBytes\":[";
         for (std::size_t value_index = 0; value_index < summary.distinct_unknown_bytes.size(); ++value_index) output << (value_index == 0 ? "" : ",") << static_cast<std::uint32_t>(summary.distinct_unknown_bytes[value_index]);
+        output << "]}";
+    }
+    output << "\n  ],\n  \"midiTracks\":[";
+    for (std::size_t index = 0; index < prefix.midi_tracks.size(); ++index) {
+        const auto& track = prefix.midi_tracks[index];
+        output << (index == 0 ? "\n" : ",\n") << "    {\"eventCount\":" << track.event_count << ",\"textEventCount\":" << track.text_event_count
+               << ",\"stringPoolCount\":" << track.string_pool_count << ",\"distinctStringCount\":" << track.distinct_string_count
+               << ",\"firstTick\":" << track.first_tick << ",\"lastTick\":" << track.last_tick
+               << ",\"unknownHeaderValue\":" << track.unknown_header_value << ",\"unknownHeaderByte\":" << static_cast<std::uint32_t>(track.unknown_header_byte)
+               << ",\"distinctEventKinds\":[";
+        for (std::size_t value_index = 0; value_index < track.distinct_event_kinds.size(); ++value_index) output << (value_index == 0 ? "" : ",") << static_cast<std::uint32_t>(track.distinct_event_kinds[value_index]);
+        output << "],\"distinctMidiMessageTypes\":[";
+        for (std::size_t value_index = 0; value_index < track.distinct_midi_message_types.size(); ++value_index) output << (value_index == 0 ? "" : ",") << static_cast<std::uint32_t>(track.distinct_midi_message_types[value_index]);
+        output << "],\"distinctTextTypes\":[";
+        for (std::size_t value_index = 0; value_index < track.distinct_text_types.size(); ++value_index) output << (value_index == 0 ? "" : ",") << static_cast<std::uint32_t>(track.distinct_text_types[value_index]);
         output << "]}";
     }
     output << "\n  ]\n}\n";
