@@ -20,4 +20,6 @@ Observed hand-map codes are `0, 2, 3, 4, 5, 7, 8, 9`; strum-map codes are
 `0, 1, 2`. Left-hand positions range from `0` to `19`, and every observed
 unknown byte is zero. These distributions do not prove exhaustive engine enums
 or semantics. Reports expose only structural summaries and the exact beginning
-of the following markup arrays. Native RBMID writing remains disabled.
+of the following markup arrays.
+
+Version 0.4400.0 adds the deterministic RB4 writer for these arrays. Across the independent 68-file ForgeTool RB4 oracle, all 688 hand maps, 21,603 left-hand positions, 51 strum maps, and 16,963,615 cumulative bytes match through `markupOffset`. See [the native RB4 map-array-prefix writer](rbmid-rb4-map-prefix.md). Complete RBMID writing remains disabled.

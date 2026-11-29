@@ -27,6 +27,9 @@ struct RB4LyricPrefix {
     std::size_t vocal_note_count = 0;
     std::size_t vocal_percussion_count = 0;
     std::size_t vocal_freestyle_count = 0;
+    std::size_t hand_map_event_count = 0;
+    std::size_t left_hand_position_count = 0;
+    std::size_t strum_map_event_count = 0;
 };
 
 [[nodiscard]] RB4LyricPrefix build_rb4_lyric_prefix(const MidiFileSummary& midi);
@@ -40,6 +43,7 @@ struct RB4LyricPrefix {
 [[nodiscard]] RB4LyricPrefix build_rb4_section_prefix(const MidiFileSummary& midi);
 [[nodiscard]] RB4LyricPrefix build_rb4_vocal_prefix(const MidiFileSummary& midi);
 [[nodiscard]] RB4LyricPrefix build_rb4_global_prefix(const MidiFileSummary& midi);
+[[nodiscard]] RB4LyricPrefix build_rb4_map_prefix(const MidiFileSummary& midi);
 void write_rb4_lyric_prefix(const std::filesystem::path& output_path,
                             const RB4LyricPrefix& prefix);
 

@@ -1213,6 +1213,13 @@ int main() {
     const auto vocal_prefix_again = rb4pc::runtime::build_rb4_vocal_prefix(vocal_prefix_midi);
     const auto global_prefix = rb4pc::runtime::build_rb4_global_prefix(vocal_prefix_midi);
     const auto global_prefix_again = rb4pc::runtime::build_rb4_global_prefix(vocal_prefix_midi);
+    auto map_prefix_midi = vocal_prefix_midi;
+    map_prefix_midi.tracks[0].notes.push_back({0, 46, 100, 480, 600, 30});
+    map_prefix_midi.tracks[0].text_events.push_back({240, 1, "[map HandMap_Solo]"});
+    map_prefix_midi.tracks[0].text_events.push_back({720, 1, "[map StrumMap_Pick]"});
+    const auto map_global_prefix = rb4pc::runtime::build_rb4_global_prefix(map_prefix_midi);
+    const auto map_prefix = rb4pc::runtime::build_rb4_map_prefix(map_prefix_midi);
+    const auto map_prefix_again = rb4pc::runtime::build_rb4_map_prefix(map_prefix_midi);
     rb4pc::runtime::MidiFileSummary final_signature_boundary;
     final_signature_boundary.time_signature_changes = {
         {0, 4, 4}, {201600, 2, 4}, {202560, 4, 4}};
@@ -1616,6 +1623,13 @@ int main() {
                          std::equal(vocal_prefix.bytes.begin(), vocal_prefix.bytes.end(),
                                     global_prefix.bytes.begin()) &&
                          global_prefix.bytes == global_prefix_again.bytes &&
+                         map_prefix.hand_map_event_count == 1 &&
+                         map_prefix.left_hand_position_count == 1 &&
+                         map_prefix.strum_map_event_count == 1 &&
+                         map_prefix.bytes.size() == map_global_prefix.bytes.size() + 89 &&
+                         std::equal(map_global_prefix.bytes.begin(), map_global_prefix.bytes.end(),
+                                    map_prefix.bytes.begin()) &&
+                         map_prefix.bytes == map_prefix_again.bytes &&
                          boundary_measures.size() == 106 && boundary_measures.back() == 202560 &&
                          rb4pc::runtime::forge_midi_tick_to_seconds(drum_mix_prefix_midi, 480) == 0.5 &&
                          rbmid_midi_correlation.vocal_tracks[0].distinct_authored_unknown_bytes ==

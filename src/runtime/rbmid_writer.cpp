@@ -1102,6 +1102,108 @@ RB4LyricPrefix build_rb4_global_prefix(const MidiFileSummary& midi) {
     prefix.bytes = writer.take();
     return prefix;
 }
+RB4LyricPrefix build_rb4_map_prefix(const MidiFileSummary& midi) {
+    struct MapEvent { float start_time = 0.0F; std::int32_t code = 0; };
+    struct HandPosition {
+        float start_time = 0.0F;
+        float length = 0.0F;
+        std::int32_t position = 0;
+    };
+    struct TrackMaps {
+        std::uint8_t rank = 0;
+        std::vector<MapEvent> hand_maps;
+        std::vector<HandPosition> hand_positions;
+        std::vector<MapEvent> strum_maps;
+    };
+    static const std::map<std::string_view, std::int32_t> hand_codes = {
+        {"HandMap_Default", 0}, {"HandMap_AllBend", 1}, {"HandMap_AllChords", 2},
+        {"HandMap_Chord_A", 3}, {"HandMap_Chord_C", 4}, {"HandMap_Chord_D", 5},
+        {"HandMap_DropD", 6}, {"HandMap_DropD2", 7}, {"HandMap_NoChords", 8},
+        {"HandMap_Solo", 9}
+    };
+    static const std::map<std::string_view, std::int32_t> strum_codes = {
+        {"StrumMap_Default", 0}, {"StrumMap_Pick", 1}, {"StrumMap_SlapBass", 2}
+    };
+    const auto command = [](std::string_view text, std::string_view prefix)
+        -> std::optional<std::string_view> {
+        constexpr std::string_view suffix = "]";
+        if (!text.starts_with(prefix) || !text.ends_with(suffix)) return std::nullopt;
+        return text.substr(prefix.size(), text.size() - prefix.size() - suffix.size());
+    };
+
+    auto prefix = build_rb4_global_prefix(midi);
+    std::vector<TrackMaps> tracks;
+    for (const auto& track : midi.tracks) {
+        TrackConstants constants;
+        if (!constants_for_track(track.name, constants)) continue;
+        TrackMaps maps;
+        maps.rank = constants.rank;
+        if (track.name == "PART GUITAR" || track.name == "PART BASS") {
+            std::vector<const MidiNote*> notes;
+            for (const auto& note : track.notes)
+                if (note.key >= 40 && note.key <= 59) notes.push_back(&note);
+            std::stable_sort(notes.begin(), notes.end(), [](const auto* left, const auto* right) {
+                if (left->start_tick != right->start_tick) return left->start_tick < right->start_tick;
+                return left->source_order < right->source_order;
+            });
+            for (const auto* note : notes) {
+                maps.hand_positions.push_back({
+                    static_cast<float>(forge_midi_tick_to_seconds(midi, note->start_tick)),
+                    static_cast<float>((forge_midi_tick_to_seconds(midi, note->end_tick) -
+                                        forge_midi_tick_to_seconds(midi, note->start_tick))),
+                    static_cast<std::int32_t>(note->key) - 40});
+            }
+            auto texts = track.text_events;
+            std::stable_sort(texts.begin(), texts.end(), [](const auto& left, const auto& right) {
+                return left.tick < right.tick;
+            });
+            for (const auto& event : texts) {
+                if (const auto name = command(event.text, "[map "); name) {
+                    const auto time = static_cast<float>(forge_midi_tick_to_seconds(midi, event.tick));
+                    if (const auto found = hand_codes.find(*name); found != hand_codes.end())
+                        maps.hand_maps.push_back({time, found->second});
+                    else if (const auto found = strum_codes.find(*name); found != strum_codes.end())
+                        maps.strum_maps.push_back({time, found->second});
+                }
+            }
+        }
+        tracks.push_back(std::move(maps));
+    }
+    std::stable_sort(tracks.begin(), tracks.end(), [](const auto& left, const auto& right) {
+        return left.rank < right.rank;
+    });
+    if (tracks.size() != prefix.track_count)
+        throw std::runtime_error("RB4 map writer track ordering diverged from lyric prefix");
+    if (tracks.size() > std::numeric_limits<std::uint32_t>::max())
+        throw std::runtime_error("RB4 map writer track count exceeds 32-bit range");
+
+    LittleEndianWriter writer(std::move(prefix.bytes));
+    writer.u32(static_cast<std::uint32_t>(tracks.size()));
+    for (const auto& track : tracks) {
+        writer.u32(static_cast<std::uint32_t>(track.hand_maps.size()));
+        for (const auto& event : track.hand_maps) {
+            writer.f32(event.start_time); writer.i32(event.code); ++prefix.hand_map_event_count;
+        }
+    }
+    writer.u32(static_cast<std::uint32_t>(tracks.size()));
+    for (const auto& track : tracks) {
+        writer.u32(static_cast<std::uint32_t>(track.hand_positions.size()));
+        for (const auto& position : track.hand_positions) {
+            writer.f32(position.start_time); writer.f32(position.length);
+            writer.i32(position.position); writer.byte(0); ++prefix.left_hand_position_count;
+        }
+    }
+    writer.u32(static_cast<std::uint32_t>(tracks.size()));
+    for (const auto& track : tracks) {
+        writer.u32(static_cast<std::uint32_t>(track.strum_maps.size()));
+        for (const auto& event : track.strum_maps) {
+            writer.f32(event.start_time); writer.i32(event.code); ++prefix.strum_map_event_count;
+        }
+    }
+    prefix.bytes = writer.take();
+    return prefix;
+}
+
 void write_rb4_lyric_prefix(const std::filesystem::path& output_path,
                             const RB4LyricPrefix& prefix) {
     if (std::filesystem::exists(output_path))

@@ -19,10 +19,13 @@ int main(int argc, char* argv[]) {
                           std::string(argv[2]) == "--write-rb4-gem-track-prefix" ||
                           std::string(argv[2]) == "--write-rb4-section-prefix" ||
                           std::string(argv[2]) == "--write-rb4-vocal-prefix" ||
-                          std::string(argv[2]) == "--write-rb4-global-prefix")) {
+                          std::string(argv[2]) == "--write-rb4-global-prefix" ||
+                          std::string(argv[2]) == "--write-rb4-map-prefix")) {
             const auto midi = rb4pc::runtime::parse_standard_midi(argv[1]);
             const std::string command = argv[2];
-            const auto prefix = command == "--write-rb4-global-prefix"
+            const auto prefix = command == "--write-rb4-map-prefix"
+                ? rb4pc::runtime::build_rb4_map_prefix(midi)
+                : command == "--write-rb4-global-prefix"
                 ? rb4pc::runtime::build_rb4_global_prefix(midi)
                 : command == "--write-rb4-vocal-prefix"
                 ? rb4pc::runtime::build_rb4_vocal_prefix(midi)
@@ -44,7 +47,8 @@ int main(int argc, char* argv[]) {
                     ? rb4pc::runtime::build_rb4_drum_fill_prefix(midi)
                     : rb4pc::runtime::build_rb4_lyric_prefix(midi);
             rb4pc::runtime::write_rb4_lyric_prefix(argv[3], prefix);
-            const char* label = command == "--write-rb4-global-prefix" ? "RB4 global prefix: "
+            const char* label = command == "--write-rb4-map-prefix" ? "RB4 map prefix: "
+                : command == "--write-rb4-global-prefix" ? "RB4 global prefix: "
                 : command == "--write-rb4-vocal-prefix" ? "RB4 vocal prefix: "
                 : command == "--write-rb4-section-prefix" ? "RB4 overdrive/solo prefix: "
                 : command == "--write-rb4-gem-track-prefix" ? "RB4 gem-track prefix: "
@@ -72,6 +76,9 @@ int main(int argc, char* argv[]) {
                       << "\nVocal notes: " << prefix.vocal_note_count
                       << "\nVocal percussion: " << prefix.vocal_percussion_count
                       << "\nVocal freestyle regions: " << prefix.vocal_freestyle_count
+                      << "\nHand-map events: " << prefix.hand_map_event_count
+                      << "\nLeft-hand positions: " << prefix.left_hand_position_count
+                      << "\nStrum-map events: " << prefix.strum_map_event_count
                       << "\nBytes: " << prefix.bytes.size() << '\n';
             return 0;
         }
@@ -169,6 +176,7 @@ int main(int argc, char* argv[]) {
                   << "   or: " << argv[0] << " <input.mid> --write-rb4-section-prefix <output.bin>\n"
                   << "   or: " << argv[0] << " <input.mid> --write-rb4-vocal-prefix <output.bin>\n"
                   << "   or: " << argv[0] << " <input.mid> --write-rb4-global-prefix <output.bin>\n"
+                  << "   or: " << argv[0] << " <input.mid> --write-rb4-map-prefix <output.bin>\n"
                   << "   or: " << argv[0] << " <input.rbmid_pc>\n"
                   << "   or: " << argv[0] << " <input.rbmid_pc> --inspect-structure <report.json>\n"
                   << "   or: " << argv[0] << " <input.rbmid_pc> --inspect-semantics <report.json>\n"
