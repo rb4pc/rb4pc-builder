@@ -12,9 +12,9 @@ All 134 tracks have identical per-difficulty RBMID gem and MIDI chord counts. Th
 - sustain length in ticks;
 - five-lane bit mask.
 
-Start ticks and lane masks match for all 270,323 pairs. Duration also matches for 270,260 pairs. The only 63 duration differences occur in `smellsliketeen` `PART GUITAR`; its four per-difficulty counts, every start tick, and every lane mask still match. The report preserves this exception rather than treating duration identity as universal.
+Start ticks and lane masks match for all 270,323 pairs. The initial longest-lane duration comparison matched 270,260 pairs and isolated 63 small differences in `smellsliketeen` `PART GUITAR`. The v0.3480.0 follow-up proves that RBMID uses the shortest component-lane sustain; under that rule all 270,323 durations match.
 
-Of 134 tracks, 133 therefore have fully identical event geometry. Count identity is corpus-wide; duration identity is not.
+With the verified shortest-lane duration rule, all 134 tracks have fully identical event geometry.
 
 ## Interface
 
@@ -28,4 +28,4 @@ The JSON report uses schema version 1 and scope `rbmid-midi-five-fret-correlatio
 
 Within the paired corpus, RBMID gem-track order follows the corresponding named chart-track order for `PART GUITAR` and `PART BASS`; the four nested arrays correspond to easy, medium, hard, and expert; each RBMID gem corresponds in order to one same-tick, same-lane MIDI chord.
 
-The observed RBMID length field usually equals MIDI chord duration, but the 63-event exception prevents promoting that relationship to an unconditional rule. HOPO, no-tail, pro-cymbal, drums, keys, and vocal semantics remain outside this milestone.
+The observed RBMID length field equals the shortest component-lane sustain for every paired five-fret chord; the separate duration-rule document records how the apparent 63-event exception was resolved. HOPO, no-tail, pro-cymbal, drums, keys, and vocal semantics remain outside this milestone.

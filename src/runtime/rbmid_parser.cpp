@@ -371,7 +371,7 @@ RBMidStructuralPrefix parse_rbmid_structural_prefix(const std::filesystem::path&
                 const auto is_hopo = reader.byte();
                 const auto no_tail = reader.byte();
                 const auto pro_cymbal = reader.u32();
-                track.geometry_per_difficulty.back().push_back({start_tick, length_ticks, lanes});
+                track.geometry_per_difficulty.back().push_back({start_millis, start_tick, length_ticks, lanes, is_hopo != 0, no_tail != 0, pro_cymbal});
                 if (!std::isfinite(start_millis)) throw std::runtime_error("RBMID gem start time is not finite");
                 if (is_hopo > 1 || no_tail > 1) throw std::runtime_error("RBMID gem boolean field is not boolean");
                 if (!has_gem) track.first_tick = start_tick;

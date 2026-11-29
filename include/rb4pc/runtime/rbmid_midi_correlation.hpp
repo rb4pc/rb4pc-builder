@@ -21,6 +21,13 @@ struct RBMidFiveFretTrackCorrelation {
     std::size_t exact_geometry_event_count = 0;
     std::size_t start_tick_mismatch_count = 0;
     std::size_t length_mismatch_count = 0;
+    std::size_t length_mismatch_no_tail_count = 0;
+    std::size_t length_mismatch_tailed_count = 0;
+    std::size_t longest_lane_length_difference_count = 0;
+    std::size_t no_tail_event_count = 0;
+    std::size_t no_tail_zero_length_count = 0;
+    std::size_t no_tail_midi_nonzero_length_count = 0;
+    std::vector<std::int64_t> distinct_longest_lane_length_deltas;
     std::size_t lane_mismatch_count = 0;
 };
 

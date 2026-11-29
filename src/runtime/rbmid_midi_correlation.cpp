@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <set>
 #include <sstream>
 
 namespace rb4pc::runtime {
@@ -22,6 +23,7 @@ RBMidMidiCorrelationReport correlate_rbmid_five_fret(
     constexpr std::array difficulties = {
         ChartDifficulty::easy, ChartDifficulty::medium,
         ChartDifficulty::hard, ChartDifficulty::expert};
+    constexpr std::array<std::uint8_t, 4> first_keys = {60, 72, 84, 96};
 
     for (std::size_t rbmid_index = 0; rbmid_index < track_count; ++rbmid_index) {
         const auto& name = rbmid.lyric_tracks[rbmid_index].track_name;
@@ -38,6 +40,7 @@ RBMidMidiCorrelationReport correlate_rbmid_five_fret(
             std::distance(midi.tracks.begin(), midi_iterator));
         for (const auto count : rbmid.gem_tracks[rbmid_index].gems_per_difficulty)
             correlation.rbmid_gem_counts.push_back(count);
+        std::set<std::int64_t> longest_lane_length_deltas;
         correlation.exact_geometry_match =
             rbmid.gem_tracks[rbmid_index].geometry_per_difficulty.size() == difficulties.size();
         for (std::size_t difficulty_index = 0; difficulty_index < difficulties.size(); ++difficulty_index) {
@@ -54,12 +57,34 @@ RBMidMidiCorrelationReport correlate_rbmid_five_fret(
             for (std::size_t event_index = 0; event_index < compared; ++event_index) {
                 const auto& rbmid_gem = geometry[event_index];
                 const auto& midi_chord = chart.chords[event_index];
-                const auto midi_length = midi_chord.end_tick - midi_chord.start_tick;
+                const auto longest_lane_length = midi_chord.end_tick - midi_chord.start_tick;
+                std::uint64_t shortest_lane_length = longest_lane_length;
+                for (const auto& note : midi_iterator->notes) {
+                    if (note.start_tick != midi_chord.start_tick ||
+                        note.key < first_keys[difficulty_index] ||
+                        note.key >= first_keys[difficulty_index] + 5) continue;
+                    shortest_lane_length = std::min(shortest_lane_length, note.end_tick - note.start_tick);
+                }
                 const auto tick_matches = rbmid_gem.start_tick == midi_chord.start_tick;
-                const auto length_matches = rbmid_gem.length_ticks == midi_length;
+                const auto length_matches = rbmid_gem.length_ticks == shortest_lane_length;
                 const auto lanes_match = rbmid_gem.lanes == midi_chord.lane_mask;
+                if (rbmid_gem.no_tail) {
+                    ++correlation.no_tail_event_count;
+                    correlation.no_tail_zero_length_count += rbmid_gem.length_ticks == 0 ? 1U : 0U;
+                    correlation.no_tail_midi_nonzero_length_count += longest_lane_length != 0 ? 1U : 0U;
+                }
+                if (rbmid_gem.length_ticks != longest_lane_length) {
+                    ++correlation.longest_lane_length_difference_count;
+                    longest_lane_length_deltas.insert(
+                        static_cast<std::int64_t>(rbmid_gem.length_ticks) -
+                        static_cast<std::int64_t>(longest_lane_length));
+                }
                 correlation.start_tick_mismatch_count += tick_matches ? 0U : 1U;
                 correlation.length_mismatch_count += length_matches ? 0U : 1U;
+                if (!length_matches) {
+                    correlation.length_mismatch_no_tail_count += rbmid_gem.no_tail ? 1U : 0U;
+                    correlation.length_mismatch_tailed_count += rbmid_gem.no_tail ? 0U : 1U;
+                }
                 correlation.lane_mismatch_count += lanes_match ? 0U : 1U;
                 if (tick_matches && length_matches && lanes_match) {
                     ++correlation.exact_geometry_event_count;
@@ -68,6 +93,8 @@ RBMidMidiCorrelationReport correlate_rbmid_five_fret(
                 }
             }
         }
+        correlation.distinct_longest_lane_length_deltas.assign(
+            longest_lane_length_deltas.begin(), longest_lane_length_deltas.end());
         correlation.exact_count_match =
             correlation.rbmid_gem_counts == correlation.midi_chord_counts;
         ++report.paired_track_count;
@@ -82,7 +109,7 @@ RBMidMidiCorrelationReport correlate_rbmid_five_fret(
 std::string format_rbmid_midi_correlation_json(const RBMidMidiCorrelationReport& report) {
     std::ostringstream output;
     output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"rbmid-midi-five-fret-correlation\""
-           << ",\n  \"evidencePolicy\":\"exact-track-difficulty-counts-and-event-geometry\""
+           << ",\n  \"evidencePolicy\":\"exact-track-difficulty-counts-and-shortest-lane-geometry\""
            << ",\n  \"eligibleRbmidTrackCount\":" << report.eligible_rbmid_track_count
            << ",\n  \"pairedTrackCount\":" << report.paired_track_count
            << ",\n  \"exactTrackCount\":" << report.exact_track_count
@@ -101,6 +128,16 @@ std::string format_rbmid_midi_correlation_json(const RBMidMidiCorrelationReport&
                << ",\"exactGeometryEventCount\":" << track.exact_geometry_event_count
                << ",\"startTickMismatchCount\":" << track.start_tick_mismatch_count
                << ",\"lengthMismatchCount\":" << track.length_mismatch_count
+               << ",\"lengthMismatchNoTailCount\":" << track.length_mismatch_no_tail_count
+               << ",\"lengthMismatchTailedCount\":" << track.length_mismatch_tailed_count
+               << ",\"longestLaneLengthDifferenceCount\":" << track.longest_lane_length_difference_count
+               << ",\"noTailEventCount\":" << track.no_tail_event_count
+               << ",\"noTailZeroLengthCount\":" << track.no_tail_zero_length_count
+               << ",\"noTailMidiNonzeroLengthCount\":" << track.no_tail_midi_nonzero_length_count
+               << ",\"distinctLongestLaneLengthDeltas\":[";
+        for (std::size_t value = 0; value < track.distinct_longest_lane_length_deltas.size(); ++value)
+            output << (value == 0 ? "" : ",") << track.distinct_longest_lane_length_deltas[value];
+        output << "]"
                << ",\"laneMismatchCount\":" << track.lane_mismatch_count
                << ",\"rbmidGemCounts\":[";
         for (std::size_t value = 0; value < track.rbmid_gem_counts.size(); ++value)

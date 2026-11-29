@@ -85,9 +85,13 @@ struct RBMidDrumMixTrackSummary {
 };
 
 struct RBMidGemGeometry {
+    float start_millis = 0.0F;
     std::uint32_t start_tick = 0;
     std::uint16_t length_ticks = 0;
     std::uint32_t lanes = 0;
+    bool is_hopo = false;
+    bool no_tail = false;
+    std::uint32_t pro_cymbal = 0;
 };
 struct RBMidGemTrackSummary {
     std::size_t difficulty_count = 0;
