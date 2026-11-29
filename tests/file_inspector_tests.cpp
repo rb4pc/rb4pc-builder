@@ -534,7 +534,25 @@ int main() {
     append_u32(rbmid_prefix_bytes, 100);
     append_u32(rbmid_prefix_bytes, 0);
     append_u32(rbmid_prefix_bytes, 0);
+    append_u32(rbmid_prefix_bytes, 1);
     append_u32(rbmid_prefix_bytes, 0);
+    append_u32(rbmid_prefix_bytes, 0);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 0);
+    append_u32(rbmid_prefix_bytes, 60);
+    append_u32(rbmid_prefix_bytes, 60);
+    append_u32(rbmid_prefix_bytes, 0x40400000U);
+    append_u32(rbmid_prefix_bytes, 900);
+    append_u32(rbmid_prefix_bytes, 0x3f000000U);
+    append_u16(rbmid_prefix_bytes, 40);
+    append_string(rbmid_prefix_bytes, "la");
+    rbmid_prefix_bytes.insert(rbmid_prefix_bytes.end(), {1, 0, 0, 0, 0, 1, 0, 0, 1});
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 950);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 0x40800000U);
+    append_u32(rbmid_prefix_bytes, 0x40a00000U);
+    append_u32(rbmid_prefix_bytes, 0x12345678U);
     write_file(rbmid_prefix_path, std::string(rbmid_prefix_bytes.begin(), rbmid_prefix_bytes.end()));
     std::vector<unsigned char> synthetic_mogg;
     append_u32(synthetic_mogg, 10);
@@ -939,8 +957,20 @@ int main() {
                          rbmid_prefix.section_tracks[0].sections_per_type == std::vector<std::uint32_t>({1, 0}) &&
                          rbmid_prefix.section_tracks[0].first_tick == 800 &&
                          rbmid_prefix.section_tracks[0].last_end_tick == 900 &&
+                         rbmid_prefix.vocal_tracks.size() == 1 &&
+                         rbmid_prefix.total_vocal_note_count == 1 &&
+                         rbmid_prefix.vocal_tracks[0].fake_phrase_count == 0 &&
+                         rbmid_prefix.vocal_tracks[0].authored_phrase_count == 0 &&
+                         rbmid_prefix.vocal_tracks[0].note_count == 1 &&
+                         rbmid_prefix.vocal_tracks[0].percussion_count == 1 &&
+                         rbmid_prefix.vocal_tracks[0].freestyle_region_count == 1 &&
+                         rbmid_prefix.vocal_tracks[0].distinct_lyric_count == 1 &&
+                         rbmid_prefix.vocal_tracks[0].first_note_tick == 900 &&
+                         rbmid_prefix.vocal_tracks[0].last_note_end_tick == 940 &&
+                         rbmid_prefix.vocal_tracks[0].minimum_midi_note == 60 &&
+                         rbmid_prefix.vocal_tracks[0].maximum_midi_note == 60 &&
                          rbmid_prefix.remaining_bytes == 4 &&
-                         rbmid_prefix_json.find("\"scope\":\"through-overdrive-solo-sections\"") != std::string::npos,
+                         rbmid_prefix_json.find("\"scope\":\"through-vocal-tracks\"") != std::string::npos,
                      "RBMID structural-prefix parse mismatch");
     passed &= expect(imported_five_fret.track_name == "Test" && imported_five_fret.chart.chords.size() == 1 &&
                          imported_five_fret.chart.chords[0].start_seconds == 0.0 &&

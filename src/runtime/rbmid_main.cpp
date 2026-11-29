@@ -38,7 +38,9 @@ int main(int argc, char* argv[]) {
                       << "\nGems: " << prefix.total_gem_count
                       << "\nSection tracks: " << prefix.section_tracks.size()
                       << "\nOverdrive/solo sections: " << prefix.total_section_count
-                      << "\nNext section offset: " << prefix.vocal_tracks_offset << '\n';
+                      << "\nVocal tracks: " << prefix.vocal_tracks.size()
+                      << "\nVocal notes: " << prefix.total_vocal_note_count
+                      << "\nNext section offset: " << prefix.global_fields_offset << '\n';
             return 0;
         }
         std::cerr << "Usage: " << argv[0] << " <input.rbmid_pc>\n"

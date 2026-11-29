@@ -26,6 +26,16 @@ public:
         if (!input.eof() && input.fail()) throw std::runtime_error("could not read RBMID file");
     }
 
+    [[nodiscard]] bool boolean(const char* field) {
+        const auto value = byte();
+        if (value > 1) {
+            std::ostringstream message;
+            message << "RBMID " << field << " is not boolean at offset " << (offset_ - 1);
+            throw std::runtime_error(message.str());
+        }
+        return value != 0;
+    }
+
     [[nodiscard]] std::uint8_t byte() {
         require(1, "byte");
         return static_cast<std::uint8_t>(bytes_[offset_++]);
@@ -409,13 +419,101 @@ RBMidStructuralPrefix parse_rbmid_structural_prefix(const std::filesystem::path&
         result.section_tracks.push_back(std::move(track));
     }
     result.vocal_tracks_offset = reader.offset();
+    const auto vocal_track_count = reader.u32();
+    if (vocal_track_count > 4) throw std::runtime_error("RBMID vocal-track count exceeds verified maximum 4");
+    result.vocal_tracks.reserve(vocal_track_count);
+    for (std::uint32_t track_index = 0; track_index < vocal_track_count; ++track_index) {
+        RBMidVocalTrackSummary track;
+        const auto read_phrase_markers = [&](const char* label) {
+            const auto phrase_count = reader.u32();
+            if (phrase_count > reader.remaining() / 49) throw std::runtime_error(std::string("RBMID ") + label + " count exceeds remaining bounded data");
+            for (std::uint32_t phrase_index = 0; phrase_index < phrase_count; ++phrase_index) {
+                const auto start_millis = reader.f32();
+                const auto length_millis = reader.f32();
+                (void)reader.u32();
+                (void)reader.u32();
+                (void)reader.i32();
+                (void)reader.i32();
+                (void)reader.boolean("phrase pitched flag");
+                (void)reader.boolean("phrase unpitched flag");
+                for (int padding_index = 0; padding_index < 9; ++padding_index) track.nonzero_phrase_padding_byte_count += reader.byte() != 0;
+                const auto low_note = reader.f32();
+                const auto high_note = reader.f32();
+                (void)reader.byte();
+                (void)reader.boolean("phrase percussion flag");
+                const auto trailing_zero_a = reader.i32();
+                const auto trailing_zero_b = reader.i32();
+                if (trailing_zero_a != 0 || trailing_zero_b != 0) throw std::runtime_error("RBMID phrase trailing constants are not zero");
+                if (!std::isfinite(start_millis) || !std::isfinite(length_millis) || !std::isfinite(low_note) || !std::isfinite(high_note)) throw std::runtime_error("RBMID phrase contains non-finite float");
+            }
+            return static_cast<std::size_t>(phrase_count);
+        };
+        track.fake_phrase_count = read_phrase_markers("fake phrase");
+        track.authored_phrase_count = read_phrase_markers("authored phrase");
+        const auto note_count = reader.u32();
+        if (note_count > reader.remaining() / 39) throw std::runtime_error("RBMID vocal-note count exceeds remaining bounded data");
+        track.note_count = note_count;
+        std::set<std::string> lyrics;
+        bool has_note = false;
+        for (std::uint32_t note_index = 0; note_index < note_count; ++note_index) {
+            (void)reader.i32();
+            const auto midi_note = reader.i32();
+            const auto midi_note_two = reader.i32();
+            const auto start_millis = reader.f32();
+            const auto start_tick = reader.u32();
+            const auto length_millis = reader.f32();
+            const auto length_ticks = reader.u16();
+            const auto lyric = reader.string();
+            (void)reader.boolean("vocal last-note flag");
+            if (reader.boolean("vocal reserved false flag")) throw std::runtime_error("RBMID vocal reserved flag is not false");
+            const auto unpitched = reader.boolean("vocal unpitched flag");
+            (void)reader.boolean("vocal generous-unpitched flag");
+            (void)reader.boolean("vocal range-divider flag");
+            (void)reader.byte();
+            const auto portamento = reader.boolean("vocal portamento flag");
+            (void)reader.boolean("vocal lyric-shift flag");
+            const auto show_lyric = reader.boolean("vocal show-lyric flag");
+            if (midi_note < 0 || midi_note > 127 || midi_note_two < 0 || midi_note_two > 127) throw std::runtime_error("RBMID vocal MIDI note is outside 0..127");
+            if (!std::isfinite(start_millis) || !std::isfinite(length_millis)) throw std::runtime_error("RBMID vocal note contains non-finite time");
+            if (!has_note) {
+                track.first_note_tick = start_tick;
+                track.minimum_midi_note = std::min(midi_note, midi_note_two);
+                track.maximum_midi_note = std::max(midi_note, midi_note_two);
+            }
+            has_note = true;
+            if (static_cast<std::uint32_t>(length_ticks) > std::numeric_limits<std::uint32_t>::max() - start_tick) throw std::runtime_error("RBMID vocal-note tick range overflows");
+            track.last_note_end_tick = std::max(track.last_note_end_tick, start_tick + static_cast<std::uint32_t>(length_ticks));
+            track.minimum_midi_note = std::min(track.minimum_midi_note, std::min(midi_note, midi_note_two));
+            track.maximum_midi_note = std::max(track.maximum_midi_note, std::max(midi_note, midi_note_two));
+            track.unpitched_note_count += unpitched;
+            track.portamento_note_count += portamento;
+            track.hidden_lyric_count += !show_lyric;
+            lyrics.insert(lyric);
+        }
+        track.distinct_lyric_count = lyrics.size();
+        const auto percussion_count = reader.u32();
+        if (percussion_count > reader.remaining() / 4) throw std::runtime_error("RBMID vocal percussion count exceeds remaining bounded data");
+        track.percussion_count = percussion_count;
+        for (std::uint32_t index = 0; index < percussion_count; ++index) (void)reader.u32();
+        const auto freestyle_count = reader.u32();
+        if (freestyle_count > reader.remaining() / 8) throw std::runtime_error("RBMID vocal freestyle count exceeds remaining bounded data");
+        track.freestyle_region_count = freestyle_count;
+        for (std::uint32_t index = 0; index < freestyle_count; ++index) {
+            const auto start = reader.f32();
+            const auto end = reader.f32();
+            if (!std::isfinite(start) || !std::isfinite(end) || end < start) throw std::runtime_error("RBMID vocal freestyle region is invalid");
+        }
+        result.total_vocal_note_count += track.note_count;
+        result.vocal_tracks.push_back(std::move(track));
+    }
+    result.global_fields_offset = reader.offset();
     result.remaining_bytes = reader.remaining();
     return result;
 }
 
 std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& prefix) {
     std::ostringstream output;
-    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"through-overdrive-solo-sections\","
+    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"through-vocal-tracks\","
            << "\n  \"format\":" << static_cast<std::uint32_t>(prefix.header.format)
            << ",\n  \"fileSize\":" << prefix.header.file_size
            << ",\n  \"lyricTrackCount\":" << prefix.lyric_tracks.size()
@@ -447,6 +545,9 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
            << ",\n  \"sectionTrackCount\":" << prefix.section_tracks.size()
            << ",\n  \"totalSectionCount\":" << prefix.total_section_count
            << ",\n  \"vocalTracksOffset\":" << prefix.vocal_tracks_offset
+           << ",\n  \"vocalTrackCount\":" << prefix.vocal_tracks.size()
+           << ",\n  \"totalVocalNoteCount\":" << prefix.total_vocal_note_count
+           << ",\n  \"globalFieldsOffset\":" << prefix.global_fields_offset
            << ",\n  \"remainingBytes\":" << prefix.remaining_bytes
            << ",\n  \"tracks\":[";
     for (std::size_t index = 0; index < prefix.lyric_tracks.size(); ++index) {
@@ -579,6 +680,25 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
         output << "],\"sectionsPerType\":[";
         for (std::size_t value_index = 0; value_index < track.sections_per_type.size(); ++value_index) output << (value_index == 0 ? "" : ",") << track.sections_per_type[value_index];
         output << "]}";
+    }
+    output << "\n  ],\n  \"vocalTracks\":[";
+    for (std::size_t index = 0; index < prefix.vocal_tracks.size(); ++index) {
+        const auto& track = prefix.vocal_tracks[index];
+        output << (index == 0 ? "\n" : ",\n")
+               << "    {\"fakePhraseCount\":" << track.fake_phrase_count
+               << ",\"authoredPhraseCount\":" << track.authored_phrase_count
+               << ",\"noteCount\":" << track.note_count
+               << ",\"percussionCount\":" << track.percussion_count
+               << ",\"freestyleRegionCount\":" << track.freestyle_region_count
+               << ",\"distinctLyricCount\":" << track.distinct_lyric_count
+               << ",\"unpitchedNoteCount\":" << track.unpitched_note_count
+               << ",\"portamentoNoteCount\":" << track.portamento_note_count
+               << ",\"hiddenLyricCount\":" << track.hidden_lyric_count
+               << ",\"nonzeroPhrasePaddingByteCount\":" << track.nonzero_phrase_padding_byte_count
+               << ",\"firstNoteTick\":" << track.first_note_tick
+               << ",\"lastNoteEndTick\":" << track.last_note_end_tick
+               << ",\"minimumMidiNote\":" << track.minimum_midi_note
+               << ",\"maximumMidiNote\":" << track.maximum_midi_note << '}';
     }
     output << "\n  ]\n}\n";
     return output.str();

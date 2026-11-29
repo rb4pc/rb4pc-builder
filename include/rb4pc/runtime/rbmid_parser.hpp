@@ -107,6 +107,23 @@ struct RBMidSectionTrackSummary {
     std::vector<std::uint32_t> sections_per_type;
 };
 
+struct RBMidVocalTrackSummary {
+    std::size_t fake_phrase_count = 0;
+    std::size_t authored_phrase_count = 0;
+    std::size_t note_count = 0;
+    std::size_t percussion_count = 0;
+    std::size_t freestyle_region_count = 0;
+    std::size_t distinct_lyric_count = 0;
+    std::size_t unpitched_note_count = 0;
+    std::size_t portamento_note_count = 0;
+    std::size_t hidden_lyric_count = 0;
+    std::size_t nonzero_phrase_padding_byte_count = 0;
+    std::uint32_t first_note_tick = 0;
+    std::uint32_t last_note_end_tick = 0;
+    std::int32_t minimum_midi_note = 0;
+    std::int32_t maximum_midi_note = 0;
+};
+
 struct RBMidStructuralPrefix {
     RBMidHeader header;
     std::vector<RBMidLyricTrackSummary> lyric_tracks;
@@ -118,6 +135,7 @@ struct RBMidStructuralPrefix {
     std::vector<RBMidDrumMixTrackSummary> drum_mix_tracks;
     std::vector<RBMidGemTrackSummary> gem_tracks;
     std::vector<RBMidSectionTrackSummary> section_tracks;
+    std::vector<RBMidVocalTrackSummary> vocal_tracks;
     std::size_t total_lyric_count = 0;
     std::size_t total_drum_lane_marker_count = 0;
     std::size_t total_drum_fill_count = 0;
@@ -129,6 +147,7 @@ struct RBMidStructuralPrefix {
     std::size_t total_drum_mix_event_count = 0;
     std::size_t total_gem_count = 0;
     std::size_t total_section_count = 0;
+    std::size_t total_vocal_note_count = 0;
     std::uint64_t drum_fills_offset = 0;
     std::uint64_t animations_offset = 0;
     std::uint64_t pro_markers_offset = 0;
@@ -138,6 +157,7 @@ struct RBMidStructuralPrefix {
     std::uint64_t gem_tracks_offset = 0;
     std::uint64_t overdrive_solo_offset = 0;
     std::uint64_t vocal_tracks_offset = 0;
+    std::uint64_t global_fields_offset = 0;
     std::uint64_t remaining_bytes = 0;
 };
 
