@@ -198,8 +198,9 @@ RBMidMidiCorrelationReport correlate_rbmid_instruments(
                 };
                 const auto force_hopo_active = marker_active(force_hopo_key);
                 const auto force_strum_active = marker_active(force_strum_key);
-                const auto predicted_hopo = force_strum_active ? false :
-                    (force_hopo_active ? true : automatic_hopo);
+                const auto predicted_hopo =
+                    rbmid.header.format == RBMidFormat::rb4 && difficulty_index < 2 ? false :
+                    (force_strum_active ? false : (force_hopo_active ? true : automatic_hopo));
                 correlation.hopo_event_count += rbmid_gem.is_hopo ? 1U : 0U;
                 correlation.hopo_rule_mismatch_count +=
                     predicted_hopo != rbmid_gem.is_hopo ? 1U : 0U;
@@ -224,7 +225,9 @@ RBMidMidiCorrelationReport correlate_rbmid_instruments(
                     correlation.maximum_tailed_length = std::max(correlation.maximum_tailed_length, rbmid_gem.length_ticks);
                 }
                 const auto predicted_no_tail_by_hopo =
-                    rbmid_gem.length_ticks < static_cast<std::uint64_t>(stored_hopo_threshold);
+                    rbmid.header.format == RBMidFormat::rb4 && difficulty_index == 3
+                        ? rbmid_gem.length_ticks <= 120U
+                        : rbmid_gem.length_ticks < static_cast<std::uint64_t>(stored_hopo_threshold);
                 const auto predicted_no_tail_by_160 = rbmid_gem.length_ticks < 160U;
                 correlation.no_tail_hopo_threshold_mismatch_count +=
                     predicted_no_tail_by_hopo != rbmid_gem.no_tail ? 1U : 0U;

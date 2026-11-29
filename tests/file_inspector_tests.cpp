@@ -903,8 +903,9 @@ int main() {
     rb4pc::runtime::RBMidGemTrackSummary rbmid_gem_fixture;
     rbmid_gem_fixture.gems_per_difficulty = {1, 1, 1, 1};
     rbmid_gem_fixture.geometry_per_difficulty = {
-        {{0.0F, 10, 10, 1, false, false, 0}}, {{0.0F, 20, 10, 1, false, false, 0}},
-        {{0.0F, 30, 10, 1, false, false, 0}}, {{0.0F, 40, 10, 1, false, false, 0}}};
+        {{0.0F, 10, 10, 1, false, true, 0}}, {{0.0F, 20, 10, 1, false, true, 0}},
+        {{0.0F, 30, 10, 1, false, true, 0}}, {{0.0F, 40, 10, 1, false, true, 0}}};
+    rbmid_gem_fixture.hopo_threshold = 170;
     rbmid_midi_fixture.gem_tracks.push_back(rbmid_gem_fixture);
     rbmid_midi_fixture.lyric_tracks.push_back({"PART DRUMS"});
     rb4pc::runtime::RBMidGemTrackSummary rbmid_drum_fixture;
@@ -1465,11 +1466,11 @@ int main() {
                          rbmid_midi_correlation.instrument_tracks[0].length_mismatch_no_tail_count == 0 &&
                          rbmid_midi_correlation.instrument_tracks[0].length_mismatch_tailed_count == 0 &&
                          rbmid_midi_correlation.instrument_tracks[0].longest_lane_length_difference_count == 0 &&
-                         rbmid_midi_correlation.instrument_tracks[0].no_tail_event_count == 0 &&
+                         rbmid_midi_correlation.instrument_tracks[0].no_tail_event_count == 4 &&
                          rbmid_midi_correlation.instrument_tracks[0].no_tail_zero_length_count == 0 &&
-                         rbmid_midi_correlation.instrument_tracks[0].no_tail_midi_nonzero_length_count == 0 &&
+                         rbmid_midi_correlation.instrument_tracks[0].no_tail_midi_nonzero_length_count == 4 &&
                          rbmid_midi_correlation.instrument_tracks[0].no_tail_hopo_threshold_mismatch_count == 0 &&
-                         rbmid_midi_correlation.instrument_tracks[0].no_tail_fixed_160_mismatch_count == 4 &&
+                         rbmid_midi_correlation.instrument_tracks[0].no_tail_fixed_160_mismatch_count == 0 &&
                          rbmid_midi_correlation.instrument_tracks[0].hopo_event_count == 0 &&
                          rbmid_midi_correlation.instrument_tracks[0].hopo_rule_mismatch_count == 0 &&
                          rbmid_midi_correlation.instrument_tracks[0].distinct_longest_lane_length_deltas.empty() &&
