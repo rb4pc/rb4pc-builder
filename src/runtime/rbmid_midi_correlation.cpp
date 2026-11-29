@@ -328,6 +328,7 @@ RBMidMidiCorrelationReport correlate_rbmid_instruments(
             }
         }
         using VocalNoteTuple = std::tuple<std::uint64_t, std::uint64_t, std::int32_t>;
+        std::vector<const RBMidVocalNote*> authored_native_notes;
         std::set<std::uint8_t> authored_unknown_bytes;
         std::map<VocalNoteTuple, std::size_t> authored_note_counts;
         for (const auto* note : midi_notes)
@@ -338,6 +339,7 @@ RBMidMidiCorrelationReport correlate_rbmid_instruments(
             auto authored = authored_note_counts.find(tuple);
             if (authored == authored_note_counts.end() || authored->second == 0) continue;
             --authored->second;
+            authored_native_notes.push_back(&note);
             ++correlation.authored_vocal_note_count;
             correlation.authored_portamento_count += note.portamento ? 1U : 0U;
             correlation.authored_unpitched_count += note.unpitched ? 1U : 0U;
@@ -347,6 +349,8 @@ RBMidMidiCorrelationReport correlate_rbmid_instruments(
             correlation.authored_lyric_shift_count += note.lyric_shift ? 1U : 0U;
             correlation.authored_hidden_lyric_count += note.show_lyric ? 0U : 1U;
             correlation.authored_last_note_count += note.last_note ? 1U : 0U;
+            correlation.authored_last_note_portamento_count +=
+                note.last_note && note.portamento ? 1U : 0U;
             correlation.authored_nonzero_unknown_byte_count += note.unknown_byte != 0 ? 1U : 0U;
             correlation.authored_unknown_byte_not_one_count +=
                 note.unknown_byte != 1 ? 1U : 0U;
@@ -438,6 +442,69 @@ RBMidMidiCorrelationReport correlate_rbmid_instruments(
                 ++correlation.exact_note_count;
             } else {
                 correlation.exact_geometry_match = false;
+            }
+        }
+        const MidiTrackSummary* phrase_track = &*midi_iterator;
+        const auto has_phrase_markers = [](const MidiTrackSummary& track) {
+            return std::any_of(track.notes.begin(), track.notes.end(),
+                [](const MidiNote& note) { return note.key == 105 || note.key == 106; });
+        };
+        if (name == "HARM2" || name == "HARM3") {
+            const auto harmony_one = std::find_if(midi.tracks.begin(), midi.tracks.end(),
+                [](const MidiTrackSummary& track) { return track.name == "HARM1"; });
+            if (harmony_one != midi.tracks.end() && has_phrase_markers(*harmony_one))
+                phrase_track = &*harmony_one;
+        }
+        std::set<const RBMidVocalNote*> predicted_last_notes;
+        for (const auto& phrase : phrase_track->notes) {
+            if (phrase.key != 105 && phrase.key != 106) continue;
+            const RBMidVocalNote* last = nullptr;
+            for (const auto* note : authored_native_notes) {
+                if (note->start_tick < phrase.start_tick ||
+                    note->start_tick >= phrase.end_tick) continue;
+                if (last == nullptr || note->start_tick > last->start_tick ||
+                    (note->start_tick == last->start_tick &&
+                     note->length_ticks > last->length_ticks)) last = note;
+            }
+            if (last != nullptr) {
+                const RBMidVocalNote* next = nullptr;
+                for (const auto* candidate : authored_native_notes) {
+                    if (candidate->start_tick <= last->start_tick) continue;
+                    if (next == nullptr || candidate->start_tick < next->start_tick) next = candidate;
+                }
+                const auto last_end = last->start_tick + last->length_ticks;
+                const auto continuous_portamento = last_end <= phrase.end_tick &&
+                    next != nullptr && next->portamento &&
+                    next->start_tick >= last_end &&
+                    next->start_tick - last_end < midi.header.division / 4U;
+                const auto overlaps_next_phrase = std::any_of(phrase_track->notes.begin(),
+                    phrase_track->notes.end(), [&phrase](const MidiNote& candidate) {
+                        return (candidate.key == 105 || candidate.key == 106) &&
+                               candidate.start_tick > phrase.start_tick &&
+                               candidate.start_tick < phrase.end_tick;
+                    });
+                if (!continuous_portamento && !overlaps_next_phrase)
+                    predicted_last_notes.insert(last);
+            }
+        }
+        correlation.predicted_last_note_count = predicted_last_notes.size();
+        for (const auto* note : authored_native_notes) {
+            const auto predicted = predicted_last_notes.contains(note);
+            correlation.last_note_rule_mismatch_count +=
+                predicted != note->last_note ? 1U : 0U;
+            correlation.last_note_rule_false_positive_count +=
+                predicted && !note->last_note ? 1U : 0U;
+            correlation.last_note_rule_false_negative_count +=
+                !predicted && note->last_note ? 1U : 0U;
+            if (predicted && !note->last_note) {
+                correlation.last_note_false_positive_portamento_count +=
+                    note->portamento ? 1U : 0U;
+                correlation.last_note_false_positive_hidden_count +=
+                    note->show_lyric ? 0U : 1U;
+                correlation.last_note_false_positive_unpitched_count +=
+                    note->unpitched ? 1U : 0U;
+                correlation.last_note_false_positive_lyric_shift_count +=
+                    note->lyric_shift ? 1U : 0U;
             }
         }
         correlation.distinct_authored_unknown_bytes.assign(
@@ -710,6 +777,7 @@ std::string format_rbmid_midi_correlation_json(const RBMidMidiCorrelationReport&
                << ",\"authoredLyricShiftCount\":" << track.authored_lyric_shift_count
                << ",\"authoredHiddenLyricCount\":" << track.authored_hidden_lyric_count
                << ",\"authoredLastNoteCount\":" << track.authored_last_note_count
+               << ",\"authoredLastNotePortamentoCount\":" << track.authored_last_note_portamento_count
                << ",\"authoredNonzeroUnknownByteCount\":" << track.authored_nonzero_unknown_byte_count
                << ",\"authoredSecondPitchDifferenceCount\":" << track.authored_second_pitch_difference_count
                << ",\"authoredUnknownByteNotOneCount\":" << track.authored_unknown_byte_not_one_count
@@ -737,6 +805,14 @@ std::string format_rbmid_midi_correlation_json(const RBMidMidiCorrelationReport&
             output << (value == 0 ? "" : ",")
                    << track.lyric_shift_candidate_mismatch_counts[value];
         output << "]"
+               << ",\"predictedLastNoteCount\":" << track.predicted_last_note_count
+               << ",\"lastNoteRuleMismatchCount\":" << track.last_note_rule_mismatch_count
+               << ",\"lastNoteRuleFalsePositiveCount\":" << track.last_note_rule_false_positive_count
+               << ",\"lastNoteRuleFalseNegativeCount\":" << track.last_note_rule_false_negative_count
+               << ",\"lastNoteFalsePositivePortamentoCount\":" << track.last_note_false_positive_portamento_count
+               << ",\"lastNoteFalsePositiveHiddenCount\":" << track.last_note_false_positive_hidden_count
+               << ",\"lastNoteFalsePositiveUnpitchedCount\":" << track.last_note_false_positive_unpitched_count
+               << ",\"lastNoteFalsePositiveLyricShiftCount\":" << track.last_note_false_positive_lyric_shift_count
                << ",\"missingSourceLyricCount\":" << track.missing_source_lyric_count
                << ",\"unpitchedMarkerRuleMismatchCount\":" << track.unpitched_marker_rule_mismatch_count
                << ",\"unpitchedMarkerFalsePositiveCount\":" << track.unpitched_marker_false_positive_count

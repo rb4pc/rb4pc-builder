@@ -913,6 +913,7 @@ int main() {
         {{0.0F, 70, 10, 1, false, true, 256}}, {{0.0F, 80, 10, 1, false, true, 256}}};
     rbmid_midi_fixture.gem_tracks.push_back(rbmid_drum_fixture);
     rb4pc::runtime::MidiFileSummary correlation_midi_fixture;
+    correlation_midi_fixture.header.division = 480;
     rb4pc::runtime::MidiTrackSummary correlation_track_fixture;
     correlation_track_fixture.name = "PART GUITAR";
     correlation_track_fixture.notes = {
@@ -948,6 +949,7 @@ int main() {
     rbmid_vocal_second.start_tick = 140;
     rbmid_vocal_second.length_ticks = 20;
     rbmid_vocal_second.portamento = true;
+    rbmid_vocal_second.last_note = true;
     rbmid_vocal_second.unknown_byte = 1;
     rbmid_vocal_second.show_lyric = true;
     rbmid_vocal_fixture.notes = {
@@ -958,9 +960,10 @@ int main() {
     correlation_vocal_fixture.name = "PART VOCALS";
     correlation_vocal_fixture.notes = {
         {0, 60, 100, 100, 120, 0}, {0, 62, 100, 140, 160, 1},
-        {0, 96, 100, 180, 190, 2}};
+        {0, 105, 100, 90, 170, 2}, {0, 96, 100, 180, 190, 3}};
     correlation_vocal_fixture.text_events = {{100, 5, "talk#"}, {140, 5, "+"}};
-    correlation_midi_fixture.tracks.push_back(correlation_vocal_fixture);    const auto rbmid_midi_correlation = rb4pc::runtime::correlate_rbmid_instruments(
+    correlation_midi_fixture.tracks.push_back(correlation_vocal_fixture);
+    const auto rbmid_midi_correlation = rb4pc::runtime::correlate_rbmid_instruments(
         rbmid_midi_fixture, correlation_midi_fixture);
     const auto rbmid_midi_correlation_json =
         rb4pc::runtime::format_rbmid_midi_correlation_json(rbmid_midi_correlation);
@@ -1305,6 +1308,9 @@ int main() {
                          rbmid_midi_correlation.vocal_tracks[0].authored_portamento_marker_mismatch_count == 0 &&
                          rbmid_midi_correlation.vocal_tracks[0].unpitched_marker_rule_mismatch_count == 0 &&
                          rbmid_midi_correlation.vocal_tracks[0].generous_unpitched_marker_rule_mismatch_count == 0 &&
+                         rbmid_midi_correlation.vocal_tracks[0].authored_last_note_count == 1 &&
+                         rbmid_midi_correlation.vocal_tracks[0].predicted_last_note_count == 1 &&
+                         rbmid_midi_correlation.vocal_tracks[0].last_note_rule_mismatch_count == 0 &&
                          rbmid_midi_correlation.vocal_tracks[0].distinct_authored_unknown_bytes ==
                              std::vector<std::uint8_t>({1}) &&
                          rbmid_midi_correlation.vocal_tracks[0].rbmid_percussion_tick_count == 1 &&

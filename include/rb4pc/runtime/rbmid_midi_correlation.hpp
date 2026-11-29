@@ -104,6 +104,7 @@ struct RBMidVocalTrackCorrelation {
     std::size_t authored_lyric_shift_count = 0;
     std::size_t authored_hidden_lyric_count = 0;
     std::size_t authored_last_note_count = 0;
+    std::size_t authored_last_note_portamento_count = 0;
     std::size_t authored_nonzero_unknown_byte_count = 0;
     std::size_t authored_second_pitch_difference_count = 0;
     std::size_t authored_unknown_byte_not_one_count = 0;
@@ -121,6 +122,14 @@ struct RBMidVocalTrackCorrelation {
     std::vector<std::uint8_t> distinct_authored_unknown_bytes;
     std::vector<std::uint8_t> lyric_shift_candidate_character_codes;
     std::vector<std::size_t> lyric_shift_candidate_mismatch_counts;
+    std::size_t predicted_last_note_count = 0;
+    std::size_t last_note_rule_mismatch_count = 0;
+    std::size_t last_note_rule_false_positive_count = 0;
+    std::size_t last_note_rule_false_negative_count = 0;
+    std::size_t last_note_false_positive_portamento_count = 0;
+    std::size_t last_note_false_positive_hidden_count = 0;
+    std::size_t last_note_false_positive_unpitched_count = 0;
+    std::size_t last_note_false_positive_lyric_shift_count = 0;
     std::size_t missing_source_lyric_count = 0;
     std::size_t unpitched_marker_rule_mismatch_count = 0;
     std::size_t unpitched_marker_false_positive_count = 0;
