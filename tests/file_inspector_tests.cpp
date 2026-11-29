@@ -1212,6 +1212,10 @@ int main() {
                          rbmid_midi_correlation.five_fret_tracks[0].no_tail_event_count == 0 &&
                          rbmid_midi_correlation.five_fret_tracks[0].no_tail_zero_length_count == 0 &&
                          rbmid_midi_correlation.five_fret_tracks[0].no_tail_midi_nonzero_length_count == 0 &&
+                         rbmid_midi_correlation.five_fret_tracks[0].no_tail_hopo_threshold_mismatch_count == 0 &&
+                         rbmid_midi_correlation.five_fret_tracks[0].no_tail_fixed_160_mismatch_count == 4 &&
+                         rbmid_midi_correlation.five_fret_tracks[0].hopo_event_count == 0 &&
+                         rbmid_midi_correlation.five_fret_tracks[0].hopo_rule_mismatch_count == 0 &&
                          rbmid_midi_correlation.five_fret_tracks[0].distinct_longest_lane_length_deltas.empty() &&
                          rbmid_midi_correlation.five_fret_tracks[0].lane_mismatch_count == 0 &&
                          rbmid_midi_correlation.five_fret_tracks[0].rbmid_gem_counts ==

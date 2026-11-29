@@ -41,6 +41,9 @@ RBMidMidiCorrelationReport correlate_rbmid_five_fret(
         for (const auto count : rbmid.gem_tracks[rbmid_index].gems_per_difficulty)
             correlation.rbmid_gem_counts.push_back(count);
         std::set<std::int64_t> longest_lane_length_deltas;
+        bool has_no_tail_length = false;
+        bool has_tailed_length = false;
+        const auto stored_hopo_threshold = rbmid.gem_tracks[rbmid_index].hopo_threshold;
         correlation.exact_geometry_match =
             rbmid.gem_tracks[rbmid_index].geometry_per_difficulty.size() == difficulties.size();
         for (std::size_t difficulty_index = 0; difficulty_index < difficulties.size(); ++difficulty_index) {
@@ -68,11 +71,59 @@ RBMidMidiCorrelationReport correlate_rbmid_five_fret(
                 const auto tick_matches = rbmid_gem.start_tick == midi_chord.start_tick;
                 const auto length_matches = rbmid_gem.length_ticks == shortest_lane_length;
                 const auto lanes_match = rbmid_gem.lanes == midi_chord.lane_mask;
-                if (rbmid_gem.no_tail) {
+                const auto single_lane = [](std::uint32_t lanes) {
+                    return lanes != 0 && (lanes & (lanes - 1U)) == 0;
+                };
+                bool automatic_hopo = false;
+                if (event_index != 0) {
+                    const auto& previous = geometry[event_index - 1];
+                    const auto gap = rbmid_gem.start_tick - previous.start_tick;
+                    automatic_hopo = single_lane(rbmid_gem.lanes) &&
+                        (rbmid_gem.lanes & previous.lanes) == 0 &&
+                        gap < static_cast<std::uint32_t>(stored_hopo_threshold);
+                }
+                const auto force_hopo_key = static_cast<std::uint8_t>(first_keys[difficulty_index] + 5U);
+                const auto force_strum_key = static_cast<std::uint8_t>(first_keys[difficulty_index] + 6U);
+                const auto marker_active = [&](std::uint8_t key) {
+                    return std::any_of(midi_iterator->notes.begin(), midi_iterator->notes.end(),
+                        [&](const MidiNote& note) {
+                            return note.key == key && note.start_tick <= midi_chord.start_tick &&
+                                   midi_chord.start_tick < note.end_tick;
+                        });
+                };
+                const auto force_hopo_active = marker_active(force_hopo_key);
+                const auto force_strum_active = marker_active(force_strum_key);
+                const auto predicted_hopo = force_strum_active ? false :
+                    (force_hopo_active ? true : automatic_hopo);
+                correlation.hopo_event_count += rbmid_gem.is_hopo ? 1U : 0U;
+                correlation.hopo_rule_mismatch_count +=
+                    predicted_hopo != rbmid_gem.is_hopo ? 1U : 0U;                if (rbmid_gem.no_tail) {
                     ++correlation.no_tail_event_count;
                     correlation.no_tail_zero_length_count += rbmid_gem.length_ticks == 0 ? 1U : 0U;
                     correlation.no_tail_midi_nonzero_length_count += longest_lane_length != 0 ? 1U : 0U;
+                    if (!has_no_tail_length) {
+                        correlation.minimum_no_tail_length = rbmid_gem.length_ticks;
+                        correlation.maximum_no_tail_length = rbmid_gem.length_ticks;
+                        has_no_tail_length = true;
+                    } else {
+                        correlation.minimum_no_tail_length = std::min(correlation.minimum_no_tail_length, rbmid_gem.length_ticks);
+                        correlation.maximum_no_tail_length = std::max(correlation.maximum_no_tail_length, rbmid_gem.length_ticks);
+                    }
+                } else if (!has_tailed_length) {
+                    correlation.minimum_tailed_length = rbmid_gem.length_ticks;
+                    correlation.maximum_tailed_length = rbmid_gem.length_ticks;
+                    has_tailed_length = true;
+                } else {
+                    correlation.minimum_tailed_length = std::min(correlation.minimum_tailed_length, rbmid_gem.length_ticks);
+                    correlation.maximum_tailed_length = std::max(correlation.maximum_tailed_length, rbmid_gem.length_ticks);
                 }
+                const auto predicted_no_tail_by_hopo =
+                    rbmid_gem.length_ticks < static_cast<std::uint64_t>(stored_hopo_threshold);
+                const auto predicted_no_tail_by_160 = rbmid_gem.length_ticks < 160U;
+                correlation.no_tail_hopo_threshold_mismatch_count +=
+                    predicted_no_tail_by_hopo != rbmid_gem.no_tail ? 1U : 0U;
+                correlation.no_tail_fixed_160_mismatch_count +=
+                    predicted_no_tail_by_160 != rbmid_gem.no_tail ? 1U : 0U;
                 if (rbmid_gem.length_ticks != longest_lane_length) {
                     ++correlation.longest_lane_length_difference_count;
                     longest_lane_length_deltas.insert(
@@ -134,7 +185,14 @@ std::string format_rbmid_midi_correlation_json(const RBMidMidiCorrelationReport&
                << ",\"noTailEventCount\":" << track.no_tail_event_count
                << ",\"noTailZeroLengthCount\":" << track.no_tail_zero_length_count
                << ",\"noTailMidiNonzeroLengthCount\":" << track.no_tail_midi_nonzero_length_count
-               << ",\"distinctLongestLaneLengthDeltas\":[";
+               << ",\"minimumNoTailLength\":" << track.minimum_no_tail_length
+               << ",\"maximumNoTailLength\":" << track.maximum_no_tail_length
+               << ",\"minimumTailedLength\":" << track.minimum_tailed_length
+               << ",\"maximumTailedLength\":" << track.maximum_tailed_length
+               << ",\"noTailHopoThresholdMismatchCount\":" << track.no_tail_hopo_threshold_mismatch_count
+               << ",\"noTailFixed160MismatchCount\":" << track.no_tail_fixed_160_mismatch_count
+               << ",\"hopoEventCount\":" << track.hopo_event_count
+               << ",\"hopoRuleMismatchCount\":" << track.hopo_rule_mismatch_count               << ",\"distinctLongestLaneLengthDeltas\":[";
         for (std::size_t value = 0; value < track.distinct_longest_lane_length_deltas.size(); ++value)
             output << (value == 0 ? "" : ",") << track.distinct_longest_lane_length_deltas[value];
         output << "]"

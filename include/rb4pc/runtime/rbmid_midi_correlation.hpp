@@ -27,10 +27,17 @@ struct RBMidFiveFretTrackCorrelation {
     std::size_t no_tail_event_count = 0;
     std::size_t no_tail_zero_length_count = 0;
     std::size_t no_tail_midi_nonzero_length_count = 0;
+    std::uint16_t minimum_no_tail_length = 0;
+    std::uint16_t maximum_no_tail_length = 0;
+    std::uint16_t minimum_tailed_length = 0;
+    std::uint16_t maximum_tailed_length = 0;
+    std::size_t no_tail_hopo_threshold_mismatch_count = 0;
+    std::size_t no_tail_fixed_160_mismatch_count = 0;
+    std::size_t hopo_event_count = 0;
+    std::size_t hopo_rule_mismatch_count = 0;
     std::vector<std::int64_t> distinct_longest_lane_length_deltas;
     std::size_t lane_mismatch_count = 0;
 };
-
 struct RBMidMidiCorrelationReport {
     std::size_t eligible_rbmid_track_count = 0;
     std::size_t paired_track_count = 0;
