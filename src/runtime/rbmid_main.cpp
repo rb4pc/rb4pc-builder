@@ -9,13 +9,20 @@
 
 int main(int argc, char* argv[]) {
     try {
-        if (argc == 4 && std::string(argv[2]) == "--write-rb4-lyric-prefix") {
+        if (argc == 4 && (std::string(argv[2]) == "--write-rb4-lyric-prefix" ||
+                          std::string(argv[2]) == "--write-rb4-drum-fill-prefix")) {
             const auto midi = rb4pc::runtime::parse_standard_midi(argv[1]);
-            const auto prefix = rb4pc::runtime::build_rb4_lyric_prefix(midi);
+            const bool include_drum_fills = std::string(argv[2]) == "--write-rb4-drum-fill-prefix";
+            const auto prefix = include_drum_fills
+                ? rb4pc::runtime::build_rb4_drum_fill_prefix(midi)
+                : rb4pc::runtime::build_rb4_lyric_prefix(midi);
             rb4pc::runtime::write_rb4_lyric_prefix(argv[3], prefix);
-            std::cout << "RB4 lyric prefix: " << argv[3]
+            std::cout << (include_drum_fills ? "RB4 drum-fill prefix: " : "RB4 lyric prefix: ") << argv[3]
                       << "\nTracks: " << prefix.track_count
                       << "\nLyrics: " << prefix.lyric_count
+                      << "\nDrum lane markers: " << prefix.drum_lane_marker_count
+                      << "\nDrum fills: " << prefix.drum_fill_count
+                      << "\nBig Rock Endings: " << prefix.big_rock_ending_count
                       << "\nBytes: " << prefix.bytes.size() << '\n';
             return 0;
         }
@@ -103,6 +110,7 @@ int main(int argc, char* argv[]) {
             return 0;
         }
         std::cerr << "Usage: " << argv[0] << " <input.mid> --write-rb4-lyric-prefix <output.bin>\n"
+                  << "   or: " << argv[0] << " <input.mid> --write-rb4-drum-fill-prefix <output.bin>\n"
                   << "   or: " << argv[0] << " <input.rbmid_pc>\n"
                   << "   or: " << argv[0] << " <input.rbmid_pc> --inspect-structure <report.json>\n"
                   << "   or: " << argv[0] << " <input.rbmid_pc> --inspect-semantics <report.json>\n"

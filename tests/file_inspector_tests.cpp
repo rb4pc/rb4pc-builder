@@ -1022,6 +1022,33 @@ int main() {
     prefix_string("PART GUITAR"); prefix_u32(0); prefix_u32(1); prefix_u32(1); expected_lyric_prefix.push_back(0);
     prefix_string("PART VOCALS"); prefix_u32(1); prefix_u32(100); prefix_string("word");
     prefix_u32(3); prefix_u32(3); expected_lyric_prefix.push_back(0);
+    auto drum_fill_prefix_midi = lyric_prefix_midi;
+    drum_fill_prefix_midi.tracks[1].notes = {
+        {0, 120, 100, 200, 260, 0}, {0, 122, 100, 200, 250, 1},
+        {0, 124, 100, 300, 360, 2}};
+    drum_fill_prefix_midi.tracks[0].notes = {{0, 120, 100, 300, 360, 0}};
+    rb4pc::runtime::MidiTrackSummary drum_fill_prefix_bass;
+    drum_fill_prefix_bass.name = "PART BASS";
+    drum_fill_prefix_bass.notes = {{0, 123, 100, 300, 360, 0}};
+    drum_fill_prefix_midi.tracks.push_back(drum_fill_prefix_bass);
+    const auto drum_fill_lyric_prefix = rb4pc::runtime::build_rb4_lyric_prefix(drum_fill_prefix_midi);
+    const auto drum_fill_prefix = rb4pc::runtime::build_rb4_drum_fill_prefix(drum_fill_prefix_midi);
+    auto expected_drum_fill_prefix = drum_fill_lyric_prefix.bytes;
+    const auto drum_fill_u32 = [&expected_drum_fill_prefix](std::uint32_t value) {
+        expected_drum_fill_prefix.push_back(static_cast<std::uint8_t>(value));
+        expected_drum_fill_prefix.push_back(static_cast<std::uint8_t>(value >> 8));
+        expected_drum_fill_prefix.push_back(static_cast<std::uint8_t>(value >> 16));
+        expected_drum_fill_prefix.push_back(static_cast<std::uint8_t>(value >> 24));
+    };
+    drum_fill_u32(4);
+    drum_fill_u32(2); drum_fill_u32(200); drum_fill_u32(5); drum_fill_u32(300); drum_fill_u32(16);
+    drum_fill_u32(2); drum_fill_u32(200); drum_fill_u32(260); expected_drum_fill_prefix.push_back(0);
+    drum_fill_u32(300); drum_fill_u32(360); expected_drum_fill_prefix.push_back(1);
+    drum_fill_u32(1); drum_fill_u32(300); drum_fill_u32(8);
+    drum_fill_u32(1); drum_fill_u32(300); drum_fill_u32(360); expected_drum_fill_prefix.push_back(1);
+    drum_fill_u32(1); drum_fill_u32(300); drum_fill_u32(1);
+    drum_fill_u32(1); drum_fill_u32(300); drum_fill_u32(360); expected_drum_fill_prefix.push_back(1);
+    drum_fill_u32(0); drum_fill_u32(0);
     const auto rbmid_midi_correlation_json =
         rb4pc::runtime::format_rbmid_midi_correlation_json(rbmid_midi_correlation);
     const auto mogg_header = rb4pc::runtime::parse_mogg_header(mogg_path);
@@ -1384,6 +1411,11 @@ int main() {
                          rbvr_duration_correlation.instrument_tracks[0].exact_geometry_match &&
                          lyric_prefix.track_count == 3 && lyric_prefix.lyric_count == 1 &&
                          lyric_prefix.bytes == expected_lyric_prefix &&
+                         drum_fill_prefix.track_count == 4 &&
+                         drum_fill_prefix.drum_lane_marker_count == 4 &&
+                         drum_fill_prefix.drum_fill_count == 4 &&
+                         drum_fill_prefix.big_rock_ending_count == 3 &&
+                         drum_fill_prefix.bytes == expected_drum_fill_prefix &&
                          rbmid_midi_correlation.vocal_tracks[0].distinct_authored_unknown_bytes ==
                              std::vector<std::uint8_t>({1}) &&
                          rbmid_midi_correlation.vocal_tracks[0].rbmid_percussion_tick_count == 1 &&

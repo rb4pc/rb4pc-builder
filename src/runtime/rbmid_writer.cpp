@@ -15,6 +15,8 @@ namespace {
 
 class LittleEndianWriter {
 public:
+    LittleEndianWriter() = default;
+    explicit LittleEndianWriter(std::vector<std::uint8_t> bytes) : bytes_(std::move(bytes)) {}
     void byte(std::uint8_t value) { bytes_.push_back(value); }
 
     void u32(std::uint32_t value) {
@@ -114,6 +116,88 @@ RB4LyricPrefix build_rb4_lyric_prefix(const MidiFileSummary& midi) {
         lyric_count += data.lyrics.size();
     }
     return {writer.take(), tracks.size(), lyric_count};
+}
+
+RB4LyricPrefix build_rb4_drum_fill_prefix(const MidiFileSummary& midi) {
+    struct Fill {
+        std::uint32_t start_tick = 0;
+        std::uint32_t end_tick = 0;
+        std::uint32_t lanes = 0;
+    };
+    struct TrackFills {
+        std::string_view name;
+        std::uint8_t rank = 0;
+        std::vector<Fill> fills;
+    };
+
+    auto prefix = build_rb4_lyric_prefix(midi);
+    std::vector<TrackFills> tracks;
+    for (const auto& track : midi.tracks) {
+        TrackConstants constants;
+        if (!constants_for_track(track.name, constants)) continue;
+        std::map<std::uint64_t, Fill> grouped;
+        for (const auto& note : track.notes) {
+            if (note.key < 120 || note.key > 124) continue;
+            if (note.start_tick > 0xffffffffULL || note.end_tick > 0xffffffffULL)
+                throw std::runtime_error("RB4 drum-fill tick exceeds 32-bit range");
+            auto& fill = grouped[note.start_tick];
+            fill.start_tick = static_cast<std::uint32_t>(note.start_tick);
+            fill.end_tick = std::max(fill.end_tick, static_cast<std::uint32_t>(note.end_tick));
+            fill.lanes |= 1U << (note.key - 120);
+        }
+        TrackFills data{track.name, constants.rank, {}};
+        for (const auto& [tick, fill] : grouped) {
+            (void)tick;
+            data.fills.push_back(fill);
+        }
+        tracks.push_back(std::move(data));
+    }
+    std::stable_sort(tracks.begin(), tracks.end(), [](const auto& left, const auto& right) {
+        return left.rank < right.rank;
+    });
+    if (tracks.size() != prefix.track_count)
+        throw std::runtime_error("RB4 drum-fill track set differs from lyric-prefix track set");
+
+    auto has_matching_fill = [&tracks](std::string_view name, const Fill& candidate) {
+        const auto track = std::find_if(tracks.begin(), tracks.end(), [name](const auto& value) {
+            return value.name == name;
+        });
+        if (track == tracks.end()) return false;
+        return std::any_of(track->fills.begin(), track->fills.end(), [&candidate](const auto& value) {
+            return value.start_tick == candidate.start_tick && value.end_tick == candidate.end_tick;
+        });
+    };
+    auto is_bre = [&has_matching_fill](const Fill& fill) {
+        return has_matching_fill("PART DRUMS", fill) &&
+               has_matching_fill("PART BASS", fill) &&
+               has_matching_fill("PART GUITAR", fill);
+    };
+
+    if (tracks.size() > 0xffffffffULL)
+        throw std::runtime_error("RB4 drum-fill track count exceeds 32-bit range");
+    LittleEndianWriter writer(std::move(prefix.bytes));
+    writer.u32(static_cast<std::uint32_t>(tracks.size()));
+    for (const auto& track : tracks) {
+        if (track.fills.size() > 0xffffffffULL)
+            throw std::runtime_error("RB4 drum-fill event count exceeds 32-bit range");
+        writer.u32(static_cast<std::uint32_t>(track.fills.size()));
+        for (const auto& fill : track.fills) {
+            writer.u32(fill.start_tick);
+            writer.u32(fill.lanes);
+            ++prefix.drum_lane_marker_count;
+        }
+        writer.u32(static_cast<std::uint32_t>(track.fills.size()));
+        for (const auto& fill : track.fills) {
+            writer.u32(fill.start_tick);
+            writer.u32(fill.end_tick);
+            const bool bre = is_bre(fill);
+            writer.byte(static_cast<std::uint8_t>(bre));
+            ++prefix.drum_fill_count;
+            prefix.big_rock_ending_count += bre;
+        }
+    }
+    prefix.bytes = writer.take();
+    return prefix;
 }
 
 void write_rb4_lyric_prefix(const std::filesystem::path& output_path,
