@@ -1,5 +1,6 @@
 #include "rb4pc/runtime/rbmid_parser.hpp"
 #include "rb4pc/runtime/rbmid_midi_correlation.hpp"
+#include "rb4pc/runtime/rbmid_writer.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -8,6 +9,16 @@
 
 int main(int argc, char* argv[]) {
     try {
+        if (argc == 4 && std::string(argv[2]) == "--write-rb4-lyric-prefix") {
+            const auto midi = rb4pc::runtime::parse_standard_midi(argv[1]);
+            const auto prefix = rb4pc::runtime::build_rb4_lyric_prefix(midi);
+            rb4pc::runtime::write_rb4_lyric_prefix(argv[3], prefix);
+            std::cout << "RB4 lyric prefix: " << argv[3]
+                      << "\nTracks: " << prefix.track_count
+                      << "\nLyrics: " << prefix.lyric_count
+                      << "\nBytes: " << prefix.bytes.size() << '\n';
+            return 0;
+        }
         if (argc == 2) {
             const auto header = rb4pc::runtime::parse_rbmid_header(argv[1]);
             const auto format = header.format == rb4pc::runtime::RBMidFormat::rb4 ? "RB4" : "RBVR";
@@ -91,7 +102,8 @@ int main(int argc, char* argv[]) {
                       << "\nComplete file offset: " << prefix.file_end_offset << '\n';
             return 0;
         }
-        std::cerr << "Usage: " << argv[0] << " <input.rbmid_pc>\n"
+        std::cerr << "Usage: " << argv[0] << " <input.mid> --write-rb4-lyric-prefix <output.bin>\n"
+                  << "   or: " << argv[0] << " <input.rbmid_pc>\n"
                   << "   or: " << argv[0] << " <input.rbmid_pc> --inspect-structure <report.json>\n"
                   << "   or: " << argv[0] << " <input.rbmid_pc> --inspect-semantics <report.json>\n"
                   << "   or: " << argv[0] << " <input.rbmid_pc> --correlate-midi <notes.mid> <report.json>\n";

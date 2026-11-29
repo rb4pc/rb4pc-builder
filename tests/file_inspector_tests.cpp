@@ -28,6 +28,7 @@
 #include "rb4pc/runtime/midi_parser.hpp"
 #include "rb4pc/runtime/rbmid_parser.hpp"
 #include "rb4pc/runtime/rbmid_midi_correlation.hpp"
+#include "rb4pc/runtime/rbmid_writer.hpp"
 #include "rb4pc/runtime/venue_timeline.hpp"
 #include "rb4pc/runtime/five_fret_import.hpp"
 #include "rb4pc/runtime/mogg_parser.hpp"
@@ -994,6 +995,33 @@ int main() {
     rbvr_duration_fixture.gem_tracks[0].geometry_per_difficulty[0][1].length_ticks = 10;
     const auto rbvr_duration_correlation = rb4pc::runtime::correlate_rbmid_instruments(
         rbvr_duration_fixture, rb4_duration_midi);
+    rb4pc::runtime::MidiFileSummary lyric_prefix_midi;
+    rb4pc::runtime::MidiTrackSummary lyric_prefix_guitar;
+    lyric_prefix_guitar.name = "PART GUITAR";
+    rb4pc::runtime::MidiTrackSummary lyric_prefix_drums;
+    lyric_prefix_drums.name = "PART DRUMS";
+    rb4pc::runtime::MidiTrackSummary lyric_prefix_vocals;
+    lyric_prefix_vocals.name = "PART VOCALS";
+    lyric_prefix_vocals.notes = {{0, 60, 100, 100, 120, 0}};
+    lyric_prefix_vocals.text_events = {{100, 1, "word"}, {100, 5, "[command]"}};
+    lyric_prefix_midi.tracks = {lyric_prefix_guitar, lyric_prefix_drums, lyric_prefix_vocals};
+    const auto lyric_prefix = rb4pc::runtime::build_rb4_lyric_prefix(lyric_prefix_midi);
+    std::vector<std::uint8_t> expected_lyric_prefix;
+    const auto prefix_u32 = [&expected_lyric_prefix](std::uint32_t value) {
+        expected_lyric_prefix.push_back(static_cast<std::uint8_t>(value));
+        expected_lyric_prefix.push_back(static_cast<std::uint8_t>(value >> 8));
+        expected_lyric_prefix.push_back(static_cast<std::uint8_t>(value >> 16));
+        expected_lyric_prefix.push_back(static_cast<std::uint8_t>(value >> 24));
+    };
+    const auto prefix_string = [&expected_lyric_prefix, &prefix_u32](std::string_view value) {
+        prefix_u32(static_cast<std::uint32_t>(value.size()));
+        expected_lyric_prefix.insert(expected_lyric_prefix.end(), value.begin(), value.end());
+    };
+    prefix_u32(16); prefix_u32(3);
+    prefix_string("PART DRUMS"); prefix_u32(0); prefix_u32(0); prefix_u32(0); expected_lyric_prefix.push_back(1);
+    prefix_string("PART GUITAR"); prefix_u32(0); prefix_u32(1); prefix_u32(1); expected_lyric_prefix.push_back(0);
+    prefix_string("PART VOCALS"); prefix_u32(1); prefix_u32(100); prefix_string("word");
+    prefix_u32(3); prefix_u32(3); expected_lyric_prefix.push_back(0);
     const auto rbmid_midi_correlation_json =
         rb4pc::runtime::format_rbmid_midi_correlation_json(rbmid_midi_correlation);
     const auto mogg_header = rb4pc::runtime::parse_mogg_header(mogg_path);
@@ -1354,6 +1382,8 @@ int main() {
                          rb4_duration_correlation.instrument_tracks[0].rb4_duplicate_lane_event_count == 1 &&
                          rbvr_duration_correlation.instrument_tracks.size() == 1 &&
                          rbvr_duration_correlation.instrument_tracks[0].exact_geometry_match &&
+                         lyric_prefix.track_count == 3 && lyric_prefix.lyric_count == 1 &&
+                         lyric_prefix.bytes == expected_lyric_prefix &&
                          rbmid_midi_correlation.vocal_tracks[0].distinct_authored_unknown_bytes ==
                              std::vector<std::uint8_t>({1}) &&
                          rbmid_midi_correlation.vocal_tracks[0].rbmid_percussion_tick_count == 1 &&

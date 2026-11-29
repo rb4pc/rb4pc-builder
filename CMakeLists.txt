@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(RB4PC VERSION 0.3880.0 LANGUAGES CXX)
+project(RB4PC VERSION 0.3920.0 LANGUAGES CXX)
 
 option(RB4PC_BUILD_TESTS "Build RB4PC tests" ON)
 
@@ -64,6 +64,7 @@ add_library(rb4pc_inspection
     src/runtime/midi_parser.cpp
     src/runtime/rbmid_parser.cpp
     src/runtime/rbmid_midi_correlation.cpp
+    src/runtime/rbmid_writer.cpp
     src/runtime/five_fret_import.cpp
     src/runtime/mogg_parser.cpp
     src/runtime/vorbis_decoder.cpp
