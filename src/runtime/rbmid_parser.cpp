@@ -336,13 +336,53 @@ RBMidStructuralPrefix parse_rbmid_structural_prefix(const std::filesystem::path&
         result.drum_mix_tracks.push_back(std::move(track));
     }
     result.gem_tracks_offset = reader.offset();
+    const auto gem_track_count = reader.u32();
+    if (gem_track_count > track_count) throw std::runtime_error("RBMID gem-track count exceeds lyric track count");
+    result.gem_tracks.reserve(gem_track_count);
+    for (std::uint32_t track_index = 0; track_index < gem_track_count; ++track_index) {
+        RBMidGemTrackSummary track;
+        const auto difficulty_count = reader.u32();
+        if (difficulty_count > reader.remaining() / 8) throw std::runtime_error("RBMID gem difficulty count exceeds remaining bounded data");
+        track.difficulty_count = difficulty_count;
+        bool has_gem = false;
+        for (std::uint32_t difficulty_index = 0; difficulty_index < difficulty_count; ++difficulty_index) {
+            track.difficulty_unknown_words.push_back(reader.u32());
+            const auto gem_count = reader.u32();
+            if (gem_count > reader.remaining() / 22) throw std::runtime_error("RBMID gem count exceeds remaining bounded data");
+            track.gems_per_difficulty.push_back(gem_count);
+            for (std::uint32_t gem_index = 0; gem_index < gem_count; ++gem_index) {
+                const auto start_millis = reader.f32();
+                const auto start_tick = reader.u32();
+                (void)reader.u16();
+                const auto length_ticks = reader.u16();
+                const auto lanes = reader.u32();
+                const auto is_hopo = reader.byte();
+                const auto no_tail = reader.byte();
+                const auto pro_cymbal = reader.u32();
+                if (!std::isfinite(start_millis)) throw std::runtime_error("RBMID gem start time is not finite");
+                if (is_hopo > 1 || no_tail > 1) throw std::runtime_error("RBMID gem boolean field is not boolean");
+                if (!has_gem) track.first_tick = start_tick;
+                has_gem = true;
+                track.last_end_tick = std::max(track.last_end_tick, start_tick + static_cast<std::uint32_t>(length_ticks));
+                track.lanes_union |= lanes;
+                track.pro_cymbal_union |= pro_cymbal;
+                track.hopo_count += is_hopo;
+                track.no_tail_count += no_tail;
+                ++track.gem_count;
+            }
+        }
+        track.hopo_threshold = reader.i32();
+        result.total_gem_count += track.gem_count;
+        result.gem_tracks.push_back(std::move(track));
+    }
+    result.overdrive_solo_offset = reader.offset();
     result.remaining_bytes = reader.remaining();
     return result;
 }
 
 std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& prefix) {
     std::ostringstream output;
-    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"through-drum-mixes\","
+    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"through-gem-tracks\","
            << "\n  \"format\":" << static_cast<std::uint32_t>(prefix.header.format)
            << ",\n  \"fileSize\":" << prefix.header.file_size
            << ",\n  \"lyricTrackCount\":" << prefix.lyric_tracks.size()
@@ -368,6 +408,9 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
            << ",\n  \"drumMixTrackCount\":" << prefix.drum_mix_tracks.size()
            << ",\n  \"totalDrumMixEventCount\":" << prefix.total_drum_mix_event_count
            << ",\n  \"gemTracksOffset\":" << prefix.gem_tracks_offset
+           << ",\n  \"gemTrackCount\":" << prefix.gem_tracks.size()
+           << ",\n  \"totalGemCount\":" << prefix.total_gem_count
+           << ",\n  \"overdriveSoloOffset\":" << prefix.overdrive_solo_offset
            << ",\n  \"remainingBytes\":" << prefix.remaining_bytes
            << ",\n  \"tracks\":[";
     for (std::size_t index = 0; index < prefix.lyric_tracks.size(); ++index) {
@@ -466,6 +509,25 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
                << ",\"distinctTextCount\":" << track.distinct_text_count
                << ",\"eventsPerDifficulty\":[";
         for (std::size_t value_index = 0; value_index < track.events_per_difficulty.size(); ++value_index) output << (value_index == 0 ? "" : ",") << track.events_per_difficulty[value_index];
+        output << "]}";
+    }
+    output << "\n  ],\n  \"gemTracks\":[";
+    for (std::size_t index = 0; index < prefix.gem_tracks.size(); ++index) {
+        const auto& track = prefix.gem_tracks[index];
+        output << (index == 0 ? "\n" : ",\n")
+               << "    {\"difficultyCount\":" << track.difficulty_count
+               << ",\"gemCount\":" << track.gem_count
+               << ",\"firstTick\":" << track.first_tick
+               << ",\"lastEndTick\":" << track.last_end_tick
+               << ",\"lanesUnion\":" << track.lanes_union
+               << ",\"proCymbalUnion\":" << track.pro_cymbal_union
+               << ",\"hopoCount\":" << track.hopo_count
+               << ",\"noTailCount\":" << track.no_tail_count
+               << ",\"hopoThreshold\":" << track.hopo_threshold
+               << ",\"difficultyUnknownWords\":[";
+        for (std::size_t value_index = 0; value_index < track.difficulty_unknown_words.size(); ++value_index) output << (value_index == 0 ? "" : ",") << track.difficulty_unknown_words[value_index];
+        output << "],\"gemsPerDifficulty\":[";
+        for (std::size_t value_index = 0; value_index < track.gems_per_difficulty.size(); ++value_index) output << (value_index == 0 ? "" : ",") << track.gems_per_difficulty[value_index];
         output << "]}";
     }
     output << "\n  ]\n}\n";

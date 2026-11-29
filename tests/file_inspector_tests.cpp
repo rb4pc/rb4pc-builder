@@ -511,6 +511,21 @@ int main() {
     append_u32(rbmid_prefix_bytes, 600);
     append_string(rbmid_prefix_bytes, "mix_3");
     append_u32(rbmid_prefix_bytes, 0);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 2);
+    append_u32(rbmid_prefix_bytes, 11);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 0x40200000U);
+    append_u32(rbmid_prefix_bytes, 700);
+    append_u16(rbmid_prefix_bytes, 25);
+    append_u16(rbmid_prefix_bytes, 40);
+    append_u32(rbmid_prefix_bytes, 5);
+    rbmid_prefix_bytes.push_back(1);
+    rbmid_prefix_bytes.push_back(0);
+    append_u32(rbmid_prefix_bytes, 8);
+    append_u32(rbmid_prefix_bytes, 12);
+    append_u32(rbmid_prefix_bytes, 0);
+    append_u32(rbmid_prefix_bytes, 90);
     append_u32(rbmid_prefix_bytes, 0);
     write_file(rbmid_prefix_path, std::string(rbmid_prefix_bytes.begin(), rbmid_prefix_bytes.end()));
     std::vector<unsigned char> synthetic_mogg;
@@ -897,8 +912,20 @@ int main() {
                          rbmid_prefix.drum_mix_tracks[0].first_tick == 600 &&
                          rbmid_prefix.drum_mix_tracks[0].last_tick == 600 &&
                          rbmid_prefix.drum_mix_tracks[0].distinct_text_count == 1 &&
+                         rbmid_prefix.gem_tracks.size() == 1 &&
+                         rbmid_prefix.total_gem_count == 1 &&
+                         rbmid_prefix.gem_tracks[0].difficulty_count == 2 &&
+                         rbmid_prefix.gem_tracks[0].difficulty_unknown_words == std::vector<std::uint32_t>({11, 12}) &&
+                         rbmid_prefix.gem_tracks[0].gems_per_difficulty == std::vector<std::uint32_t>({1, 0}) &&
+                         rbmid_prefix.gem_tracks[0].first_tick == 700 &&
+                         rbmid_prefix.gem_tracks[0].last_end_tick == 740 &&
+                         rbmid_prefix.gem_tracks[0].lanes_union == 5 &&
+                         rbmid_prefix.gem_tracks[0].pro_cymbal_union == 8 &&
+                         rbmid_prefix.gem_tracks[0].hopo_count == 1 &&
+                         rbmid_prefix.gem_tracks[0].no_tail_count == 0 &&
+                         rbmid_prefix.gem_tracks[0].hopo_threshold == 90 &&
                          rbmid_prefix.remaining_bytes == 4 &&
-                         rbmid_prefix_json.find("\"scope\":\"through-drum-mixes\"") != std::string::npos,
+                         rbmid_prefix_json.find("\"scope\":\"through-gem-tracks\"") != std::string::npos,
                      "RBMID structural-prefix parse mismatch");
     passed &= expect(imported_five_fret.track_name == "Test" && imported_five_fret.chart.chords.size() == 1 &&
                          imported_five_fret.chart.chords[0].start_seconds == 0.0 &&
