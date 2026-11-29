@@ -14,11 +14,14 @@ int main(int argc, char* argv[]) {
                           std::string(argv[2]) == "--write-rb4-animation-prefix" ||
                           std::string(argv[2]) == "--write-rb4-pro-marker-prefix" ||
                           std::string(argv[2]) == "--write-rb4-lane-marker-prefix" ||
-                          std::string(argv[2]) == "--write-rb4-trill-marker-prefix")) {
+                          std::string(argv[2]) == "--write-rb4-trill-marker-prefix" ||
+                          std::string(argv[2]) == "--write-rb4-drum-mix-prefix")) {
             const auto midi = rb4pc::runtime::parse_standard_midi(argv[1]);
             const std::string command = argv[2];
-            const auto prefix = command == "--write-rb4-trill-marker-prefix"
-                ? rb4pc::runtime::build_rb4_trill_marker_prefix(midi)
+            const auto prefix = command == "--write-rb4-drum-mix-prefix"
+                ? rb4pc::runtime::build_rb4_drum_mix_prefix(midi)
+                : command == "--write-rb4-trill-marker-prefix"
+                    ? rb4pc::runtime::build_rb4_trill_marker_prefix(midi)
                 : command == "--write-rb4-lane-marker-prefix"
                     ? rb4pc::runtime::build_rb4_lane_marker_prefix(midi)
                 : command == "--write-rb4-pro-marker-prefix"
@@ -29,7 +32,8 @@ int main(int argc, char* argv[]) {
                     ? rb4pc::runtime::build_rb4_drum_fill_prefix(midi)
                     : rb4pc::runtime::build_rb4_lyric_prefix(midi);
             rb4pc::runtime::write_rb4_lyric_prefix(argv[3], prefix);
-            const char* label = command == "--write-rb4-trill-marker-prefix" ? "RB4 trill-marker prefix: "
+            const char* label = command == "--write-rb4-drum-mix-prefix" ? "RB4 drum-mix prefix: "
+                : command == "--write-rb4-trill-marker-prefix" ? "RB4 trill-marker prefix: "
                 : command == "--write-rb4-lane-marker-prefix" ? "RB4 lane-marker prefix: "
                 : command == "--write-rb4-pro-marker-prefix" ? "RB4 pro-marker prefix: "
                 : command == "--write-rb4-animation-prefix" ? "RB4 animation prefix: "
@@ -44,6 +48,7 @@ int main(int argc, char* argv[]) {
                       << "\nPro markers: " << prefix.pro_marker_count
                       << "\nLane markers: " << prefix.lane_marker_count
                       << "\nTrill markers: " << prefix.trill_marker_count
+                      << "\nDrum mix events: " << prefix.drum_mix_event_count
                       << "\nBytes: " << prefix.bytes.size() << '\n';
             return 0;
         }
@@ -136,6 +141,7 @@ int main(int argc, char* argv[]) {
                   << "   or: " << argv[0] << " <input.mid> --write-rb4-pro-marker-prefix <output.bin>\n"
                   << "   or: " << argv[0] << " <input.mid> --write-rb4-lane-marker-prefix <output.bin>\n"
                   << "   or: " << argv[0] << " <input.mid> --write-rb4-trill-marker-prefix <output.bin>\n"
+                  << "   or: " << argv[0] << " <input.mid> --write-rb4-drum-mix-prefix <output.bin>\n"
                   << "   or: " << argv[0] << " <input.rbmid_pc>\n"
                   << "   or: " << argv[0] << " <input.rbmid_pc> --inspect-structure <report.json>\n"
                   << "   or: " << argv[0] << " <input.rbmid_pc> --inspect-semantics <report.json>\n"

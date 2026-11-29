@@ -19,6 +19,7 @@ struct RB4LyricPrefix {
     std::size_t pro_marker_count = 0;
     std::size_t lane_marker_count = 0;
     std::size_t trill_marker_count = 0;
+    std::size_t drum_mix_event_count = 0;
 };
 
 [[nodiscard]] RB4LyricPrefix build_rb4_lyric_prefix(const MidiFileSummary& midi);
@@ -27,6 +28,7 @@ struct RB4LyricPrefix {
 [[nodiscard]] RB4LyricPrefix build_rb4_pro_marker_prefix(const MidiFileSummary& midi);
 [[nodiscard]] RB4LyricPrefix build_rb4_lane_marker_prefix(const MidiFileSummary& midi);
 [[nodiscard]] RB4LyricPrefix build_rb4_trill_marker_prefix(const MidiFileSummary& midi);
+[[nodiscard]] RB4LyricPrefix build_rb4_drum_mix_prefix(const MidiFileSummary& midi);
 void write_rb4_lyric_prefix(const std::filesystem::path& output_path,
                             const RB4LyricPrefix& prefix);
 

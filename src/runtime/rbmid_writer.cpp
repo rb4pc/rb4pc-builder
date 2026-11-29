@@ -416,6 +416,68 @@ RB4LyricPrefix build_rb4_trill_marker_prefix(const MidiFileSummary& midi) {
     prefix.bytes = writer.take();
     return prefix;
 }
+RB4LyricPrefix build_rb4_drum_mix_prefix(const MidiFileSummary& midi) {
+    auto prefix = build_rb4_trill_marker_prefix(midi);
+    struct MixEvent {
+        std::uint32_t tick = 0;
+        std::string text;
+        std::size_t source_order = 0;
+    };
+    struct TrackMixes {
+        std::uint8_t rank = 0;
+        std::array<std::vector<MixEvent>, 4> difficulties;
+    };
+    std::vector<TrackMixes> tracks;
+    for (const auto& track : midi.tracks) {
+        TrackConstants constants;
+        if (!constants_for_track(track.name, constants)) continue;
+        TrackMixes data;
+        data.rank = constants.rank;
+        if (track.name == "PART DRUMS") {
+            for (std::size_t source_order = 0; source_order < track.text_events.size(); ++source_order) {
+                const auto& event = track.text_events[source_order];
+                if (!event.text.starts_with("[mix ") || !event.text.ends_with(']')) continue;
+                const auto body = std::string_view(event.text).substr(5, event.text.size() - 6);
+                if (body.size() < 3 || body[0] < '0' || body[0] > '3' || body[1] != ' ')
+                    throw std::runtime_error("RB4 drum-mix command has unsupported syntax");
+                if (event.tick > 0xffffffffULL)
+                    throw std::runtime_error("RB4 drum-mix tick exceeds 32-bit range");
+                const auto difficulty = static_cast<std::size_t>(body[0] - '0');
+                data.difficulties[difficulty].push_back({static_cast<std::uint32_t>(event.tick),
+                                                         std::string(body.substr(2)), source_order});
+            }
+            for (auto& difficulty : data.difficulties)
+                std::stable_sort(difficulty.begin(), difficulty.end(), [](const auto& left, const auto& right) {
+                    if (left.tick != right.tick) return left.tick < right.tick;
+                    return left.source_order < right.source_order;
+                });
+        }
+        tracks.push_back(std::move(data));
+    }
+    std::stable_sort(tracks.begin(), tracks.end(), [](const auto& left, const auto& right) {
+        return left.rank < right.rank;
+    });
+    if (tracks.size() != prefix.track_count || tracks.size() > 0xffffffffULL)
+        throw std::runtime_error("RB4 drum-mix track set is not representable");
+
+    LittleEndianWriter writer(std::move(prefix.bytes));
+    writer.u32(static_cast<std::uint32_t>(tracks.size()));
+    for (const auto& track : tracks) {
+        writer.u32(4);
+        for (const auto& difficulty : track.difficulties) {
+            if (difficulty.size() > 0xffffffffULL)
+                throw std::runtime_error("RB4 drum-mix event count exceeds 32-bit range");
+            writer.u32(static_cast<std::uint32_t>(difficulty.size()));
+            for (const auto& event : difficulty) {
+                writer.u32(event.tick);
+                writer.string(event.text);
+                ++prefix.drum_mix_event_count;
+            }
+        }
+    }
+    prefix.bytes = writer.take();
+    return prefix;
+}
 void write_rb4_lyric_prefix(const std::filesystem::path& output_path,
                             const RB4LyricPrefix& prefix) {
     if (std::filesystem::exists(output_path))

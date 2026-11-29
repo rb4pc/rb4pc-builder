@@ -1126,7 +1126,36 @@ int main() {
     trill_marker_u32(4); trill_marker_u32(0); trill_marker_u32(0); trill_marker_u32(0);
     trill_marker_u32(1); trill_marker_u32(1300); trill_marker_u32(1400);
     trill_marker_u32(3); trill_marker_u32(4);
-    trill_marker_u32(0);    const auto rbmid_midi_correlation_json =
+    trill_marker_u32(0);    auto drum_mix_prefix_midi = lane_marker_prefix_midi;
+    drum_mix_prefix_midi.tracks[1].text_events = {
+        {50, 1, "[mix 0 beta]"}, {10, 1, "[mix 0 alpha]"},
+        {20, 1, "[mix 1 one]"}, {30, 1, "[mix 2 two]"},
+        {40, 1, "[mix 3 three]"}, {60, 1, "[unrelated]"}};
+    const auto drum_mix_trill_prefix =
+        rb4pc::runtime::build_rb4_trill_marker_prefix(drum_mix_prefix_midi);
+    const auto drum_mix_prefix = rb4pc::runtime::build_rb4_drum_mix_prefix(drum_mix_prefix_midi);
+    auto expected_drum_mix_prefix = drum_mix_trill_prefix.bytes;
+    const auto drum_mix_u32 = [&expected_drum_mix_prefix](std::uint32_t value) {
+        expected_drum_mix_prefix.push_back(static_cast<std::uint8_t>(value));
+        expected_drum_mix_prefix.push_back(static_cast<std::uint8_t>(value >> 8));
+        expected_drum_mix_prefix.push_back(static_cast<std::uint8_t>(value >> 16));
+        expected_drum_mix_prefix.push_back(static_cast<std::uint8_t>(value >> 24));
+    };
+    const auto drum_mix_string = [&expected_drum_mix_prefix, &drum_mix_u32](std::string_view value) {
+        drum_mix_u32(static_cast<std::uint32_t>(value.size()));
+        expected_drum_mix_prefix.insert(expected_drum_mix_prefix.end(), value.begin(), value.end());
+    };
+    drum_mix_u32(4);
+    drum_mix_u32(4);
+    drum_mix_u32(2); drum_mix_u32(10); drum_mix_string("alpha");
+    drum_mix_u32(50); drum_mix_string("beta");
+    drum_mix_u32(1); drum_mix_u32(20); drum_mix_string("one");
+    drum_mix_u32(1); drum_mix_u32(30); drum_mix_string("two");
+    drum_mix_u32(1); drum_mix_u32(40); drum_mix_string("three");
+    for (int track = 0; track < 3; ++track) {
+        drum_mix_u32(4);
+        drum_mix_u32(0); drum_mix_u32(0); drum_mix_u32(0); drum_mix_u32(0);
+    }    const auto rbmid_midi_correlation_json =
         rb4pc::runtime::format_rbmid_midi_correlation_json(rbmid_midi_correlation);
     const auto mogg_header = rb4pc::runtime::parse_mogg_header(mogg_path);
     const auto vorbis_info = rb4pc::runtime::inspect_ogg_vorbis(mogg_path, mogg_header.ogg_offset);
@@ -1500,6 +1529,8 @@ int main() {
                          lane_marker_prefix.bytes == expected_lane_marker_prefix &&
                          trill_marker_prefix.trill_marker_count == 2 &&
                          trill_marker_prefix.bytes == expected_trill_marker_prefix &&
+                         drum_mix_prefix.drum_mix_event_count == 5 &&
+                         drum_mix_prefix.bytes == expected_drum_mix_prefix &&
                          rbmid_midi_correlation.vocal_tracks[0].distinct_authored_unknown_bytes ==
                              std::vector<std::uint8_t>({1}) &&
                          rbmid_midi_correlation.vocal_tracks[0].rbmid_percussion_tick_count == 1 &&
