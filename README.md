@@ -201,17 +201,17 @@ These two formats remain read-only research targets. The general `rbsong` report
 ### 12. Inspect the native RBMID structure
 
 The read-only RBMID probe recognizes raw RB4/RBVR containers and now validates
-the format, lyrics, drum-fill, animation, and pro-marker sections before
-reporting the exact start of the lane-marker section:
+the format, lyrics, drum-fill, animation, pro-marker, and lane-marker sections
+before reporting the exact start of the trill-marker section:
 
 ```text
 rb4pc-rbmid-probe <input.rbmid_pc>
 rb4pc-rbmid-probe <input.rbmid_pc> --inspect-structure <report.json>
 ```
 
-The current 68-file readable RBVR corpus passes the lyrics, drum-fill, animation, and pro-marker parser.
+The current 68-file readable RBVR corpus passes every section currently covered through lane markers.
 Deeper chart sections remain under investigation; the tool does not modify or
-convert native RBMID files. See [RBMID structural-prefix evidence](docs/formats/rbmid-structural-prefix.md) and [drum-fill evidence](docs/formats/rbmid-drum-fills.md), and [animation evidence](docs/formats/rbmid-animations.md), and [pro-marker evidence](docs/formats/rbmid-pro-markers.md).
+convert native RBMID files. See [RBMID structural-prefix evidence](docs/formats/rbmid-structural-prefix.md) and [drum-fill evidence](docs/formats/rbmid-drum-fills.md), and [animation evidence](docs/formats/rbmid-animations.md), and [pro-marker evidence](docs/formats/rbmid-pro-markers.md), and [lane-marker evidence](docs/formats/rbmid-lane-markers.md).
 
 ### 13. Generate a metadata catalog
 

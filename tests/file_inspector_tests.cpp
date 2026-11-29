@@ -490,6 +490,13 @@ int main() {
     append_u32(rbmid_prefix_bytes, 12);
     append_u32(rbmid_prefix_bytes, 9);
     append_u32(rbmid_prefix_bytes, 10);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 2);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 420);
+    append_u32(rbmid_prefix_bytes, 480);
+    append_u32(rbmid_prefix_bytes, 3);
+    append_u32(rbmid_prefix_bytes, 0);
     append_u32(rbmid_prefix_bytes, 0);
     write_file(rbmid_prefix_path, std::string(rbmid_prefix_bytes.begin(), rbmid_prefix_bytes.end()));
     std::vector<unsigned char> synthetic_mogg;
@@ -853,8 +860,16 @@ int main() {
                          rbmid_prefix.pro_marker_tracks[0].distinct_flags == std::vector<std::uint32_t>({4, 12}) &&
                          rbmid_prefix.pro_marker_tracks[0].unknown_one == 9 &&
                          rbmid_prefix.pro_marker_tracks[0].unknown_two == 10 &&
+                         rbmid_prefix.lane_marker_tracks.size() == 1 &&
+                         rbmid_prefix.total_lane_marker_count == 1 &&
+                         rbmid_prefix.lane_marker_tracks[0].difficulty_count == 2 &&
+                         rbmid_prefix.lane_marker_tracks[0].markers_per_difficulty == std::vector<std::uint32_t>({1, 0}) &&
+                         rbmid_prefix.lane_marker_tracks[0].first_tick == 420 &&
+                         rbmid_prefix.lane_marker_tracks[0].last_tick == 480 &&
+                         rbmid_prefix.lane_marker_tracks[0].lanes_union == 3 &&
+                         rbmid_prefix.lane_marker_tracks[0].distinct_lane_masks == std::vector<std::uint32_t>({3}) &&
                          rbmid_prefix.remaining_bytes == 4 &&
-                         rbmid_prefix_json.find("\"scope\":\"through-pro-markers\"") != std::string::npos,
+                         rbmid_prefix_json.find("\"scope\":\"through-lane-markers\"") != std::string::npos,
                      "RBMID structural-prefix parse mismatch");
     passed &= expect(imported_five_fret.track_name == "Test" && imported_five_fret.chart.chords.size() == 1 &&
                          imported_five_fret.chart.chords[0].start_seconds == 0.0 &&

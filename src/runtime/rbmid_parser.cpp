@@ -240,13 +240,45 @@ RBMidStructuralPrefix parse_rbmid_structural_prefix(const std::filesystem::path&
         result.pro_marker_tracks.push_back(std::move(track));
     }
     result.lane_markers_offset = reader.offset();
+    const auto lane_track_count = reader.u32();
+    if (lane_track_count > track_count) throw std::runtime_error("RBMID lane-marker track count exceeds lyric track count");
+    result.lane_marker_tracks.reserve(lane_track_count);
+    for (std::uint32_t track_index = 0; track_index < lane_track_count; ++track_index) {
+        RBMidLaneMarkerTrackSummary track;
+        const auto difficulty_count = reader.u32();
+        if (difficulty_count > reader.remaining() / 4) throw std::runtime_error("RBMID lane-marker difficulty count exceeds remaining bounded data");
+        track.difficulty_count = difficulty_count;
+        std::set<std::uint32_t> lane_masks;
+        bool has_marker = false;
+        for (std::uint32_t difficulty_index = 0; difficulty_index < difficulty_count; ++difficulty_index) {
+            const auto marker_count = reader.u32();
+            if (marker_count > reader.remaining() / 12) throw std::runtime_error("RBMID lane-marker count exceeds remaining bounded data");
+            track.markers_per_difficulty.push_back(marker_count);
+            for (std::uint32_t marker_index = 0; marker_index < marker_count; ++marker_index) {
+                const auto start_tick = reader.u32();
+                const auto end_tick = reader.u32();
+                const auto lanes = reader.u32();
+                if (end_tick < start_tick) throw std::runtime_error("RBMID lane-marker end tick precedes start tick");
+                if (!has_marker) track.first_tick = start_tick;
+                has_marker = true;
+                track.last_tick = std::max(track.last_tick, end_tick);
+                track.lanes_union |= lanes;
+                lane_masks.insert(lanes);
+                ++track.marker_count;
+            }
+        }
+        track.distinct_lane_masks.assign(lane_masks.begin(), lane_masks.end());
+        result.total_lane_marker_count += track.marker_count;
+        result.lane_marker_tracks.push_back(std::move(track));
+    }
+    result.trill_markers_offset = reader.offset();
     result.remaining_bytes = reader.remaining();
     return result;
 }
 
 std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& prefix) {
     std::ostringstream output;
-    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"through-pro-markers\","
+    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"through-lane-markers\","
            << "\n  \"format\":" << static_cast<std::uint32_t>(prefix.header.format)
            << ",\n  \"fileSize\":" << prefix.header.file_size
            << ",\n  \"lyricTrackCount\":" << prefix.lyric_tracks.size()
@@ -263,6 +295,9 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
            << ",\n  \"proMarkerTrackCount\":" << prefix.pro_marker_tracks.size()
            << ",\n  \"totalProMarkerCount\":" << prefix.total_pro_marker_count
            << ",\n  \"laneMarkersOffset\":" << prefix.lane_markers_offset
+           << ",\n  \"laneMarkerTrackCount\":" << prefix.lane_marker_tracks.size()
+           << ",\n  \"totalLaneMarkerCount\":" << prefix.total_lane_marker_count
+           << ",\n  \"trillMarkersOffset\":" << prefix.trill_markers_offset
            << ",\n  \"remainingBytes\":" << prefix.remaining_bytes
            << ",\n  \"tracks\":[";
     for (std::size_t index = 0; index < prefix.lyric_tracks.size(); ++index) {
@@ -314,6 +349,25 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
         }
         output << "],\"unknownOne\":" << track.unknown_one
                << ",\"unknownTwo\":" << track.unknown_two << '}';
+    }
+    output << "\n  ],\n  \"laneMarkerTracks\":[";
+    for (std::size_t index = 0; index < prefix.lane_marker_tracks.size(); ++index) {
+        const auto& track = prefix.lane_marker_tracks[index];
+        output << (index == 0 ? "\n" : ",\n")
+               << "    {\"difficultyCount\":" << track.difficulty_count
+               << ",\"markerCount\":" << track.marker_count
+               << ",\"firstTick\":" << track.first_tick
+               << ",\"lastTick\":" << track.last_tick
+               << ",\"lanesUnion\":" << track.lanes_union
+               << ",\"markersPerDifficulty\":[";
+        for (std::size_t value_index = 0; value_index < track.markers_per_difficulty.size(); ++value_index) {
+            output << (value_index == 0 ? "" : ",") << track.markers_per_difficulty[value_index];
+        }
+        output << "],\"distinctLaneMasks\":[";
+        for (std::size_t value_index = 0; value_index < track.distinct_lane_masks.size(); ++value_index) {
+            output << (value_index == 0 ? "" : ",") << track.distinct_lane_masks[value_index];
+        }
+        output << "]}";
     }
     output << "\n  ]\n}\n";
     return output.str();

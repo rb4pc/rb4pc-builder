@@ -55,22 +55,35 @@ struct RBMidProMarkerTrackSummary {
     std::int32_t unknown_two = 0;
 };
 
+struct RBMidLaneMarkerTrackSummary {
+    std::size_t difficulty_count = 0;
+    std::size_t marker_count = 0;
+    std::uint32_t first_tick = 0;
+    std::uint32_t last_tick = 0;
+    std::uint32_t lanes_union = 0;
+    std::vector<std::uint32_t> markers_per_difficulty;
+    std::vector<std::uint32_t> distinct_lane_masks;
+};
+
 struct RBMidStructuralPrefix {
     RBMidHeader header;
     std::vector<RBMidLyricTrackSummary> lyric_tracks;
     std::vector<RBMidDrumFillTrackSummary> drum_fill_tracks;
     std::vector<RBMidAnimationTrackSummary> animation_tracks;
     std::vector<RBMidProMarkerTrackSummary> pro_marker_tracks;
+    std::vector<RBMidLaneMarkerTrackSummary> lane_marker_tracks;
     std::size_t total_lyric_count = 0;
     std::size_t total_drum_lane_marker_count = 0;
     std::size_t total_drum_fill_count = 0;
     std::size_t total_big_rock_ending_count = 0;
     std::size_t total_animation_event_count = 0;
     std::size_t total_pro_marker_count = 0;
+    std::size_t total_lane_marker_count = 0;
     std::uint64_t drum_fills_offset = 0;
     std::uint64_t animations_offset = 0;
     std::uint64_t pro_markers_offset = 0;
     std::uint64_t lane_markers_offset = 0;
+    std::uint64_t trill_markers_offset = 0;
     std::uint64_t remaining_bytes = 0;
 };
 
