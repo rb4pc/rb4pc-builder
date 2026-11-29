@@ -22,3 +22,6 @@ Reports expose structural counts, tick and MIDI-note ranges, flag totals, and th
 exact start of the following global-fields block. Stored lyrics and unverified
 vocal gameplay meanings remain deliberately undisclosed/unassigned. The global
 fields begin at offsets 46,401 to 786,647 in the observed corpus.
+## RB4 writer verification
+
+Version 0.4320.0 reconstructs every canonical RB4 vocal field from matching MIDI and ForgeTool 0.1.19 semantics. Across 68 files, all 190 tracks, 14,898 phrases, 65,673 notes, 2,291 percussion ticks, 4,580 freestyle regions, and 16,667,468 cumulative bytes match through `globalFieldsOffset`. See [the native RB4 VocalTracks-prefix writer](rbmid-rb4-vocal-prefix.md).

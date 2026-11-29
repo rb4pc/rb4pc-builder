@@ -10,6 +10,7 @@
 #include <array>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string_view>
@@ -706,6 +707,347 @@ RB4LyricPrefix build_rb4_section_prefix(const MidiFileSummary& midi) {
                     ++prefix.section_count;
                 }
             }
+        }
+    }
+    prefix.bytes = writer.take();
+    return prefix;
+}
+RB4LyricPrefix build_rb4_vocal_prefix(const MidiFileSummary& midi) {
+    auto prefix = build_rb4_section_prefix(midi);
+    struct Phrase {
+        float start_millis = 0.0F;
+        float length_millis = 0.0F;
+        std::uint32_t start_tick = 0;
+        std::uint32_t length_ticks = 0;
+        std::int32_t start_note_index = -1;
+        std::int32_t end_note_index = -1;
+        bool pitched = false;
+        bool unpitched = false;
+        float low_note = std::numeric_limits<float>::max();
+        float high_note = -std::numeric_limits<float>::max();
+        std::uint8_t flags = 0;
+        bool percussion = false;
+    };
+    struct VocalNote {
+        std::int32_t phrase_index = 0;
+        std::int32_t midi_note = 0;
+        std::int32_t midi_note_two = 0;
+        float start_millis = 0.0F;
+        std::uint32_t start_tick = 0;
+        float length_millis = 0.0F;
+        std::uint16_t length_ticks = 0;
+        std::string lyric;
+        bool last_note = false;
+        bool unpitched = false;
+        bool generous_unpitched = false;
+        bool range_divider = false;
+        std::uint8_t phrase_flags = 0;
+        bool portamento = false;
+        bool show_lyric = true;
+    };
+    struct Freestyle { float start_millis = 0.0F; float end_millis = 0.0F; };
+    struct VocalTrack {
+        std::string_view name;
+        std::vector<Phrase> fake_phrases;
+        std::vector<Phrase> authored_phrases;
+        std::vector<VocalNote> notes;
+        std::vector<std::uint32_t> percussion;
+        std::vector<Freestyle> freestyle;
+    };
+    struct Event {
+        std::uint64_t tick = 0;
+        std::uint32_t priority = 0;
+        std::uint64_t source_order = 0;
+        const MidiNote* note = nullptr;
+        std::string text;
+    };
+    constexpr std::array<std::string_view, 4> names{"PART VOCALS", "HARM1", "HARM2", "HARM3"};
+    const auto checked_u32 = [](std::uint64_t value, const char* label) {
+        if (value > std::numeric_limits<std::uint32_t>::max()) throw std::runtime_error(label);
+        return static_cast<std::uint32_t>(value);
+    };
+    const auto forge_millis = [&midi](std::uint64_t tick) {
+        return static_cast<float>(forge_midi_tick_to_seconds(midi, tick)) * 1000.0F;
+    };
+    const auto note_length_millis = [&midi](const MidiNote& note) {
+        return static_cast<float>(forge_midi_tick_to_seconds(midi, note.end_tick) -
+                                  forge_midi_tick_to_seconds(midi, note.start_tick)) * 1000.0F;
+    };
+    const auto trim_spaces = [](std::string value) {
+        const auto first = value.find_first_not_of(' ');
+        if (first == std::string::npos) return std::string{};
+        const auto last = value.find_last_not_of(' ');
+        return value.substr(first, last - first + 1);
+    };
+    const auto clean_lyric = [](std::string value) {
+        for (const char marker : {'$', '#', '^'})
+            value.erase(std::remove(value.begin(), value.end(), marker), value.end());
+        return value;
+    };
+    std::map<std::uint64_t, std::string> harmony_one_lyrics;
+    const auto harmony_one = std::find_if(midi.tracks.begin(), midi.tracks.end(),
+        [](const MidiTrackSummary& track) { return track.name == "HARM1"; });
+    if (harmony_one != midi.tracks.end()) {
+        for (const auto& event : harmony_one->text_events) {
+            if (event.type == 1) harmony_one_lyrics.try_emplace(event.tick, event.text);
+            if (event.type == 5) harmony_one_lyrics[event.tick] = event.text;
+        }
+    }
+    const auto measure_ticks = forge_midi_measure_ticks(midi);
+    if (measure_ticks.empty()) throw std::runtime_error("RB4 vocal writer requires a completed MIDI measure");
+    const auto& final_signature = midi.time_signature_changes.back();
+    const auto final_measure_length = 480ULL * final_signature.numerator * 4ULL /
+                                      final_signature.denominator;
+    const auto final_measure_end = checked_u32(measure_ticks.back() + final_measure_length,
+        "RB4 vocal final measure exceeds 32-bit range");
+
+    std::vector<VocalTrack> vocals;
+    float global_low_note = std::numeric_limits<float>::max();
+    float global_high_note = -std::numeric_limits<float>::max();
+    for (std::size_t name_index = 0; name_index < names.size(); ++name_index) {
+        const auto track_iterator = std::find_if(midi.tracks.begin(), midi.tracks.end(), [&](const auto& track) {
+            return track.name == names[name_index];
+        });
+        if (track_iterator == midi.tracks.end()) continue;
+        const auto& track = *track_iterator;
+        const bool copy_previous_phrases = name_index >= 2;
+        VocalTrack output;
+        output.name = names[name_index];
+        if (copy_previous_phrases) {
+            if (vocals.empty()) throw std::runtime_error("RB4 harmony phrase inheritance has no previous vocal track");
+            for (const auto& source : vocals.back().fake_phrases) {
+                Phrase phrase;
+                phrase.start_millis = source.start_millis;
+                phrase.length_millis = source.length_millis;
+                phrase.start_tick = source.start_tick;
+                phrase.length_ticks = source.length_ticks;
+                phrase.start_note_index = source.start_note_index == -1 ? -1 : 0;
+                phrase.end_note_index = source.end_note_index == -1 ? -1 : 0;
+                phrase.flags = source.flags;
+                output.fake_phrases.push_back(phrase);
+            }
+        } else {
+            output.fake_phrases.emplace_back();
+        }
+        std::size_t current_fake = 0;
+        std::optional<std::size_t> current_authored;
+        bool has_pitched = false;
+        std::vector<Event> events;
+        std::uint64_t text_order = 0;
+        std::set<std::uint64_t> own_lyric_ticks;
+        for (const auto& text : track.text_events) {
+            if (text.type != 1 && text.type != 5) continue;
+            events.push_back({text.tick, 0, text_order++, nullptr, text.text});
+            if (!text.text.empty() && text.text.front() != '[') own_lyric_ticks.insert(text.tick);
+        }
+        if (copy_previous_phrases) {
+            for (const auto& note : track.notes) {
+                if (note.key < 36 || note.key > 84 || own_lyric_ticks.contains(note.start_tick)) continue;
+                const auto inherited = harmony_one_lyrics.find(note.start_tick);
+                if (inherited != harmony_one_lyrics.end())
+                    events.push_back({note.start_tick, 0, text_order++, nullptr, inherited->second});
+            }
+        }
+        for (const auto& note : track.notes)
+            events.push_back({note.start_tick, 128U - note.key, note.source_order, &note, {}});
+        std::stable_sort(events.begin(), events.end(), [](const Event& left, const Event& right) {
+            if (left.tick != right.tick) return left.tick < right.tick;
+            if (left.priority != right.priority) return left.priority < right.priority;
+            return left.source_order < right.source_order;
+        });
+        std::vector<std::string> lyrics;
+        for (const auto& event : events) {
+            if (event.note == nullptr) {
+                if (!event.text.empty() && event.text.front() != '[') lyrics.push_back(trim_spaces(event.text));
+                continue;
+            }
+            const auto& note = *event.note;
+            if (note.key == 105 || note.key == 106) {
+                const auto flag = static_cast<std::uint8_t>(note.key == 105 ? 1 : 2);
+                if (current_authored && output.authored_phrases[*current_authored].start_tick == note.start_tick) {
+                    output.authored_phrases[*current_authored].flags = static_cast<std::uint8_t>(
+                        output.authored_phrases[*current_authored].flags + flag);
+                    output.fake_phrases[current_fake].flags = output.authored_phrases[*current_authored].flags;
+                    continue;
+                }
+                if (!copy_previous_phrases) {
+                    if (!output.notes.empty()) output.notes.back().last_note = true;
+                    auto& previous = output.fake_phrases[current_fake];
+                    if (previous.start_tick == 0) {
+                        if (note.start_tick < 640) throw std::runtime_error("RB4 vocal phrase begins before Forge padding");
+                        previous.length_ticks = static_cast<std::uint32_t>(note.start_tick - 640);
+                        previous.length_millis = forge_millis(previous.length_ticks);
+                    }
+                    const auto start = previous.start_tick + previous.length_ticks;
+                    const auto end = checked_u32(note.end_tick, "RB4 vocal phrase end exceeds 32-bit range");
+                    Phrase generated;
+                    generated.start_tick = start;
+                    generated.length_ticks = end - start;
+                    generated.start_millis = forge_millis(start);
+                    generated.length_millis = forge_millis(end) - forge_millis(start);
+                    generated.start_note_index = static_cast<std::int32_t>(output.notes.size());
+                    generated.end_note_index = static_cast<std::int32_t>(output.notes.size());
+                    generated.flags = flag;
+                    output.fake_phrases.push_back(generated);
+                    current_fake = output.fake_phrases.size() - 1;
+                }
+                Phrase authored;
+                authored.start_tick = checked_u32(note.start_tick, "RB4 authored phrase tick exceeds 32-bit range");
+                authored.length_ticks = checked_u32(note.end_tick - note.start_tick,
+                    "RB4 authored phrase length exceeds 32-bit range");
+                authored.start_note_index = name_index == 2 ? -1 : static_cast<std::int32_t>(output.notes.size());
+                authored.end_note_index = authored.start_note_index;
+                authored.flags = flag;
+                output.authored_phrases.push_back(authored);
+                current_authored = output.authored_phrases.size() - 1;
+                continue;
+            }
+            if (note.key == 96 || note.key == 97) {
+                output.fake_phrases[current_fake].percussion = true;
+                if (note.key == 96) output.percussion.push_back(checked_u32(note.start_tick,
+                    "RB4 vocal percussion tick exceeds 32-bit range"));
+                continue;
+            }
+            if (note.key == 116) continue;
+            if (note.key < 36 || note.key > 84) continue;
+            if (lyrics.empty()) throw std::runtime_error("RB4 vocal note has no lyric");
+            if (copy_previous_phrases) {
+                const auto found = std::find_if(output.fake_phrases.begin(), output.fake_phrases.end(),
+                    [&note](const Phrase& phrase) { return phrase.start_tick + phrase.length_ticks > note.start_tick; });
+                if (found == output.fake_phrases.end())
+                    throw std::runtime_error("RB4 harmony note is outside inherited phrase coverage");
+                const auto next_fake = static_cast<std::size_t>(std::distance(output.fake_phrases.begin(), found));
+                if (next_fake != current_fake) {
+                    current_fake = next_fake;
+                    if (output.fake_phrases[current_fake].start_note_index == 0)
+                        output.fake_phrases[current_fake].start_note_index = static_cast<std::int32_t>(output.notes.size());
+                    if (!output.notes.empty()) output.notes.back().last_note = true;
+                }
+            }
+            const auto raw_lyric = lyrics.back();
+            const auto cleaned = clean_lyric(raw_lyric);
+            if (cleaned == "+") {
+                if (output.notes.empty()) throw std::runtime_error("RB4 vocal track starts with a continuation lyric");
+                const auto& previous = output.notes.back();
+                VocalNote bridge;
+                bridge.phrase_index = previous.phrase_index;
+                bridge.midi_note = previous.midi_note_two;
+                bridge.midi_note_two = note.key;
+                bridge.start_millis = previous.start_millis + previous.length_millis;
+                bridge.start_tick = previous.start_tick + previous.length_ticks;
+                const auto current_start = forge_millis(note.start_tick);
+                bridge.length_millis = current_start - (previous.start_millis + previous.length_millis);
+                const auto bridge_ticks = note.start_tick - bridge.start_tick;
+                if (bridge_ticks > std::numeric_limits<std::uint16_t>::max())
+                    throw std::runtime_error("RB4 vocal portamento exceeds 16-bit tick range");
+                bridge.length_ticks = static_cast<std::uint16_t>(bridge_ticks);
+                bridge.phrase_flags = previous.phrase_flags;
+                bridge.portamento = true;
+                bridge.show_lyric = previous.show_lyric;
+                output.notes.push_back(std::move(bridge));
+            }
+            const auto last_end = output.notes.empty() ? 0.0F :
+                output.notes.back().start_millis + output.notes.back().length_millis;
+            const auto current_start = forge_millis(note.start_tick);
+            const auto gap = current_start - last_end;
+            if (gap > 600.0F) {
+                const auto padding = gap <= 800.0F ? 50.0F : 100.0F;
+                output.freestyle.push_back({last_end + padding, current_start - padding});
+            }
+            VocalNote authored;
+            authored.phrase_index = static_cast<std::int32_t>(current_fake);
+            authored.midi_note = note.key;
+            authored.midi_note_two = note.key;
+            authored.start_millis = current_start;
+            authored.start_tick = checked_u32(note.start_tick, "RB4 vocal note tick exceeds 32-bit range");
+            authored.length_millis = note_length_millis(note);
+            const auto length_ticks = note.end_tick - note.start_tick;
+            if (length_ticks > std::numeric_limits<std::uint16_t>::max())
+                throw std::runtime_error("RB4 vocal note exceeds 16-bit tick range");
+            authored.length_ticks = static_cast<std::uint16_t>(length_ticks);
+            authored.lyric = cleaned == "+" ? std::string{} : cleaned;
+            authored.unpitched = raw_lyric.find('#') != std::string::npos || raw_lyric.find('^') != std::string::npos;
+            authored.generous_unpitched = raw_lyric.find('^') != std::string::npos;
+            authored.range_divider = raw_lyric.find('%') != std::string::npos;
+            authored.phrase_flags = output.fake_phrases[current_fake].flags;
+            authored.portamento = cleaned == "+";
+            authored.show_lyric = raw_lyric.find('$') == std::string::npos;
+            output.notes.push_back(authored);
+            auto& phrase = output.fake_phrases[current_fake];
+            if (authored.unpitched) phrase.unpitched = true;
+            else {
+                has_pitched = true;
+                phrase.pitched = true;
+                phrase.low_note = std::min(phrase.low_note, static_cast<float>(note.key));
+                phrase.high_note = std::max(phrase.high_note, static_cast<float>(note.key));
+            }
+            phrase.end_note_index = static_cast<std::int32_t>(output.notes.size());
+            if (current_authored && name_index < 2) {
+                auto& authored_phrase = output.authored_phrases[*current_authored];
+                authored_phrase.end_note_index = phrase.end_note_index;
+                authored_phrase.unpitched = phrase.unpitched;
+            }
+            global_low_note = std::min(global_low_note, static_cast<float>(note.key));
+            global_high_note = std::max(global_high_note, static_cast<float>(note.key));
+        }
+        if (output.notes.empty()) continue;
+        output.freestyle.push_back({output.notes.back().start_millis +
+            output.notes.back().length_millis + 100.0F, forge_millis(final_measure_end)});
+        output.notes.back().last_note = true;
+        if (has_pitched) {
+            for (auto& phrase : output.fake_phrases) {
+                phrase.low_note = global_low_note;
+                phrase.high_note = global_high_note;
+            }
+        }
+        if (name_index == 3 && copy_previous_phrases) {
+            output.authored_phrases.clear();
+            output.freestyle = vocals.back().freestyle;
+        }
+        vocals.push_back(std::move(output));
+    }
+
+    const auto write_phrase = [&prefix](LittleEndianWriter& writer, const Phrase& phrase) {
+        writer.f32(phrase.start_millis); writer.f32(phrase.length_millis);
+        writer.u32(phrase.start_tick); writer.u32(phrase.length_ticks);
+        writer.i32(phrase.start_note_index); writer.i32(phrase.end_note_index);
+        writer.byte(static_cast<std::uint8_t>(phrase.pitched));
+        writer.byte(static_cast<std::uint8_t>(phrase.unpitched));
+        for (int index = 0; index < 9; ++index) writer.byte(0);
+        writer.f32(phrase.low_note); writer.f32(phrase.high_note);
+        writer.byte(phrase.flags); writer.byte(static_cast<std::uint8_t>(phrase.percussion));
+        writer.i32(0); writer.i32(0);
+        ++prefix.vocal_phrase_count;
+    };
+    LittleEndianWriter writer(std::move(prefix.bytes));
+    if (vocals.size() > std::numeric_limits<std::uint32_t>::max())
+        throw std::runtime_error("RB4 vocal track count exceeds 32-bit range");
+    writer.u32(static_cast<std::uint32_t>(vocals.size()));
+    prefix.vocal_track_count = vocals.size();
+    for (const auto& track : vocals) {
+        writer.u32(static_cast<std::uint32_t>(track.fake_phrases.size()));
+        for (const auto& phrase : track.fake_phrases) write_phrase(writer, phrase);
+        writer.u32(static_cast<std::uint32_t>(track.authored_phrases.size()));
+        for (const auto& phrase : track.authored_phrases) write_phrase(writer, phrase);
+        writer.u32(static_cast<std::uint32_t>(track.notes.size()));
+        for (const auto& note : track.notes) {
+            writer.i32(note.phrase_index); writer.i32(note.midi_note); writer.i32(note.midi_note_two);
+            writer.f32(note.start_millis); writer.u32(note.start_tick); writer.f32(note.length_millis);
+            writer.u16(note.length_ticks); writer.string(note.lyric);
+            writer.byte(static_cast<std::uint8_t>(note.last_note)); writer.byte(0);
+            writer.byte(static_cast<std::uint8_t>(note.unpitched));
+            writer.byte(static_cast<std::uint8_t>(note.generous_unpitched));
+            writer.byte(static_cast<std::uint8_t>(note.range_divider)); writer.byte(note.phrase_flags);
+            writer.byte(static_cast<std::uint8_t>(note.portamento)); writer.byte(0);
+            writer.byte(static_cast<std::uint8_t>(note.show_lyric));
+            ++prefix.vocal_note_count;
+        }
+        writer.u32(static_cast<std::uint32_t>(track.percussion.size()));
+        for (const auto tick : track.percussion) { writer.u32(tick); ++prefix.vocal_percussion_count; }
+        writer.u32(static_cast<std::uint32_t>(track.freestyle.size()));
+        for (const auto& region : track.freestyle) {
+            writer.f32(region.start_millis); writer.f32(region.end_millis);
+            ++prefix.vocal_freestyle_count;
         }
     }
     prefix.bytes = writer.take();

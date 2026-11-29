@@ -4,6 +4,7 @@
 #include <deque>
 #include <cmath>
 #include <fstream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -86,6 +87,12 @@ MidiFileSummary parse_standard_midi(const std::filesystem::path& path) {
                     if (tempo == 0) throw std::runtime_error("MIDI tempo cannot be zero");
                     result.tempo_changes.push_back({tick, tempo});
                     if (track_index == 0) forge_track_tempo = tempo;
+                }                if (type == 0x58 && track_index == 0) {
+                    if (size != 4) throw std::runtime_error("invalid MIDI time-signature event length");
+                    if (data[position] == 0 || data[position + 1] > 7)
+                        throw std::runtime_error("MIDI time signature is not representable");
+                    result.time_signature_changes.push_back({
+                        tick, data[position], static_cast<std::uint8_t>(1U << data[position + 1])});
                 }
                 if (track_index == 0 && (type == 0x51 || type == 0x58)) {
                     if (!result.forge_timing_anchors.empty() && result.forge_timing_anchors.back().tick == tick) {
@@ -159,6 +166,46 @@ double forge_midi_tick_to_seconds(const MidiFileSummary& midi, std::uint64_t tic
     const auto bpm = 60.0 / (static_cast<double>(anchor->microseconds_per_quarter) / 1'000'000.0);
     return anchor->time_seconds +
            (static_cast<double>(tick - anchor->tick) / 480.0) * (60.0 / bpm);
+}
+std::vector<std::uint32_t> forge_midi_measure_ticks(const MidiFileSummary& midi) {
+    if (midi.time_signature_changes.empty())
+        throw std::runtime_error("MIDI has no time-signature event");
+    std::vector<std::uint32_t> measures;
+    MidiTimeSignatureChange previous = midi.time_signature_changes.front();
+    std::uint64_t measure_count = 0;
+    for (const auto& change : midi.time_signature_changes) {
+        if (change.numerator == 0 || change.denominator == 0)
+            throw std::runtime_error("MIDI time signature has a zero component");
+        if (change.tick > 0) {
+            if (change.tick < previous.tick)
+                throw std::runtime_error("MIDI time signatures are not ordered");
+            const auto beat_ticks = 1920U / previous.denominator;
+            if (beat_ticks == 0)
+                throw std::runtime_error("MIDI time-signature denominator is unsupported");
+            measure_count += (change.tick - previous.tick) / beat_ticks / previous.numerator;
+            auto last_tick = measures.empty() ? 0U : measures.back();
+            while (measures.size() < measure_count) {
+                const auto length = 480ULL * previous.numerator * 4ULL / previous.denominator;
+                if (length == 0 || last_tick > std::numeric_limits<std::uint32_t>::max() - length)
+                    throw std::runtime_error("MIDI measure tick exceeds 32-bit range");
+                last_tick += static_cast<std::uint32_t>(length);
+                measures.push_back(last_tick);
+            }
+        }
+        previous = change;
+    }
+    std::uint64_t maximum_tick = 0;
+    for (const auto& track : midi.tracks) maximum_tick = std::max(maximum_tick, track.end_tick);
+    const auto length = 480ULL * previous.numerator * 4ULL / previous.denominator;
+    if (length == 0) throw std::runtime_error("MIDI final measure length is zero");
+    std::uint64_t candidate = (measures.empty() ? 0ULL : measures.back()) + length;
+    while (candidate < maximum_tick) {
+        if (candidate > std::numeric_limits<std::uint32_t>::max())
+            throw std::runtime_error("MIDI measure tick exceeds 32-bit range");
+        measures.push_back(static_cast<std::uint32_t>(candidate));
+        candidate += length;
+    }
+    return measures;
 }
 double midi_quarter_note_to_seconds(const MidiFileSummary& midi, double quarter_note) {
     if ((midi.header.division & 0x8000U) != 0 || midi.header.division == 0)
