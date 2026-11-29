@@ -19,11 +19,11 @@ int main(int argc, char* argv[]) {
             if (std::filesystem::exists(output_path)) throw std::runtime_error("RBMID/MIDI correlation report already exists");
             const auto structure = rb4pc::runtime::parse_rbmid_structural_prefix(argv[1]);
             const auto midi = rb4pc::runtime::parse_standard_midi(argv[3]);
-            const auto report = rb4pc::runtime::correlate_rbmid_five_fret(structure, midi);
+            const auto report = rb4pc::runtime::correlate_rbmid_instruments(structure, midi);
             std::ofstream output(output_path, std::ios::binary);
             output << rb4pc::runtime::format_rbmid_midi_correlation_json(report);
             if (!output) throw std::runtime_error("could not write RBMID/MIDI correlation report");
-            std::cout << "RBMID/MIDI five-fret correlation report: " << output_path.string()
+            std::cout << "RBMID/MIDI instrument correlation report: " << output_path.string()
                       << "\nEligible RBMID tracks: " << report.eligible_rbmid_track_count
                       << "\nPaired tracks: " << report.paired_track_count
                       << "\nExact tracks: " << report.exact_track_count

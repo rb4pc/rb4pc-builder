@@ -50,8 +50,9 @@ MidiFileSummary parse_standard_midi(const std::filesystem::path& path) {
         const auto length = be32(data, position + 4); position += 8;
         if (length > data.size() - position) throw std::runtime_error("MIDI track exceeds file bounds");
         const auto end = position + length; MidiTrackSummary track; std::uint8_t running = 0; std::uint64_t tick = 0;
-        struct ActiveNote { std::uint64_t start_tick; std::uint8_t velocity; };
+        struct ActiveNote { std::uint64_t start_tick; std::uint8_t velocity; std::uint64_t source_order; };
         std::array<std::array<std::deque<ActiveNote>, 128>, 16> active_notes;
+        std::uint64_t note_source_order = 0;
         while (position < end) {
             tick += vlq(data, position, end); if (position >= end) throw std::runtime_error("truncated MIDI event");
             auto status = data[position];
@@ -90,7 +91,7 @@ MidiFileSummary parse_standard_midi(const std::filesystem::path& path) {
                 const auto channel = status & 0x0f;
                 if (kind == 0x90 && second != 0) {
                     ++track.note_on_count;
-                    active_notes[channel][first].push_back({tick, static_cast<std::uint8_t>(second)});
+                    active_notes[channel][first].push_back({tick, static_cast<std::uint8_t>(second), note_source_order++});
                 }
                 if (kind == 0x80 || (kind == 0x90 && second == 0)) {
                     ++track.note_off_count;
@@ -98,7 +99,7 @@ MidiFileSummary parse_standard_midi(const std::filesystem::path& path) {
                     if (active.empty()) ++track.unmatched_note_off_count;
                     else {
                         const auto started = active.front(); active.pop_front();
-                        track.notes.push_back({static_cast<std::uint8_t>(channel), first, started.velocity, started.start_tick, tick});
+                        track.notes.push_back({static_cast<std::uint8_t>(channel), first, started.velocity, started.start_tick, tick, started.source_order});
                     }
                 }
                 position += bytes;

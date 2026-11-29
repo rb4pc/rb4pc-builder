@@ -9,7 +9,7 @@
 
 namespace rb4pc::runtime {
 
-struct RBMidFiveFretTrackCorrelation {
+struct RBMidInstrumentTrackCorrelation {
     std::string track_name;
     std::size_t rbmid_track_index = 0;
     std::size_t midi_track_index = 0;
@@ -36,6 +36,16 @@ struct RBMidFiveFretTrackCorrelation {
     std::size_t hopo_event_count = 0;
     std::size_t hopo_rule_mismatch_count = 0;
     std::vector<std::int64_t> distinct_longest_lane_length_deltas;
+    std::size_t drum_tick_group_count = 0;
+    std::size_t drum_tick_group_content_mismatch_count = 0;
+    std::size_t drum_cymbal_rule_mismatch_count = 0;
+    std::size_t literal_257_count = 0;
+    std::size_t predicted_cymbal_count = 0;
+    std::size_t cymbal_false_positive_count = 0;
+    std::size_t cymbal_false_negative_count = 0;
+    std::vector<std::uint32_t> distinct_pro_cymbal_values;
+    std::vector<std::size_t> drum_events_per_lane;
+    std::vector<std::size_t> literal_257_per_lane;
     std::size_t lane_mismatch_count = 0;
 };
 struct RBMidMidiCorrelationReport {
@@ -44,10 +54,10 @@ struct RBMidMidiCorrelationReport {
     std::size_t exact_track_count = 0;
     std::size_t exact_geometry_track_count = 0;
     std::size_t compared_geometry_count = 0;
-    std::vector<RBMidFiveFretTrackCorrelation> five_fret_tracks;
+    std::vector<RBMidInstrumentTrackCorrelation> instrument_tracks;
 };
 
-[[nodiscard]] RBMidMidiCorrelationReport correlate_rbmid_five_fret(
+[[nodiscard]] RBMidMidiCorrelationReport correlate_rbmid_instruments(
     const RBMidStructuralPrefix& rbmid, const MidiFileSummary& midi);
 [[nodiscard]] std::string format_rbmid_midi_correlation_json(
     const RBMidMidiCorrelationReport& report);

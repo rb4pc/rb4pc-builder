@@ -905,6 +905,13 @@ int main() {
         {{0.0F, 10, 10, 1, false, false, 0}}, {{0.0F, 20, 10, 1, false, false, 0}},
         {{0.0F, 30, 10, 1, false, false, 0}}, {{0.0F, 40, 10, 1, false, false, 0}}};
     rbmid_midi_fixture.gem_tracks.push_back(rbmid_gem_fixture);
+    rbmid_midi_fixture.lyric_tracks.push_back({"PART DRUMS"});
+    rb4pc::runtime::RBMidGemTrackSummary rbmid_drum_fixture;
+    rbmid_drum_fixture.gems_per_difficulty = {1, 1, 1, 1};
+    rbmid_drum_fixture.geometry_per_difficulty = {
+        {{0.0F, 50, 10, 1, false, true, 256}}, {{0.0F, 60, 10, 1, false, true, 256}},
+        {{0.0F, 70, 10, 1, false, true, 256}}, {{0.0F, 80, 10, 1, false, true, 256}}};
+    rbmid_midi_fixture.gem_tracks.push_back(rbmid_drum_fixture);
     rb4pc::runtime::MidiFileSummary correlation_midi_fixture;
     rb4pc::runtime::MidiTrackSummary correlation_track_fixture;
     correlation_track_fixture.name = "PART GUITAR";
@@ -912,7 +919,13 @@ int main() {
         {0, 60, 100, 10, 20}, {0, 72, 100, 20, 30},
         {0, 84, 100, 30, 40}, {0, 96, 100, 40, 50}};
     correlation_midi_fixture.tracks.push_back(correlation_track_fixture);
-    const auto rbmid_midi_correlation = rb4pc::runtime::correlate_rbmid_five_fret(
+    rb4pc::runtime::MidiTrackSummary correlation_drum_fixture;
+    correlation_drum_fixture.name = "PART DRUMS";
+    correlation_drum_fixture.notes = {
+        {0, 60, 100, 50, 60}, {0, 72, 100, 60, 70},
+        {0, 84, 100, 70, 80}, {0, 96, 100, 80, 90}};
+    correlation_midi_fixture.tracks.push_back(correlation_drum_fixture);
+    const auto rbmid_midi_correlation = rb4pc::runtime::correlate_rbmid_instruments(
         rbmid_midi_fixture, correlation_midi_fixture);
     const auto rbmid_midi_correlation_json =
         rb4pc::runtime::format_rbmid_midi_correlation_json(rbmid_midi_correlation);
@@ -1196,33 +1209,39 @@ int main() {
                          rbmid_semantics.final_tick_minus_embedded_track == 100 &&
                          rbmid_semantics.measure_minus_downbeat_count == 1 &&
                          rbmid_semantics_json.find("\"scope\":\"rbmid-semantic-baseline\"") != std::string::npos &&
-                         rbmid_midi_correlation.eligible_rbmid_track_count == 1 &&
-                         rbmid_midi_correlation.paired_track_count == 1 &&
-                         rbmid_midi_correlation.exact_track_count == 1 &&
-                         rbmid_midi_correlation.exact_geometry_track_count == 1 &&
-                         rbmid_midi_correlation.compared_geometry_count == 4 &&
-                         rbmid_midi_correlation.five_fret_tracks[0].exact_count_match &&
-                         rbmid_midi_correlation.five_fret_tracks[0].exact_geometry_match &&
-                         rbmid_midi_correlation.five_fret_tracks[0].exact_geometry_event_count == 4 &&
-                         rbmid_midi_correlation.five_fret_tracks[0].start_tick_mismatch_count == 0 &&
-                         rbmid_midi_correlation.five_fret_tracks[0].length_mismatch_count == 0 &&
-                         rbmid_midi_correlation.five_fret_tracks[0].length_mismatch_no_tail_count == 0 &&
-                         rbmid_midi_correlation.five_fret_tracks[0].length_mismatch_tailed_count == 0 &&
-                         rbmid_midi_correlation.five_fret_tracks[0].longest_lane_length_difference_count == 0 &&
-                         rbmid_midi_correlation.five_fret_tracks[0].no_tail_event_count == 0 &&
-                         rbmid_midi_correlation.five_fret_tracks[0].no_tail_zero_length_count == 0 &&
-                         rbmid_midi_correlation.five_fret_tracks[0].no_tail_midi_nonzero_length_count == 0 &&
-                         rbmid_midi_correlation.five_fret_tracks[0].no_tail_hopo_threshold_mismatch_count == 0 &&
-                         rbmid_midi_correlation.five_fret_tracks[0].no_tail_fixed_160_mismatch_count == 4 &&
-                         rbmid_midi_correlation.five_fret_tracks[0].hopo_event_count == 0 &&
-                         rbmid_midi_correlation.five_fret_tracks[0].hopo_rule_mismatch_count == 0 &&
-                         rbmid_midi_correlation.five_fret_tracks[0].distinct_longest_lane_length_deltas.empty() &&
-                         rbmid_midi_correlation.five_fret_tracks[0].lane_mismatch_count == 0 &&
-                         rbmid_midi_correlation.five_fret_tracks[0].rbmid_gem_counts ==
+                         rbmid_midi_correlation.eligible_rbmid_track_count == 2 &&
+                         rbmid_midi_correlation.paired_track_count == 2 &&
+                         rbmid_midi_correlation.exact_track_count == 2 &&
+                         rbmid_midi_correlation.exact_geometry_track_count == 2 &&
+                         rbmid_midi_correlation.compared_geometry_count == 8 &&
+                         rbmid_midi_correlation.instrument_tracks[0].exact_count_match &&
+                         rbmid_midi_correlation.instrument_tracks[0].exact_geometry_match &&
+                         rbmid_midi_correlation.instrument_tracks[0].exact_geometry_event_count == 4 &&
+                         rbmid_midi_correlation.instrument_tracks[0].start_tick_mismatch_count == 0 &&
+                         rbmid_midi_correlation.instrument_tracks[0].length_mismatch_count == 0 &&
+                         rbmid_midi_correlation.instrument_tracks[0].length_mismatch_no_tail_count == 0 &&
+                         rbmid_midi_correlation.instrument_tracks[0].length_mismatch_tailed_count == 0 &&
+                         rbmid_midi_correlation.instrument_tracks[0].longest_lane_length_difference_count == 0 &&
+                         rbmid_midi_correlation.instrument_tracks[0].no_tail_event_count == 0 &&
+                         rbmid_midi_correlation.instrument_tracks[0].no_tail_zero_length_count == 0 &&
+                         rbmid_midi_correlation.instrument_tracks[0].no_tail_midi_nonzero_length_count == 0 &&
+                         rbmid_midi_correlation.instrument_tracks[0].no_tail_hopo_threshold_mismatch_count == 0 &&
+                         rbmid_midi_correlation.instrument_tracks[0].no_tail_fixed_160_mismatch_count == 4 &&
+                         rbmid_midi_correlation.instrument_tracks[0].hopo_event_count == 0 &&
+                         rbmid_midi_correlation.instrument_tracks[0].hopo_rule_mismatch_count == 0 &&
+                         rbmid_midi_correlation.instrument_tracks[0].distinct_longest_lane_length_deltas.empty() &&
+                         rbmid_midi_correlation.instrument_tracks[0].lane_mismatch_count == 0 &&
+                         rbmid_midi_correlation.instrument_tracks[0].rbmid_gem_counts ==
                              std::vector<std::size_t>({1, 1, 1, 1}) &&
-                         rbmid_midi_correlation.five_fret_tracks[0].midi_chord_counts ==
+                         rbmid_midi_correlation.instrument_tracks[0].midi_chord_counts ==
                              std::vector<std::size_t>({1, 1, 1, 1}) &&
-                         rbmid_midi_correlation_json.find("\"scope\":\"rbmid-midi-five-fret-correlation\"") != std::string::npos,
+                         rbmid_midi_correlation.instrument_tracks[1].track_name == "PART DRUMS" &&
+                         rbmid_midi_correlation.instrument_tracks[1].exact_count_match &&
+                         rbmid_midi_correlation.instrument_tracks[1].exact_geometry_match &&
+                         rbmid_midi_correlation.instrument_tracks[1].drum_tick_group_count == 4 &&
+                         rbmid_midi_correlation.instrument_tracks[1].drum_tick_group_content_mismatch_count == 0 &&
+                         rbmid_midi_correlation.instrument_tracks[1].drum_cymbal_rule_mismatch_count == 0 &&
+                         rbmid_midi_correlation_json.find("\"scope\":\"rbmid-midi-instrument-correlation\"") != std::string::npos,
                      "RBMID structural-prefix parse mismatch");
     passed &= expect(imported_five_fret.track_name == "Test" && imported_five_fret.chart.chords.size() == 1 &&
                          imported_five_fret.chart.chords[0].start_seconds == 0.0 &&

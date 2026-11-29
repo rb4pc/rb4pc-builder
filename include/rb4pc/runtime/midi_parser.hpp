@@ -12,6 +12,7 @@ struct MidiNote {
     std::uint8_t velocity = 0;
     std::uint64_t start_tick = 0;
     std::uint64_t end_tick = 0;
+    std::uint64_t source_order = 0;
 };
 struct MidiTempoChange {
     std::uint64_t tick = 0;
@@ -30,6 +31,7 @@ struct MidiTrackSummary {
     std::size_t unmatched_note_off_count = 0;
     std::size_t dangling_note_on_count = 0;
     std::uint64_t end_tick = 0;
+    std::uint64_t source_order = 0;
     std::vector<MidiNote> notes;
     std::vector<std::uint64_t> event_ticks;
     std::vector<MidiTextEvent> text_events;
