@@ -505,6 +505,12 @@ int main() {
     append_u32(rbmid_prefix_bytes, 560);
     append_u32(rbmid_prefix_bytes, 1);
     append_u32(rbmid_prefix_bytes, 4);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 2);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 600);
+    append_string(rbmid_prefix_bytes, "mix_3");
+    append_u32(rbmid_prefix_bytes, 0);
     append_u32(rbmid_prefix_bytes, 0);
     write_file(rbmid_prefix_path, std::string(rbmid_prefix_bytes.begin(), rbmid_prefix_bytes.end()));
     std::vector<unsigned char> synthetic_mogg;
@@ -884,8 +890,15 @@ int main() {
                          rbmid_prefix.trill_marker_tracks[0].last_tick == 560 &&
                          rbmid_prefix.trill_marker_tracks[0].distinct_first_frets == std::vector<std::int32_t>({1}) &&
                          rbmid_prefix.trill_marker_tracks[0].distinct_second_frets == std::vector<std::int32_t>({4}) &&
+                         rbmid_prefix.drum_mix_tracks.size() == 1 &&
+                         rbmid_prefix.total_drum_mix_event_count == 1 &&
+                         rbmid_prefix.drum_mix_tracks[0].difficulty_count == 2 &&
+                         rbmid_prefix.drum_mix_tracks[0].events_per_difficulty == std::vector<std::uint32_t>({1, 0}) &&
+                         rbmid_prefix.drum_mix_tracks[0].first_tick == 600 &&
+                         rbmid_prefix.drum_mix_tracks[0].last_tick == 600 &&
+                         rbmid_prefix.drum_mix_tracks[0].distinct_text_count == 1 &&
                          rbmid_prefix.remaining_bytes == 4 &&
-                         rbmid_prefix_json.find("\"scope\":\"through-trill-markers\"") != std::string::npos,
+                         rbmid_prefix_json.find("\"scope\":\"through-drum-mixes\"") != std::string::npos,
                      "RBMID structural-prefix parse mismatch");
     passed &= expect(imported_five_fret.track_name == "Test" && imported_five_fret.chart.chords.size() == 1 &&
                          imported_five_fret.chart.chords[0].start_seconds == 0.0 &&

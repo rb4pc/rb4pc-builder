@@ -75,6 +75,15 @@ struct RBMidTrillMarkerTrackSummary {
     std::vector<std::int32_t> distinct_second_frets;
 };
 
+struct RBMidDrumMixTrackSummary {
+    std::size_t difficulty_count = 0;
+    std::size_t event_count = 0;
+    std::uint32_t first_tick = 0;
+    std::uint32_t last_tick = 0;
+    std::size_t distinct_text_count = 0;
+    std::vector<std::uint32_t> events_per_difficulty;
+};
+
 struct RBMidStructuralPrefix {
     RBMidHeader header;
     std::vector<RBMidLyricTrackSummary> lyric_tracks;
@@ -83,6 +92,7 @@ struct RBMidStructuralPrefix {
     std::vector<RBMidProMarkerTrackSummary> pro_marker_tracks;
     std::vector<RBMidLaneMarkerTrackSummary> lane_marker_tracks;
     std::vector<RBMidTrillMarkerTrackSummary> trill_marker_tracks;
+    std::vector<RBMidDrumMixTrackSummary> drum_mix_tracks;
     std::size_t total_lyric_count = 0;
     std::size_t total_drum_lane_marker_count = 0;
     std::size_t total_drum_fill_count = 0;
@@ -91,12 +101,14 @@ struct RBMidStructuralPrefix {
     std::size_t total_pro_marker_count = 0;
     std::size_t total_lane_marker_count = 0;
     std::size_t total_trill_marker_count = 0;
+    std::size_t total_drum_mix_event_count = 0;
     std::uint64_t drum_fills_offset = 0;
     std::uint64_t animations_offset = 0;
     std::uint64_t pro_markers_offset = 0;
     std::uint64_t lane_markers_offset = 0;
     std::uint64_t trill_markers_offset = 0;
     std::uint64_t drum_mixes_offset = 0;
+    std::uint64_t gem_tracks_offset = 0;
     std::uint64_t remaining_bytes = 0;
 };
 

@@ -307,13 +307,42 @@ RBMidStructuralPrefix parse_rbmid_structural_prefix(const std::filesystem::path&
         result.trill_marker_tracks.push_back(std::move(track));
     }
     result.drum_mixes_offset = reader.offset();
+    const auto drum_mix_track_count = reader.u32();
+    if (drum_mix_track_count > track_count) throw std::runtime_error("RBMID drum-mix track count exceeds lyric track count");
+    result.drum_mix_tracks.reserve(drum_mix_track_count);
+    for (std::uint32_t track_index = 0; track_index < drum_mix_track_count; ++track_index) {
+        RBMidDrumMixTrackSummary track;
+        const auto difficulty_count = reader.u32();
+        if (difficulty_count > reader.remaining() / 4) throw std::runtime_error("RBMID drum-mix difficulty count exceeds remaining bounded data");
+        track.difficulty_count = difficulty_count;
+        std::set<std::string> distinct_text;
+        bool has_event = false;
+        for (std::uint32_t difficulty_index = 0; difficulty_index < difficulty_count; ++difficulty_index) {
+            const auto event_count = reader.u32();
+            if (event_count > reader.remaining() / 8) throw std::runtime_error("RBMID drum-mix event count exceeds remaining bounded data");
+            track.events_per_difficulty.push_back(event_count);
+            for (std::uint32_t event_index = 0; event_index < event_count; ++event_index) {
+                const auto tick = reader.u32();
+                const auto text = reader.string();
+                if (!has_event) track.first_tick = tick;
+                has_event = true;
+                track.last_tick = tick;
+                distinct_text.insert(text);
+                ++track.event_count;
+            }
+        }
+        track.distinct_text_count = distinct_text.size();
+        result.total_drum_mix_event_count += track.event_count;
+        result.drum_mix_tracks.push_back(std::move(track));
+    }
+    result.gem_tracks_offset = reader.offset();
     result.remaining_bytes = reader.remaining();
     return result;
 }
 
 std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& prefix) {
     std::ostringstream output;
-    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"through-trill-markers\","
+    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"through-drum-mixes\","
            << "\n  \"format\":" << static_cast<std::uint32_t>(prefix.header.format)
            << ",\n  \"fileSize\":" << prefix.header.file_size
            << ",\n  \"lyricTrackCount\":" << prefix.lyric_tracks.size()
@@ -336,6 +365,9 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
            << ",\n  \"trillMarkerTrackCount\":" << prefix.trill_marker_tracks.size()
            << ",\n  \"totalTrillMarkerCount\":" << prefix.total_trill_marker_count
            << ",\n  \"drumMixesOffset\":" << prefix.drum_mixes_offset
+           << ",\n  \"drumMixTrackCount\":" << prefix.drum_mix_tracks.size()
+           << ",\n  \"totalDrumMixEventCount\":" << prefix.total_drum_mix_event_count
+           << ",\n  \"gemTracksOffset\":" << prefix.gem_tracks_offset
            << ",\n  \"remainingBytes\":" << prefix.remaining_bytes
            << ",\n  \"tracks\":[";
     for (std::size_t index = 0; index < prefix.lyric_tracks.size(); ++index) {
@@ -421,6 +453,19 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
         for (std::size_t value_index = 0; value_index < track.distinct_first_frets.size(); ++value_index) output << (value_index == 0 ? "" : ",") << track.distinct_first_frets[value_index];
         output << "],\"distinctSecondFrets\":[";
         for (std::size_t value_index = 0; value_index < track.distinct_second_frets.size(); ++value_index) output << (value_index == 0 ? "" : ",") << track.distinct_second_frets[value_index];
+        output << "]}";
+    }
+    output << "\n  ],\n  \"drumMixTracks\":[";
+    for (std::size_t index = 0; index < prefix.drum_mix_tracks.size(); ++index) {
+        const auto& track = prefix.drum_mix_tracks[index];
+        output << (index == 0 ? "\n" : ",\n")
+               << "    {\"difficultyCount\":" << track.difficulty_count
+               << ",\"eventCount\":" << track.event_count
+               << ",\"firstTick\":" << track.first_tick
+               << ",\"lastTick\":" << track.last_tick
+               << ",\"distinctTextCount\":" << track.distinct_text_count
+               << ",\"eventsPerDifficulty\":[";
+        for (std::size_t value_index = 0; value_index < track.events_per_difficulty.size(); ++value_index) output << (value_index == 0 ? "" : ",") << track.events_per_difficulty[value_index];
         output << "]}";
     }
     output << "\n  ]\n}\n";

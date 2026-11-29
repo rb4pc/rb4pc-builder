@@ -32,7 +32,9 @@ int main(int argc, char* argv[]) {
                       << "\nLane markers: " << prefix.total_lane_marker_count
                       << "\nTrill-marker tracks: " << prefix.trill_marker_tracks.size()
                       << "\nTrill markers: " << prefix.total_trill_marker_count
-                      << "\nNext section offset: " << prefix.drum_mixes_offset << '\n';
+                      << "\nDrum-mix tracks: " << prefix.drum_mix_tracks.size()
+                      << "\nDrum-mix events: " << prefix.total_drum_mix_event_count
+                      << "\nNext section offset: " << prefix.gem_tracks_offset << '\n';
             return 0;
         }
         std::cerr << "Usage: " << argv[0] << " <input.rbmid_pc>\n"
