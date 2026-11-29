@@ -638,6 +638,79 @@ RB4LyricPrefix build_rb4_gem_track_prefix(const MidiFileSummary& midi) {
     prefix.bytes = writer.take();
     return prefix;
 }
+RB4LyricPrefix build_rb4_section_prefix(const MidiFileSummary& midi) {
+    auto prefix = build_rb4_gem_track_prefix(midi);
+    struct Section {
+        std::uint32_t start_tick = 0;
+        std::uint32_t length_ticks = 0;
+        std::uint64_t source_order = 0;
+    };
+    struct TrackSections {
+        std::uint8_t rank = 0;
+        std::array<std::vector<Section>, 2> types;
+    };
+
+    std::vector<TrackSections> tracks;
+    for (const auto& track : midi.tracks) {
+        TrackConstants constants;
+        if (!constants_for_track(track.name, constants)) continue;
+        TrackSections data;
+        data.rank = constants.rank;
+        for (const auto& note : track.notes) {
+            const auto instrument_track = track.name == "PART DRUMS" ||
+                track.name == "PART GUITAR" || track.name == "PART BASS";
+            const auto type = note.key == 116 ? 0 : note.key == 103 && instrument_track ? 1 : -1;
+            if (type < 0) continue;
+            if (note.start_tick > std::numeric_limits<std::uint32_t>::max() ||
+                note.end_tick < note.start_tick ||
+                note.end_tick - note.start_tick > std::numeric_limits<std::uint32_t>::max())
+                throw std::runtime_error("RB4 overdrive/solo section is not representable");
+            data.types[static_cast<std::size_t>(type)].push_back({
+                static_cast<std::uint32_t>(note.start_tick),
+                static_cast<std::uint32_t>(note.end_tick - note.start_tick),
+                note.source_order});
+        }
+        for (auto& sections : data.types) {
+            std::stable_sort(sections.begin(), sections.end(), [](const Section& left, const Section& right) {
+                if (left.start_tick != right.start_tick) return left.start_tick < right.start_tick;
+                return left.source_order < right.source_order;
+            });
+        }
+        tracks.push_back(std::move(data));
+    }
+    std::stable_sort(tracks.begin(), tracks.end(), [](const TrackSections& left, const TrackSections& right) {
+        return left.rank < right.rank;
+    });
+    if (tracks.size() != prefix.track_count || tracks.size() > std::numeric_limits<std::uint32_t>::max())
+        throw std::runtime_error("RB4 section track set is not representable");
+
+    LittleEndianWriter writer(std::move(prefix.bytes));
+    writer.u32(static_cast<std::uint32_t>(tracks.size()));
+    for (const auto& track : tracks) {
+        writer.u32(4);
+        for (std::size_t difficulty = 0; difficulty < 4; ++difficulty) {
+            (void)difficulty;
+            writer.u32(6);
+            for (std::size_t type = 0; type < 6; ++type) {
+                if (type >= track.types.size()) {
+                    writer.u32(0);
+                    continue;
+                }
+                const auto& sections = track.types[type];
+                if (sections.size() > std::numeric_limits<std::uint32_t>::max())
+                    throw std::runtime_error("RB4 section count exceeds 32-bit range");
+                writer.u32(static_cast<std::uint32_t>(sections.size()));
+                for (const auto& section : sections) {
+                    writer.u32(section.start_tick);
+                    writer.u32(section.length_ticks);
+                    ++prefix.section_count;
+                }
+            }
+        }
+    }
+    prefix.bytes = writer.take();
+    return prefix;
+}
 void write_rb4_lyric_prefix(const std::filesystem::path& output_path,
                             const RB4LyricPrefix& prefix) {
     if (std::filesystem::exists(output_path))

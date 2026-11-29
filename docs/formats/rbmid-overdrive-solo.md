@@ -17,3 +17,6 @@ contains 13,028 regions: 12,772 at type index 0 and 256 at type index 1; indices
 The index distribution agrees with the public overdrive/solo label but remains
 reported numerically until matching-MIDI correlation independently verifies
 consumer semantics and difficulty ordering.
+## RB4 writer verification
+
+Version 0.4280.0 independently confirms the semantic labels against ForgeTool 0.1.19 and matching MIDI: note 116 produces type 0 overdrive regions, while note 103 produces type 1 solo regions for instrument tracks. The canonical writer repeats each track's section collections across four difficulty slots and leaves types 2–5 empty. All 68 RB4 prefixes match ForgeTool byte-for-byte through `vocalTracksOffset`; see [the native RB4 section-prefix writer](rbmid-rb4-section-prefix.md).

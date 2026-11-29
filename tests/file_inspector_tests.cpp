@@ -1163,6 +1163,39 @@ int main() {
     drum_mix_prefix_midi.forge_timing_anchors = {{0, 0.0, 500000}};
     const auto gem_track_prefix = rb4pc::runtime::build_rb4_gem_track_prefix(drum_mix_prefix_midi);
     const auto gem_track_prefix_again = rb4pc::runtime::build_rb4_gem_track_prefix(drum_mix_prefix_midi);
+    auto section_prefix_midi = drum_mix_prefix_midi;
+    section_prefix_midi.tracks[0].notes.push_back({0, 116, 100, 2000, 2100, 20});
+    section_prefix_midi.tracks[0].notes.push_back({0, 103, 100, 2200, 2250, 21});
+    section_prefix_midi.tracks[1].notes.push_back({0, 116, 100, 1900, 1980, 20});
+    section_prefix_midi.tracks[2].notes.push_back({0, 116, 100, 2300, 2420, 20});
+    section_prefix_midi.tracks[2].notes.push_back({0, 103, 100, 2500, 2600, 21});
+    const auto section_gem_prefix = rb4pc::runtime::build_rb4_gem_track_prefix(section_prefix_midi);
+    const auto section_prefix = rb4pc::runtime::build_rb4_section_prefix(section_prefix_midi);
+    const auto section_prefix_again = rb4pc::runtime::build_rb4_section_prefix(section_prefix_midi);
+    auto expected_section_prefix = section_gem_prefix.bytes;
+    const auto section_u32 = [&expected_section_prefix](std::uint32_t value) {
+        expected_section_prefix.push_back(static_cast<std::uint8_t>(value));
+        expected_section_prefix.push_back(static_cast<std::uint8_t>(value >> 8));
+        expected_section_prefix.push_back(static_cast<std::uint8_t>(value >> 16));
+        expected_section_prefix.push_back(static_cast<std::uint8_t>(value >> 24));
+    };
+    const auto append_section_track = [&section_u32](std::vector<std::pair<std::uint32_t, std::uint32_t>> overdrive,
+                                                     std::vector<std::pair<std::uint32_t, std::uint32_t>> solo) {
+        section_u32(4);
+        for (int difficulty = 0; difficulty < 4; ++difficulty) {
+            section_u32(6);
+            section_u32(static_cast<std::uint32_t>(overdrive.size()));
+            for (const auto& [start, length] : overdrive) { section_u32(start); section_u32(length); }
+            section_u32(static_cast<std::uint32_t>(solo.size()));
+            for (const auto& [start, length] : solo) { section_u32(start); section_u32(length); }
+            section_u32(0); section_u32(0); section_u32(0); section_u32(0);
+        }
+    };
+    section_u32(4);
+    append_section_track({{1900, 80}}, {});
+    append_section_track({}, {});
+    append_section_track({{2000, 100}}, {{2200, 50}});
+    append_section_track({{2300, 120}}, {});
     const auto rbmid_midi_correlation_json =
         rb4pc::runtime::format_rbmid_midi_correlation_json(rbmid_midi_correlation);
     const auto mogg_header = rb4pc::runtime::parse_mogg_header(mogg_path);
@@ -1545,6 +1578,9 @@ int main() {
                          std::equal(drum_mix_prefix.bytes.begin(), drum_mix_prefix.bytes.end(),
                                     gem_track_prefix.bytes.begin()) &&
                          gem_track_prefix.bytes == gem_track_prefix_again.bytes &&
+                         section_prefix.section_count == 16 &&
+                         section_prefix.bytes == expected_section_prefix &&
+                         section_prefix.bytes == section_prefix_again.bytes &&
                          rb4pc::runtime::forge_midi_tick_to_seconds(drum_mix_prefix_midi, 480) == 0.5 &&
                          rbmid_midi_correlation.vocal_tracks[0].distinct_authored_unknown_bytes ==
                              std::vector<std::uint8_t>({1}) &&

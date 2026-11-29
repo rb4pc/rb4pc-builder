@@ -16,10 +16,13 @@ int main(int argc, char* argv[]) {
                           std::string(argv[2]) == "--write-rb4-lane-marker-prefix" ||
                           std::string(argv[2]) == "--write-rb4-trill-marker-prefix" ||
                           std::string(argv[2]) == "--write-rb4-drum-mix-prefix" ||
-                          std::string(argv[2]) == "--write-rb4-gem-track-prefix")) {
+                          std::string(argv[2]) == "--write-rb4-gem-track-prefix" ||
+                          std::string(argv[2]) == "--write-rb4-section-prefix")) {
             const auto midi = rb4pc::runtime::parse_standard_midi(argv[1]);
             const std::string command = argv[2];
-            const auto prefix = command == "--write-rb4-gem-track-prefix"
+            const auto prefix = command == "--write-rb4-section-prefix"
+                ? rb4pc::runtime::build_rb4_section_prefix(midi)
+                : command == "--write-rb4-gem-track-prefix"
                 ? rb4pc::runtime::build_rb4_gem_track_prefix(midi)
                 : command == "--write-rb4-drum-mix-prefix"
                     ? rb4pc::runtime::build_rb4_drum_mix_prefix(midi)
@@ -35,7 +38,8 @@ int main(int argc, char* argv[]) {
                     ? rb4pc::runtime::build_rb4_drum_fill_prefix(midi)
                     : rb4pc::runtime::build_rb4_lyric_prefix(midi);
             rb4pc::runtime::write_rb4_lyric_prefix(argv[3], prefix);
-            const char* label = command == "--write-rb4-gem-track-prefix" ? "RB4 gem-track prefix: "
+            const char* label = command == "--write-rb4-section-prefix" ? "RB4 overdrive/solo prefix: "
+                : command == "--write-rb4-gem-track-prefix" ? "RB4 gem-track prefix: "
                 : command == "--write-rb4-drum-mix-prefix" ? "RB4 drum-mix prefix: "
                 : command == "--write-rb4-trill-marker-prefix" ? "RB4 trill-marker prefix: "
                 : command == "--write-rb4-lane-marker-prefix" ? "RB4 lane-marker prefix: "
@@ -54,6 +58,7 @@ int main(int argc, char* argv[]) {
                       << "\nTrill markers: " << prefix.trill_marker_count
                       << "\nDrum mix events: " << prefix.drum_mix_event_count
                       << "\nGems: " << prefix.gem_count
+                      << "\nOverdrive/solo sections: " << prefix.section_count
                       << "\nBytes: " << prefix.bytes.size() << '\n';
             return 0;
         }
@@ -148,6 +153,7 @@ int main(int argc, char* argv[]) {
                   << "   or: " << argv[0] << " <input.mid> --write-rb4-trill-marker-prefix <output.bin>\n"
                   << "   or: " << argv[0] << " <input.mid> --write-rb4-drum-mix-prefix <output.bin>\n"
                   << "   or: " << argv[0] << " <input.mid> --write-rb4-gem-track-prefix <output.bin>\n"
+                  << "   or: " << argv[0] << " <input.mid> --write-rb4-section-prefix <output.bin>\n"
                   << "   or: " << argv[0] << " <input.rbmid_pc>\n"
                   << "   or: " << argv[0] << " <input.rbmid_pc> --inspect-structure <report.json>\n"
                   << "   or: " << argv[0] << " <input.rbmid_pc> --inspect-semantics <report.json>\n"
