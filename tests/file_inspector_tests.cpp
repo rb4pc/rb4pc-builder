@@ -482,6 +482,14 @@ int main() {
     append_u32(rbmid_prefix_bytes, 6);
     append_u16(rbmid_prefix_bytes, 7);
     append_u32(rbmid_prefix_bytes, 8);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 2);
+    append_u32(rbmid_prefix_bytes, 320);
+    append_u32(rbmid_prefix_bytes, 4);
+    append_u32(rbmid_prefix_bytes, 400);
+    append_u32(rbmid_prefix_bytes, 12);
+    append_u32(rbmid_prefix_bytes, 9);
+    append_u32(rbmid_prefix_bytes, 10);
     append_u32(rbmid_prefix_bytes, 0);
     write_file(rbmid_prefix_path, std::string(rbmid_prefix_bytes.begin(), rbmid_prefix_bytes.end()));
     std::vector<unsigned char> synthetic_mogg;
@@ -837,8 +845,16 @@ int main() {
                          rbmid_prefix.animation_tracks[0].unknown_one == 4 &&
                          rbmid_prefix.animation_tracks[0].unknown_two == 5 &&
                          rbmid_prefix.animation_tracks[0].unknown_three == 8 &&
+                         rbmid_prefix.pro_marker_tracks.size() == 1 &&
+                         rbmid_prefix.total_pro_marker_count == 2 &&
+                         rbmid_prefix.pro_marker_tracks[0].first_tick == 320 &&
+                         rbmid_prefix.pro_marker_tracks[0].last_tick == 400 &&
+                         rbmid_prefix.pro_marker_tracks[0].flags_union == 12 &&
+                         rbmid_prefix.pro_marker_tracks[0].distinct_flags == std::vector<std::uint32_t>({4, 12}) &&
+                         rbmid_prefix.pro_marker_tracks[0].unknown_one == 9 &&
+                         rbmid_prefix.pro_marker_tracks[0].unknown_two == 10 &&
                          rbmid_prefix.remaining_bytes == 4 &&
-                         rbmid_prefix_json.find("\"scope\":\"format-lyrics-drum-fills-and-animations\"") != std::string::npos,
+                         rbmid_prefix_json.find("\"scope\":\"through-pro-markers\"") != std::string::npos,
                      "RBMID structural-prefix parse mismatch");
     passed &= expect(imported_five_fret.track_name == "Test" && imported_five_fret.chart.chords.size() == 1 &&
                          imported_five_fret.chart.chords[0].start_seconds == 0.0 &&

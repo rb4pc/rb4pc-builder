@@ -8,6 +8,7 @@
 #include <iomanip>
 #include <iterator>
 #include <limits>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <utility>
@@ -215,13 +216,37 @@ RBMidStructuralPrefix parse_rbmid_structural_prefix(const std::filesystem::path&
         result.animation_tracks.push_back(std::move(track));
     }
     result.pro_markers_offset = reader.offset();
+    const auto pro_marker_track_count = reader.u32();
+    if (pro_marker_track_count > track_count) throw std::runtime_error("RBMID pro-marker track count exceeds lyric track count");
+    result.pro_marker_tracks.reserve(pro_marker_track_count);
+    for (std::uint32_t track_index = 0; track_index < pro_marker_track_count; ++track_index) {
+        RBMidProMarkerTrackSummary track;
+        const auto marker_count = reader.u32();
+        if (marker_count > reader.remaining() / 8) throw std::runtime_error("RBMID pro-marker count exceeds remaining bounded data");
+        track.marker_count = marker_count;
+        std::set<std::uint32_t> flags;
+        for (std::uint32_t marker_index = 0; marker_index < marker_count; ++marker_index) {
+            const auto tick = reader.u32();
+            const auto marker_flags = reader.u32();
+            if (marker_index == 0) track.first_tick = tick;
+            track.last_tick = tick;
+            track.flags_union |= marker_flags;
+            flags.insert(marker_flags);
+        }
+        track.distinct_flags.assign(flags.begin(), flags.end());
+        track.unknown_one = reader.i32();
+        track.unknown_two = reader.i32();
+        result.total_pro_marker_count += track.marker_count;
+        result.pro_marker_tracks.push_back(std::move(track));
+    }
+    result.lane_markers_offset = reader.offset();
     result.remaining_bytes = reader.remaining();
     return result;
 }
 
 std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& prefix) {
     std::ostringstream output;
-    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"format-lyrics-drum-fills-and-animations\","
+    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"through-pro-markers\","
            << "\n  \"format\":" << static_cast<std::uint32_t>(prefix.header.format)
            << ",\n  \"fileSize\":" << prefix.header.file_size
            << ",\n  \"lyricTrackCount\":" << prefix.lyric_tracks.size()
@@ -235,6 +260,9 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
            << ",\n  \"animationTrackCount\":" << prefix.animation_tracks.size()
            << ",\n  \"totalAnimationEventCount\":" << prefix.total_animation_event_count
            << ",\n  \"proMarkersOffset\":" << prefix.pro_markers_offset
+           << ",\n  \"proMarkerTrackCount\":" << prefix.pro_marker_tracks.size()
+           << ",\n  \"totalProMarkerCount\":" << prefix.total_pro_marker_count
+           << ",\n  \"laneMarkersOffset\":" << prefix.lane_markers_offset
            << ",\n  \"remainingBytes\":" << prefix.remaining_bytes
            << ",\n  \"tracks\":[";
     for (std::size_t index = 0; index < prefix.lyric_tracks.size(); ++index) {
@@ -271,6 +299,21 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
                << ",\"unknownOne\":" << track.unknown_one
                << ",\"unknownTwo\":" << track.unknown_two
                << ",\"unknownThree\":" << track.unknown_three << '}';
+    }
+    output << "\n  ],\n  \"proMarkerTracks\":[";
+    for (std::size_t index = 0; index < prefix.pro_marker_tracks.size(); ++index) {
+        const auto& track = prefix.pro_marker_tracks[index];
+        output << (index == 0 ? "\n" : ",\n")
+               << "    {\"markerCount\":" << track.marker_count
+               << ",\"firstTick\":" << track.first_tick
+               << ",\"lastTick\":" << track.last_tick
+               << ",\"flagsUnion\":" << track.flags_union
+               << ",\"distinctFlags\":[";
+        for (std::size_t flag_index = 0; flag_index < track.distinct_flags.size(); ++flag_index) {
+            output << (flag_index == 0 ? "" : ",") << track.distinct_flags[flag_index];
+        }
+        output << "],\"unknownOne\":" << track.unknown_one
+               << ",\"unknownTwo\":" << track.unknown_two << '}';
     }
     output << "\n  ]\n}\n";
     return output.str();

@@ -26,7 +26,9 @@ int main(int argc, char* argv[]) {
                       << "\nDrum-fill tracks: " << prefix.drum_fill_tracks.size()
                       << "\nAnimation tracks: " << prefix.animation_tracks.size()
                       << "\nAnimation events: " << prefix.total_animation_event_count
-                      << "\nNext section offset: " << prefix.pro_markers_offset << '\n';
+                      << "\nPro-marker tracks: " << prefix.pro_marker_tracks.size()
+                      << "\nPro markers: " << prefix.total_pro_marker_count
+                      << "\nNext section offset: " << prefix.lane_markers_offset << '\n';
             return 0;
         }
         std::cerr << "Usage: " << argv[0] << " <input.rbmid_pc>\n"
