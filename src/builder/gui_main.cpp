@@ -1954,7 +1954,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show_command) {
     app.executable_directory = executable_directory();
     Gdiplus::GdiplusStartupInput gdiplus_input;
     if (Gdiplus::GdiplusStartup(&app.gdiplus_token, &gdiplus_input, nullptr) == Gdiplus::Ok) {
-        const auto logo = find_asset(L"assets/branding/rb4pc-logo1.png");
+        const auto logo = find_asset(L"assets/branding/logo4.png");
         if (!logo.empty()) app.logo = std::make_unique<Gdiplus::Image>(logo.c_str());
     }
 

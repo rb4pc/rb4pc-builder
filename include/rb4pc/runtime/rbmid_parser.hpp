@@ -1,7 +1,10 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <string>
+#include <vector>
 
 namespace rb4pc::runtime {
 
@@ -12,6 +15,26 @@ struct RBMidHeader {
     std::uintmax_t file_size = 0;
 };
 
+struct RBMidLyricTrackSummary {
+    std::string track_name;
+    std::size_t lyric_count = 0;
+    std::uint32_t first_tick = 0;
+    std::uint32_t last_tick = 0;
+    std::int32_t unknown_one = 0;
+    std::int32_t unknown_two = 0;
+    std::uint8_t unknown_three = 0;
+};
+
+struct RBMidStructuralPrefix {
+    RBMidHeader header;
+    std::vector<RBMidLyricTrackSummary> lyric_tracks;
+    std::size_t total_lyric_count = 0;
+    std::uint64_t drum_fills_offset = 0;
+    std::uint64_t remaining_bytes = 0;
+};
+
 [[nodiscard]] RBMidHeader parse_rbmid_header(const std::filesystem::path& path);
+[[nodiscard]] RBMidStructuralPrefix parse_rbmid_structural_prefix(const std::filesystem::path& path);
+[[nodiscard]] std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& prefix);
 
 } // namespace rb4pc::runtime

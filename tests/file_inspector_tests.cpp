@@ -420,6 +420,7 @@ int main() {
     write_file(midi_path, std::string("MThd\0\0\0\6\0\1\0\2\x01\xe0", 14));
     const auto track_midi_path = directory / "track.mid";
     const auto rbmid_path = directory / "generated.rbmid_pc";
+    const auto rbmid_prefix_path = directory / "prefix.rbmid_pc";
     const auto mogg_path = directory / "audio.mogg";
     const auto ogg_path = directory / "audio.ogg";
     const auto mogg_mix_path = directory / "audio.mogg.dta";
@@ -443,6 +444,20 @@ int main() {
         0, 0xff, 0x2f, 0};
     write_file(assembly_midi_path, std::string(assembly_midi.begin(), assembly_midi.end()));
     write_file(rbmid_path, std::string("\x10\0\0\0synthetic-rbmid", 19));
+    std::vector<unsigned char> rbmid_prefix_bytes;
+    append_u32(rbmid_prefix_bytes, 0x2f);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_string(rbmid_prefix_bytes, "PART VOCALS");
+    append_u32(rbmid_prefix_bytes, 2);
+    append_u32(rbmid_prefix_bytes, 120);
+    append_string(rbmid_prefix_bytes, "hello");
+    append_u32(rbmid_prefix_bytes, 240);
+    append_string(rbmid_prefix_bytes, "world");
+    append_u32(rbmid_prefix_bytes, 0xffffffffU);
+    append_u32(rbmid_prefix_bytes, 2);
+    rbmid_prefix_bytes.push_back(3);
+    append_u32(rbmid_prefix_bytes, 0);
+    write_file(rbmid_prefix_path, std::string(rbmid_prefix_bytes.begin(), rbmid_prefix_bytes.end()));
     std::vector<unsigned char> synthetic_mogg;
     append_u32(synthetic_mogg, 10);
     append_u32(synthetic_mogg, 12);
@@ -648,6 +663,8 @@ int main() {
     const auto imported_five_fret = rb4pc::runtime::import_five_fret_midi(
         track_midi_path, "Test", rb4pc::runtime::ChartDifficulty::easy);
     const auto rbmid_header = rb4pc::runtime::parse_rbmid_header(rbmid_path);
+    const auto rbmid_prefix = rb4pc::runtime::parse_rbmid_structural_prefix(rbmid_prefix_path);
+    const auto rbmid_prefix_json = rb4pc::runtime::format_rbmid_structural_prefix_json(rbmid_prefix);
     const auto mogg_header = rb4pc::runtime::parse_mogg_header(mogg_path);
     const auto vorbis_info = rb4pc::runtime::inspect_ogg_vorbis(mogg_path, mogg_header.ogg_offset);
     const auto mogg_mix = rb4pc::runtime::parse_mogg_mix_metadata(mogg_mix_path, 2);
@@ -772,6 +789,17 @@ int main() {
                      "complete song-session plan mismatch");
     passed &= expect(rbmid_header.format == rb4pc::runtime::RBMidFormat::rb4 && rbmid_header.file_size == 19,
                      "RBMID envelope parse mismatch");
+    passed &= expect(rbmid_prefix.header.format == rb4pc::runtime::RBMidFormat::rbvr &&
+                         rbmid_prefix.lyric_tracks.size() == 1 && rbmid_prefix.total_lyric_count == 2 &&
+                         rbmid_prefix.lyric_tracks[0].track_name == "PART VOCALS" &&
+                         rbmid_prefix.lyric_tracks[0].first_tick == 120 &&
+                         rbmid_prefix.lyric_tracks[0].last_tick == 240 &&
+                         rbmid_prefix.lyric_tracks[0].unknown_one == -1 &&
+                         rbmid_prefix.lyric_tracks[0].unknown_two == 2 &&
+                         rbmid_prefix.lyric_tracks[0].unknown_three == 3 &&
+                         rbmid_prefix.remaining_bytes == 4 &&
+                         rbmid_prefix_json.find("\"scope\":\"format-and-lyrics-prefix\"") != std::string::npos,
+                     "RBMID structural-prefix parse mismatch");
     passed &= expect(imported_five_fret.track_name == "Test" && imported_five_fret.chart.chords.size() == 1 &&
                          imported_five_fret.chart.chords[0].start_seconds == 0.0 &&
                          imported_five_fret.chart.chords[0].end_seconds == 0.5,
