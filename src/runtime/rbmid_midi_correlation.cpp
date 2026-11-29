@@ -115,12 +115,27 @@ RBMidMidiCorrelationReport correlate_rbmid_instruments(
                 const auto& midi_chord = midi_events[event_index];
                 const auto longest_lane_length = midi_chord.end_tick - midi_chord.start_tick;
                 std::uint64_t shortest_lane_length = longest_lane_length;
+                std::uint64_t highest_lane_length = longest_lane_length;
+                std::uint8_t highest_lane_key = 0;
+                bool has_highest_lane = false;
+                bool duplicate_lane = false;
+                std::set<std::uint8_t> component_keys;
                 for (const auto& note : midi_iterator->notes) {
                     if (note.start_tick != midi_chord.start_tick ||
                         note.key < first_keys[difficulty_index] ||
                         note.key >= first_keys[difficulty_index] + 5) continue;
-                    shortest_lane_length = std::min(shortest_lane_length, note.end_tick - note.start_tick);
+                    const auto component_length = note.end_tick - note.start_tick;
+                    shortest_lane_length = std::min(shortest_lane_length, component_length);
+                    if (!has_highest_lane || note.key > highest_lane_key) {
+                        highest_lane_length = component_length;
+                        highest_lane_key = note.key;
+                        has_highest_lane = true;
+                    }
+                    duplicate_lane = !component_keys.insert(note.key).second || duplicate_lane;
                 }
+                const auto rb4_length = duplicate_lane ? 0U : highest_lane_length;
+                const auto expected_length = rbmid.header.format == RBMidFormat::rb4 &&
+                    name != "PART DRUMS" ? rb4_length : shortest_lane_length;
                 if (name == "PART DRUMS") {
                     const auto marker_active_at_tick = [&](std::uint8_t key) {
                         return std::any_of(midi_iterator->notes.begin(), midi_iterator->notes.end(),
@@ -152,7 +167,14 @@ RBMidMidiCorrelationReport correlate_rbmid_instruments(
                     }
                 }
                 const auto tick_matches = rbmid_gem.start_tick == midi_chord.start_tick;
-                const auto length_matches = rbmid_gem.length_ticks == shortest_lane_length;
+                const auto length_matches = rbmid_gem.length_ticks == expected_length;
+                correlation.shortest_lane_length_mismatch_count +=
+                    rbmid_gem.length_ticks != shortest_lane_length ? 1U : 0U;
+                if (rbmid.header.format == RBMidFormat::rb4 && name != "PART DRUMS") {
+                    correlation.rb4_highest_lane_length_mismatch_count +=
+                        rbmid_gem.length_ticks != rb4_length ? 1U : 0U;
+                    correlation.rb4_duplicate_lane_event_count += duplicate_lane ? 1U : 0U;
+                }
                 const auto lanes_match = rbmid_gem.lanes == midi_chord.lane_mask;
                 const auto single_lane = [](std::uint32_t lanes) {
                     return lanes != 0 && (lanes & (lanes - 1U)) == 0;
@@ -180,7 +202,8 @@ RBMidMidiCorrelationReport correlate_rbmid_instruments(
                     (force_hopo_active ? true : automatic_hopo);
                 correlation.hopo_event_count += rbmid_gem.is_hopo ? 1U : 0U;
                 correlation.hopo_rule_mismatch_count +=
-                    predicted_hopo != rbmid_gem.is_hopo ? 1U : 0U;                if (rbmid_gem.no_tail) {
+                    predicted_hopo != rbmid_gem.is_hopo ? 1U : 0U;
+                if (rbmid_gem.no_tail) {
                     ++correlation.no_tail_event_count;
                     correlation.no_tail_zero_length_count += rbmid_gem.length_ticks == 0 ? 1U : 0U;
                     correlation.no_tail_midi_nonzero_length_count += longest_lane_length != 0 ? 1U : 0U;
@@ -721,6 +744,9 @@ std::string format_rbmid_midi_correlation_json(const RBMidMidiCorrelationReport&
                << ",\"exactGeometryEventCount\":" << track.exact_geometry_event_count
                << ",\"startTickMismatchCount\":" << track.start_tick_mismatch_count
                << ",\"lengthMismatchCount\":" << track.length_mismatch_count
+               << ",\"shortestLaneLengthMismatchCount\":" << track.shortest_lane_length_mismatch_count
+               << ",\"rb4HighestLaneLengthMismatchCount\":" << track.rb4_highest_lane_length_mismatch_count
+               << ",\"rb4DuplicateLaneEventCount\":" << track.rb4_duplicate_lane_event_count
                << ",\"lengthMismatchNoTailCount\":" << track.length_mismatch_no_tail_count
                << ",\"lengthMismatchTailedCount\":" << track.length_mismatch_tailed_count
                << ",\"longestLaneLengthDifferenceCount\":" << track.longest_lane_length_difference_count

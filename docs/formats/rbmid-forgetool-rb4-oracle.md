@@ -6,7 +6,7 @@ Version 0.3840.0 establishes an independently generated RB4 corpus as the target
 
 `mid2rbmid` generated 68/68 RB4 files totaling 35,217,006 bytes. The strict RB4PC reader reaches exact EOF with zero trailing bytes for every file. A `walkthisway` control produced the same 510,901-byte file through both `mid2rbmid` and `reprocess`, including an identical SHA-256 digest, showing that ForgeTool deterministically rebuilds RB4 from the embedded/source MIDI rather than preserving RBVR-only derived fields.
 
-The corpus contains 202 paired instrument tracks and 190 paired vocal tracks with 55,148 authored vocal notes. Every instrument difficulty count matches. Start ticks and lane masks match throughout; 199/202 instrument tracks also have exact duration geometry. The remaining 69 duration differences are all `no_tail` events: 61 in `smellsliketeen` `PART GUITAR`, four in `tutorial_04_fullsong` `PART BASS`, and four in `tutorial_solo` `PART BASS`. These are retained as the next RB4-writer rule to resolve.
+The corpus contains 202 paired instrument tracks and 190 paired vocal tracks with 55,148 authored vocal notes. Every instrument difficulty count matches. Start ticks and lane masks match throughout; 199/202 instrument tracks also have exact duration geometry. The 69 initially isolated duration differences are all `no_tail` events: 61 in `smellsliketeen` `PART GUITAR`, four in `tutorial_04_fullsong` `PART BASS`, and four in `tutorial_solo` `PART BASS`. Version 0.3880.0 resolves them with the format-specific highest-lane/duplicate-lane rule.
 
 ## Format-specific evidence
 
@@ -15,4 +15,4 @@ The corpus contains 202 paired instrument tracks and 190 paired vocal tracks wit
 - RB4 uses the direct last-authored-note-per-phrase rule. RBVR additionally suppresses 16 intermediate ends caused by overlapping phrases or short cross-boundary portamento continuity. The format-aware correlator now reproduces both corpora with zero `last_note` mismatches.
 - Nine no-vocal ForgeTool files contain the exact global vocal-range sentinel `(0 ms, tick 0, low 100, high 0)`. The strict reader accepts this tuple only for RB4 files with zero vocal notes and reports it separately; other inverted ranges remain rejected.
 
-This oracle proves independent readability and gives the project a concrete byte-producing reference. It does not yet enable RB4PC native writing: the RB4 `no_tail` duration rule and remaining binary serialization/default rules must be implemented and then validated against ForgeTool.
+This oracle proves independent readability and gives the project a concrete byte-producing reference. It does not yet enable RB4PC native writing: the remaining binary serialization/default rules must be implemented and then validated against ForgeTool.

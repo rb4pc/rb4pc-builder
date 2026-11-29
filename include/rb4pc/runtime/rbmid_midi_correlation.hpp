@@ -21,6 +21,9 @@ struct RBMidInstrumentTrackCorrelation {
     std::size_t exact_geometry_event_count = 0;
     std::size_t start_tick_mismatch_count = 0;
     std::size_t length_mismatch_count = 0;
+    std::size_t shortest_lane_length_mismatch_count = 0;
+    std::size_t rb4_highest_lane_length_mismatch_count = 0;
+    std::size_t rb4_duplicate_lane_event_count = 0;
     std::size_t length_mismatch_no_tail_count = 0;
     std::size_t length_mismatch_tailed_count = 0;
     std::size_t longest_lane_length_difference_count = 0;

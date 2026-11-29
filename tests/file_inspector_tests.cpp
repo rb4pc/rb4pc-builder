@@ -972,6 +972,28 @@ int main() {
     rbmid_midi_rbvr_fixture.vocal_tracks[0].notes[0].last_note = false;
     const auto rbmid_midi_rbvr_correlation = rb4pc::runtime::correlate_rbmid_instruments(
         rbmid_midi_rbvr_fixture, correlation_midi_fixture);
+    rb4pc::runtime::RBMidStructuralPrefix rb4_duration_fixture;
+    rb4_duration_fixture.lyric_tracks.push_back({"PART GUITAR"});
+    rb4pc::runtime::RBMidGemTrackSummary rb4_duration_gems;
+    rb4_duration_gems.gems_per_difficulty = {2, 0, 0, 0};
+    rb4_duration_gems.geometry_per_difficulty = {
+        {{0.0F, 10, 5, 3, false, true, 0}, {0.0F, 30, 0, 1, false, true, 0}},
+        {}, {}, {}};
+    rb4_duration_fixture.gem_tracks.push_back(rb4_duration_gems);
+    rb4pc::runtime::MidiFileSummary rb4_duration_midi;
+    rb4pc::runtime::MidiTrackSummary rb4_duration_track;
+    rb4_duration_track.name = "PART GUITAR";
+    rb4_duration_track.notes = {
+        {0, 60, 100, 10, 20, 0}, {0, 61, 100, 10, 15, 1},
+        {0, 60, 100, 30, 40, 2}, {0, 60, 100, 30, 40, 3}};
+    rb4_duration_midi.tracks.push_back(rb4_duration_track);
+    const auto rb4_duration_correlation = rb4pc::runtime::correlate_rbmid_instruments(
+        rb4_duration_fixture, rb4_duration_midi);
+    auto rbvr_duration_fixture = rb4_duration_fixture;
+    rbvr_duration_fixture.header.format = rb4pc::runtime::RBMidFormat::rbvr;
+    rbvr_duration_fixture.gem_tracks[0].geometry_per_difficulty[0][1].length_ticks = 10;
+    const auto rbvr_duration_correlation = rb4pc::runtime::correlate_rbmid_instruments(
+        rbvr_duration_fixture, rb4_duration_midi);
     const auto rbmid_midi_correlation_json =
         rb4pc::runtime::format_rbmid_midi_correlation_json(rbmid_midi_correlation);
     const auto mogg_header = rb4pc::runtime::parse_mogg_header(mogg_path);
@@ -1326,6 +1348,12 @@ int main() {
                          rbmid_midi_rbvr_correlation.source_format == rb4pc::runtime::RBMidFormat::rbvr &&
                          rbmid_midi_rbvr_correlation.vocal_tracks[0].predicted_last_note_count == 1 &&
                          rbmid_midi_rbvr_correlation.vocal_tracks[0].last_note_rule_mismatch_count == 0 &&
+                         rb4_duration_correlation.instrument_tracks.size() == 1 &&
+                         rb4_duration_correlation.instrument_tracks[0].exact_geometry_match &&
+                         rb4_duration_correlation.instrument_tracks[0].rb4_highest_lane_length_mismatch_count == 0 &&
+                         rb4_duration_correlation.instrument_tracks[0].rb4_duplicate_lane_event_count == 1 &&
+                         rbvr_duration_correlation.instrument_tracks.size() == 1 &&
+                         rbvr_duration_correlation.instrument_tracks[0].exact_geometry_match &&
                          rbmid_midi_correlation.vocal_tracks[0].distinct_authored_unknown_bytes ==
                              std::vector<std::uint8_t>({1}) &&
                          rbmid_midi_correlation.vocal_tracks[0].rbmid_percussion_tick_count == 1 &&
