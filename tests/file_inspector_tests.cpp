@@ -237,6 +237,7 @@ int main() {
     const auto native_rbsong_json = rb4pc::inspector::format_native_rbsong_tree_json(native_rbsong_tree);
     const auto native_rbsong_census_json = rb4pc::inspector::format_native_rbsong_census_json(native_rbsong_tree);
     const auto native_rbsong_writer_readiness_json = rb4pc::inspector::format_native_rbsong_writer_readiness_json(native_rbsong_tree);
+    const auto native_rbsong_investigation_json = rb4pc::inspector::format_native_rbsong_investigation_audit_json(native_rbsong_tree);
     const auto native_rbsong_venue = rb4pc::inspector::summarize_native_rbsong_venue(native_rbsong_tree);
     const auto native_rbsong_venue_json = rb4pc::inspector::format_native_rbsong_venue_json(native_rbsong_tree);
 
@@ -1018,7 +1019,12 @@ int main() {
                          native_rbsong_json.find("\"entityVersion\":20" ) != std::string::npos &&
                          native_rbsong_census_json.find("PropKeysSymCom|revision=3|unknown=1|properties=2" ) != std::string::npos &&
                          native_rbsong_writer_readiness_json.find("\"writerReady\":false") != std::string::npos &&
-                         native_rbsong_writer_readiness_json.find("\"blockerCount\":6") != std::string::npos,
+                         native_rbsong_writer_readiness_json.find("\"blockerCount\":6") != std::string::npos &&
+                         native_rbsong_investigation_json.find("\"currentLocalEvidenceExhausted\":true") != std::string::npos &&
+                         native_rbsong_investigation_json.find("\"fullySemanticallyResolved\":false") != std::string::npos &&
+                         native_rbsong_investigation_json.find("\"resolvedAreaCount\":6") != std::string::npos &&
+                         native_rbsong_investigation_json.find("\"externalEvidenceAreaCount\":3") != std::string::npos &&
+                         native_rbsong_investigation_json.find("\"blockedAreaCount\":1") != std::string::npos,
                      "native rbsong structural header reader mismatch");
     passed &= expect(native_csv.version == 1 && native_csv.encoding == 2 && native_csv.separator == ',' &&
                          native_csv.headers == std::vector<std::string>({"A", "B"}) && native_csv.rows.size() == 1 &&

@@ -676,6 +676,55 @@ std::string format_native_rbsong_writer_readiness_json(const NativeRbsongTreeSum
     return output.str();
 }
 
+std::string format_native_rbsong_investigation_audit_json(const NativeRbsongTreeSummary& tree) {
+    struct Area {
+        std::string_view code;
+        std::string_view status;
+        std::string_view conclusion;
+        std::string_view next_evidence;
+    };
+    const std::array<Area, 10> areas{{
+        {"binary-envelope", "resolved-for-observed-corpus", "strict resource, entity, layer, object, component, and inline-resource boundaries are decoded", "new version families or structurally distinct clean samples"},
+        {"recursive-property-tree", "resolved-for-observed-corpus", "recursive typed values and inline EntityResource trees are bounds checked", "new property descriptors or nested inline resources"},
+        {"venue-key-storage", "resolved-for-observed-corpus", "literal symbol keys, source order, and monotonic frames are preserved", "new component classes or non-monotonic clean samples"},
+        {"venue-timing", "resolved-for-observed-corpus", "stored frame is a quarter-note position mapped through standard-MIDI tempo", "an observed counterexample from a clean matching RBSong/MIDI pair"},
+        {"timeline-scheduling", "resolved-read-only", "stable exact-once dispatch, reset, explicit seek, and candidate-state reconstruction are deterministic", "consumer traces for renderer-specific behavior"},
+        {"malformed-outliers", "resolved-as-malformed", "three payload families contain impossible counts or physically truncated strings", "independent clean copies of the rejected records"},
+        {"property-consumer-semantics", "external-evidence-required", "behavior labels remain candidates and do not prove renderer effects", "instrumented original-consumer traces or independently documented semantics"},
+        {"manual-cams-semantics", "external-evidence-required", "one strict observation is insufficient for a behavior classification", "additional clean records containing manual_cams plus consumer evidence"},
+        {"lossless-native-writer", "blocked", "the readable model does not preserve every byte-level field and lacks an independent consumer round-trip", "preserve all six writer-audit gaps and validate with an independent consumer"},
+        {"unobserved-variants", "new-samples-required", "absence from the local corpus cannot prove that other shapes do not exist", "additional user-owned version families, property types, and inline-resource depths"}
+    }};
+    std::size_t resolved_count = 0;
+    std::size_t external_count = 0;
+    std::size_t blocked_count = 0;
+    for (const auto& area : areas) {
+        if (area.status.starts_with("resolved")) ++resolved_count;
+        else if (area.status == "blocked") ++blocked_count;
+        else ++external_count;
+    }
+    const auto census_json = format_native_rbsong_census_json(tree);
+    const auto writer_json = format_native_rbsong_writer_readiness_json(tree);
+    std::ostringstream output;
+    output << "{\n  \"schemaVersion\":1,\n  \"currentLocalEvidenceExhausted\":true,"
+           << "\n  \"fullySemanticallyResolved\":false,\n  \"nativeWriterEnabled\":false,"
+           << "\n  \"resolvedAreaCount\":" << resolved_count
+           << ",\n  \"externalEvidenceAreaCount\":" << external_count
+           << ",\n  \"blockedAreaCount\":" << blocked_count
+           << ",\n  \"areas\":[";
+    for (std::size_t index = 0; index < areas.size(); ++index) {
+        const auto& area = areas[index];
+        output << (index == 0 ? "\n" : ",\n")
+               << "    {\"code\":" << quote_json(area.code)
+               << ",\"status\":" << quote_json(area.status)
+               << ",\"conclusion\":" << quote_json(area.conclusion)
+               << ",\"nextEvidence\":" << quote_json(area.next_evidence) << '}';
+    }
+    output << "\n  ],\n  \"inputCensus\":" << census_json.substr(0, census_json.size() - 1)
+           << ",\n  \"writerReadiness\":" << writer_json.substr(0, writer_json.size() - 1)
+           << "\n}\n";
+    return output.str();
+}
 std::vector<NativeRbsongVenueTrackSummary> summarize_native_rbsong_venue(const NativeRbsongTreeSummary& tree) {
     std::vector<NativeRbsongVenueTrackSummary> tracks;
     collect_venue_tracks(tree.layers, tracks);

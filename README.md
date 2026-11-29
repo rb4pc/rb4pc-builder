@@ -189,6 +189,7 @@ rb4pc-builder <input.rbsong> --inspect-native-rbsong <report.json>
 rb4pc-builder <input.rbsong> --diagnose-native-rbsong <report.json>
 rb4pc-builder <input.rbsong> --census-native-rbsong <report.json>
 rb4pc-builder <input.rbsong> --audit-rbsong-writer-readiness <report.json>
+rb4pc-builder <input.rbsong> --audit-rbsong-investigation <report.json>
 rb4pc-builder <input.rbsong> --inspect-rbsong-venue <report.json>
 rb4pc-builder <input.rbsong> --classify-rbsong-venue <report.json>
 rb4pc-builder <input.rbsong> --correlate-rbsong-midi <input.mid> <report.json>
@@ -196,7 +197,7 @@ rb4pc-builder <input.rbsong> --build-rbsong-venue-timeline <input.mid> <report.j
 rb4pc-builder <input.rbsong> --reconstruct-rbsong-venue-state <input.mid> <seconds> <report.json>
 ```
 
-These two formats remain read-only research targets. The general `rbsong` report includes layers, objects, components, recursively typed property values, and inline `EntityResource` trees. Venue tools preserve every stored symbol, map verified quarter-note positions through the MIDI tempo map, schedule literal events, and label property behavior only as evidence-backed candidates. RB4PC does not yet provide logical writers or rendering semantics. See [`csv_pc`/`rbsong` evidence](docs/formats/csv-rbsong-research.md), [venue-track evidence](docs/formats/rbsong-venue-tracks.md), [venue timing evidence](docs/formats/rbsong-venue-timing.md), the [read-only venue scheduler](docs/formats/rbsong-venue-scheduler.md), [venue property classification](docs/formats/rbsong-venue-property-classification.md), [malformed-outlier evidence](docs/formats/rbsong-outliers.md), the [structural census](docs/formats/rbsong-structural-census.md), the [writer-readiness audit](docs/formats/rbsong-writer-readiness.md), and [venue seek-state reconstruction](docs/formats/rbsong-venue-seek-state.md).
+These two formats remain read-only research targets. The general `rbsong` report includes layers, objects, components, recursively typed property values, and inline `EntityResource` trees. Venue tools preserve every stored symbol, map verified quarter-note positions through the MIDI tempo map, schedule literal events, and label property behavior only as evidence-backed candidates. RB4PC does not yet provide logical writers or rendering semantics. See [`csv_pc`/`rbsong` evidence](docs/formats/csv-rbsong-research.md), [venue-track evidence](docs/formats/rbsong-venue-tracks.md), [venue timing evidence](docs/formats/rbsong-venue-timing.md), the [read-only venue scheduler](docs/formats/rbsong-venue-scheduler.md), [venue property classification](docs/formats/rbsong-venue-property-classification.md), [malformed-outlier evidence](docs/formats/rbsong-outliers.md), the [structural census](docs/formats/rbsong-structural-census.md), the [writer-readiness audit](docs/formats/rbsong-writer-readiness.md), [venue seek-state reconstruction](docs/formats/rbsong-venue-seek-state.md), and the [investigation closure audit](docs/formats/rbsong-investigation-closure.md).
 ### 12. Generate a metadata catalog
 
 Open **Tools > PC Metadata Catalog**, select a PC HDR or folder, and choose a
