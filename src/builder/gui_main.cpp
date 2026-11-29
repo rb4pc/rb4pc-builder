@@ -1838,7 +1838,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             EnableWindow(app.convert, FALSE);
             app.repair = create_button(window, id_repair, L"Repair Rock Band 4 PC — Not Yet Available");
             EnableWindow(app.repair, FALSE);
-            app.open_archive = create_button(window, id_open_archive, L"Open a ForgeTool PC File…");
+            app.open_archive = create_button(window, id_open_archive, L"Open a Package or Archive...");
             app.open_folder = create_button(window, id_open_folder, L"Open a Folder…");
             DragAcceptFiles(window, TRUE);
             app.status = CreateWindowExW(0, L"STATIC", L"  Ready — RB4PC Builder v" RB4PC_VERSION_W,

@@ -661,7 +661,31 @@ int main() {
     rbmid_prefix_bytes.insert(rbmid_prefix_bytes.end(), {8, 3, 0, 0});
     append_u32(rbmid_prefix_bytes, 1);
     append_string(rbmid_prefix_bytes, "PART TEST");
-    append_u32(rbmid_prefix_bytes, 0x12345678U);
+    append_u32(rbmid_prefix_bytes, 500);
+    append_u32(rbmid_prefix_bytes, 2);
+    for (std::uint32_t value = 1; value <= 6; ++value) append_u32(rbmid_prefix_bytes, value);
+    append_u32(rbmid_prefix_bytes, 499);
+    append_u32(rbmid_prefix_bytes, 0x3f800000U);
+    append_u32(rbmid_prefix_bytes, 0x40000000U);
+    append_u32(rbmid_prefix_bytes, 0x40400000U);
+    append_u32(rbmid_prefix_bytes, 0x40800000U);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 0);
+    append_u32(rbmid_prefix_bytes, 0);
+    append_u32(rbmid_prefix_bytes, 500000);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 0);
+    append_u32(rbmid_prefix_bytes, 0);
+    append_u16(rbmid_prefix_bytes, 4);
+    append_u16(rbmid_prefix_bytes, 4);
+    append_u32(rbmid_prefix_bytes, 2);
+    append_u32(rbmid_prefix_bytes, 0);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 480);
+    append_u32(rbmid_prefix_bytes, 0);
+    append_u32(rbmid_prefix_bytes, 0);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_string(rbmid_prefix_bytes, "PART TEST");
     write_file(rbmid_prefix_path, std::string(rbmid_prefix_bytes.begin(), rbmid_prefix_bytes.end()));
     std::vector<unsigned char> synthetic_mogg;
     append_u32(synthetic_mogg, 10);
@@ -1128,8 +1152,19 @@ int main() {
                          rbmid_prefix.midi_tracks[0].distinct_midi_message_types == std::vector<std::uint8_t>({9}) &&
                          rbmid_prefix.midi_tracks[0].distinct_text_types == std::vector<std::uint8_t>({3}) &&
                          rbmid_prefix.midi_tracks[0].string_pool_count == 1 &&
-                         rbmid_prefix.remaining_bytes == 4 &&
-                         rbmid_prefix_json.find("\"scope\":\"through-embedded-midi-tracks\"") != std::string::npos,
+                         rbmid_prefix.midi_timing.final_tick == 500 &&
+                         rbmid_prefix.midi_timing.measure_count == 2 &&
+                         rbmid_prefix.midi_timing.unknown_words == std::vector<std::uint32_t>({1, 2, 3, 4, 5, 6}) &&
+                         rbmid_prefix.midi_timing.tempo_count == 1 &&
+                         rbmid_prefix.midi_timing.time_signature_count == 1 &&
+                         rbmid_prefix.midi_timing.beat_count == 2 &&
+                         rbmid_prefix.midi_timing.downbeat_count == 1 &&
+                         rbmid_prefix.midi_timing.distinct_downbeat_values == std::vector<std::int32_t>({0, 1}) &&
+                         rbmid_prefix.midi_timing.track_name_count == 1 &&
+                         rbmid_prefix.midi_timing.distinct_track_name_count == 1 &&
+                         rbmid_prefix.remaining_bytes == 0 &&
+                         rbmid_prefix.file_end_offset == rbmid_prefix.header.file_size &&
+                         rbmid_prefix_json.find("\"scope\":\"complete-rbmid-structure\"") != std::string::npos,
                      "RBMID structural-prefix parse mismatch");
     passed &= expect(imported_five_fret.track_name == "Test" && imported_five_fret.chart.chords.size() == 1 &&
                          imported_five_fret.chart.chords[0].start_seconds == 0.0 &&

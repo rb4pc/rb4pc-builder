@@ -837,13 +837,72 @@ RBMidStructuralPrefix parse_rbmid_structural_prefix(const std::filesystem::path&
         result.midi_tracks.push_back(std::move(track));
     }
     result.midi_timing_offset = reader.offset();
+    const auto final_tick_or_revision = reader.u32();
+    if (final_tick_or_revision == 0x56455223U) {
+        result.midi_timing.fuser_revision = reader.i32();
+        result.midi_timing.final_tick = reader.u32();
+    } else {
+        result.midi_timing.final_tick = final_tick_or_revision;
+    }
+    result.midi_timing.measure_count = reader.u32();
+    result.midi_timing.unknown_words.reserve(6);
+    for (int index = 0; index < 6; ++index) result.midi_timing.unknown_words.push_back(reader.u32());
+    if (result.midi_timing.final_tick == 0 || reader.u32() != result.midi_timing.final_tick - 1) throw std::runtime_error("RBMID embedded MIDI final-tick-minus-one invariant failed");
+    result.midi_timing.unknown_floats.reserve(4);
+    for (int index = 0; index < 4; ++index) {
+        const auto value = reader.f32();
+        if (!std::isfinite(value)) throw std::runtime_error("RBMID embedded MIDI unknown float is non-finite");
+        result.midi_timing.unknown_floats.push_back(value);
+    }
+    const auto tempo_count = reader.u32();
+    if (tempo_count > reader.remaining() / 12) throw std::runtime_error("RBMID embedded MIDI tempo count exceeds remaining bounded data");
+    result.midi_timing.tempo_count = tempo_count;
+    for (std::uint32_t index = 0; index < tempo_count; ++index) {
+        const auto start_millis = reader.f32(); (void)reader.u32(); (void)reader.i32();
+        if (!std::isfinite(start_millis)) throw std::runtime_error("RBMID embedded MIDI tempo contains non-finite time");
+    }
+    const auto time_signature_count = reader.u32();
+    if (time_signature_count > reader.remaining() / 12) throw std::runtime_error("RBMID embedded MIDI time-signature count exceeds remaining bounded data");
+    result.midi_timing.time_signature_count = time_signature_count;
+    for (std::uint32_t index = 0; index < time_signature_count; ++index) {
+        (void)reader.i32(); (void)reader.u32(); (void)reader.i16(); (void)reader.i16();
+    }
+    const auto beat_count = reader.u32();
+    if (beat_count > reader.remaining() / 8) throw std::runtime_error("RBMID embedded MIDI beat count exceeds remaining bounded data");
+    result.midi_timing.beat_count = beat_count;
+    std::set<std::int32_t> downbeat_values;
+    for (std::uint32_t index = 0; index < beat_count; ++index) {
+        (void)reader.u32(); const auto downbeat = reader.i32(); downbeat_values.insert(downbeat); result.midi_timing.downbeat_count += downbeat != 0;
+    }
+    result.midi_timing.distinct_downbeat_values.assign(downbeat_values.begin(), downbeat_values.end());
+    if (reader.i32() != 0) throw std::runtime_error("RBMID embedded MIDI trailing constant is not zero");
+    if (result.midi_timing.fuser_revision == 2) {
+        result.midi_timing.fuser_revision_two = reader.i32();
+        const auto blob_count = reader.u32();
+        result.midi_timing.fuser_blob_count = blob_count;
+        for (std::uint32_t blob_index = 0; blob_index < blob_count; ++blob_index) {
+            const auto payload_count = reader.u32();
+            if (reader.remaining() < 8 || payload_count > reader.remaining() - 8) throw std::runtime_error("RBMID embedded MIDI Fuser blob exceeds remaining bounded data");
+            const auto stored_count = static_cast<std::uint64_t>(payload_count) + 8;
+            result.midi_timing.fuser_blob_byte_count += stored_count;
+            for (std::uint64_t byte_index = 0; byte_index < stored_count; ++byte_index) (void)reader.byte();
+        }
+    }
+    const auto track_name_count = reader.u32();
+    if (track_name_count != result.midi_tracks.size()) throw std::runtime_error("RBMID embedded MIDI track-name count does not match track count");
+    result.midi_timing.track_name_count = track_name_count;
+    std::set<std::string> track_names;
+    for (std::uint32_t index = 0; index < track_name_count; ++index) track_names.insert(reader.string());
+    result.midi_timing.distinct_track_name_count = track_names.size();
+    result.file_end_offset = reader.offset();
     result.remaining_bytes = reader.remaining();
+    if (result.remaining_bytes != 0) throw std::runtime_error("RBMID has trailing bytes after embedded MIDI resource");
     return result;
 }
 
 std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& prefix) {
     std::ostringstream output;
-    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"through-embedded-midi-tracks\","
+    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"complete-rbmid-structure\","
            << "\n  \"format\":" << static_cast<std::uint32_t>(prefix.header.format)
            << ",\n  \"fileSize\":" << prefix.header.file_size
            << ",\n  \"lyricTrackCount\":" << prefix.lyric_tracks.size()
@@ -898,6 +957,7 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
            << ",\n  \"totalMidiTextEventCount\":" << prefix.total_midi_text_event_count
            << ",\n  \"lastTrackFinalTick\":" << prefix.last_track_final_tick
            << ",\n  \"midiTimingOffset\":" << prefix.midi_timing_offset
+           << ",\n  \"fileEndOffset\":" << prefix.file_end_offset
            << ",\n  \"remainingBytes\":" << prefix.remaining_bytes
            << ",\n  \"tracks\":[";
     for (std::size_t index = 0; index < prefix.lyric_tracks.size(); ++index) {
@@ -1130,7 +1190,26 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
         for (std::size_t value_index = 0; value_index < track.distinct_text_types.size(); ++value_index) output << (value_index == 0 ? "" : ",") << static_cast<std::uint32_t>(track.distinct_text_types[value_index]);
         output << "]}";
     }
-    output << "\n  ]\n}\n";
+    output << "\n  ],\n  \"midiTiming\":{"
+           << "\"fuserRevision\":" << prefix.midi_timing.fuser_revision
+           << ",\"fuserRevisionTwo\":" << prefix.midi_timing.fuser_revision_two
+           << ",\"finalTick\":" << prefix.midi_timing.final_tick
+           << ",\"measureCount\":" << prefix.midi_timing.measure_count
+           << ",\"tempoCount\":" << prefix.midi_timing.tempo_count
+           << ",\"timeSignatureCount\":" << prefix.midi_timing.time_signature_count
+           << ",\"beatCount\":" << prefix.midi_timing.beat_count
+           << ",\"downbeatCount\":" << prefix.midi_timing.downbeat_count
+           << ",\"fuserBlobCount\":" << prefix.midi_timing.fuser_blob_count
+           << ",\"fuserBlobByteCount\":" << prefix.midi_timing.fuser_blob_byte_count
+           << ",\"trackNameCount\":" << prefix.midi_timing.track_name_count
+           << ",\"distinctTrackNameCount\":" << prefix.midi_timing.distinct_track_name_count
+           << ",\"unknownWords\":[";
+    for (std::size_t index = 0; index < prefix.midi_timing.unknown_words.size(); ++index) output << (index == 0 ? "" : ",") << prefix.midi_timing.unknown_words[index];
+    output << "],\"unknownFloats\":[";
+    for (std::size_t index = 0; index < prefix.midi_timing.unknown_floats.size(); ++index) output << (index == 0 ? "" : ",") << prefix.midi_timing.unknown_floats[index];
+    output << "],\"distinctDownbeatValues\":[";
+    for (std::size_t index = 0; index < prefix.midi_timing.distinct_downbeat_values.size(); ++index) output << (index == 0 ? "" : ",") << prefix.midi_timing.distinct_downbeat_values[index];
+    output << "]}\n}\n";
     return output.str();
 }
 

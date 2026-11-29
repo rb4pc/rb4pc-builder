@@ -186,6 +186,23 @@ struct RBMidMidiTrackSummary {
     std::vector<std::uint8_t> distinct_midi_message_types;
     std::vector<std::uint8_t> distinct_text_types;
 };
+struct RBMidMidiTimingSummary {
+    std::int32_t fuser_revision = 0;
+    std::int32_t fuser_revision_two = 0;
+    std::uint32_t final_tick = 0;
+    std::uint32_t measure_count = 0;
+    std::vector<std::uint32_t> unknown_words;
+    std::vector<float> unknown_floats;
+    std::size_t tempo_count = 0;
+    std::size_t time_signature_count = 0;
+    std::size_t beat_count = 0;
+    std::size_t downbeat_count = 0;
+    std::size_t fuser_blob_count = 0;
+    std::size_t fuser_blob_byte_count = 0;
+    std::size_t track_name_count = 0;
+    std::size_t distinct_track_name_count = 0;
+    std::vector<std::int32_t> distinct_downbeat_values;
+};
 struct RBMidStructuralPrefix {
     RBMidHeader header;
     std::vector<RBMidLyricTrackSummary> lyric_tracks;
@@ -205,6 +222,7 @@ struct RBMidStructuralPrefix {
     std::vector<RBMidMarkupArraySummary> markup_arrays;
     std::vector<RBMidVrEventArraySummary> vr_event_arrays;
     std::vector<RBMidMidiTrackSummary> midi_tracks;
+    RBMidMidiTimingSummary midi_timing;
     std::size_t total_lyric_count = 0;
     std::size_t total_drum_lane_marker_count = 0;
     std::size_t total_drum_fill_count = 0;
@@ -240,6 +258,7 @@ struct RBMidStructuralPrefix {
     std::uint64_t vr_events_offset = 0;
     std::uint64_t midi_resource_offset = 0;
     std::uint64_t midi_timing_offset = 0;
+    std::uint64_t file_end_offset = 0;
     std::uint32_t last_track_final_tick = 0;
     std::uint64_t remaining_bytes = 0;
 };

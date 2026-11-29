@@ -51,7 +51,10 @@ int main(int argc, char* argv[]) {
                       << "\nRBVR event records: " << prefix.total_vr_event_record_count
                       << "\nEmbedded MIDI tracks: " << prefix.midi_tracks.size()
                       << "\nEmbedded MIDI events: " << prefix.total_midi_event_count
-                      << "\nNext section offset: " << prefix.midi_timing_offset << '\n';
+                      << "\nTempos: " << prefix.midi_timing.tempo_count
+                      << "\nTime signatures: " << prefix.midi_timing.time_signature_count
+                      << "\nBeats: " << prefix.midi_timing.beat_count
+                      << "\nComplete file offset: " << prefix.file_end_offset << '\n';
             return 0;
         }
         std::cerr << "Usage: " << argv[0] << " <input.rbmid_pc>\n"
