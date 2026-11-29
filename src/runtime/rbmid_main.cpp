@@ -30,7 +30,9 @@ int main(int argc, char* argv[]) {
                       << "\nPro markers: " << prefix.total_pro_marker_count
                       << "\nLane-marker tracks: " << prefix.lane_marker_tracks.size()
                       << "\nLane markers: " << prefix.total_lane_marker_count
-                      << "\nNext section offset: " << prefix.trill_markers_offset << '\n';
+                      << "\nTrill-marker tracks: " << prefix.trill_marker_tracks.size()
+                      << "\nTrill markers: " << prefix.total_trill_marker_count
+                      << "\nNext section offset: " << prefix.drum_mixes_offset << '\n';
             return 0;
         }
         std::cerr << "Usage: " << argv[0] << " <input.rbmid_pc>\n"

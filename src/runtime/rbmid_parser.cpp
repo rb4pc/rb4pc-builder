@@ -272,13 +272,48 @@ RBMidStructuralPrefix parse_rbmid_structural_prefix(const std::filesystem::path&
         result.lane_marker_tracks.push_back(std::move(track));
     }
     result.trill_markers_offset = reader.offset();
+    const auto trill_track_count = reader.u32();
+    if (trill_track_count > track_count) throw std::runtime_error("RBMID trill-marker track count exceeds lyric track count");
+    result.trill_marker_tracks.reserve(trill_track_count);
+    for (std::uint32_t track_index = 0; track_index < trill_track_count; ++track_index) {
+        RBMidTrillMarkerTrackSummary track;
+        const auto difficulty_count = reader.u32();
+        if (difficulty_count > reader.remaining() / 4) throw std::runtime_error("RBMID trill-marker difficulty count exceeds remaining bounded data");
+        track.difficulty_count = difficulty_count;
+        std::set<std::int32_t> first_frets;
+        std::set<std::int32_t> second_frets;
+        bool has_marker = false;
+        for (std::uint32_t difficulty_index = 0; difficulty_index < difficulty_count; ++difficulty_index) {
+            const auto marker_count = reader.u32();
+            if (marker_count > reader.remaining() / 16) throw std::runtime_error("RBMID trill-marker count exceeds remaining bounded data");
+            track.markers_per_difficulty.push_back(marker_count);
+            for (std::uint32_t marker_index = 0; marker_index < marker_count; ++marker_index) {
+                const auto start_tick = reader.u32();
+                const auto end_tick = reader.u32();
+                const auto first_fret = reader.i32();
+                const auto second_fret = reader.i32();
+                if (end_tick < start_tick) throw std::runtime_error("RBMID trill-marker end tick precedes start tick");
+                if (!has_marker) track.first_tick = start_tick;
+                has_marker = true;
+                track.last_tick = std::max(track.last_tick, end_tick);
+                first_frets.insert(first_fret);
+                second_frets.insert(second_fret);
+                ++track.marker_count;
+            }
+        }
+        track.distinct_first_frets.assign(first_frets.begin(), first_frets.end());
+        track.distinct_second_frets.assign(second_frets.begin(), second_frets.end());
+        result.total_trill_marker_count += track.marker_count;
+        result.trill_marker_tracks.push_back(std::move(track));
+    }
+    result.drum_mixes_offset = reader.offset();
     result.remaining_bytes = reader.remaining();
     return result;
 }
 
 std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& prefix) {
     std::ostringstream output;
-    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"through-lane-markers\","
+    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"through-trill-markers\","
            << "\n  \"format\":" << static_cast<std::uint32_t>(prefix.header.format)
            << ",\n  \"fileSize\":" << prefix.header.file_size
            << ",\n  \"lyricTrackCount\":" << prefix.lyric_tracks.size()
@@ -298,6 +333,9 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
            << ",\n  \"laneMarkerTrackCount\":" << prefix.lane_marker_tracks.size()
            << ",\n  \"totalLaneMarkerCount\":" << prefix.total_lane_marker_count
            << ",\n  \"trillMarkersOffset\":" << prefix.trill_markers_offset
+           << ",\n  \"trillMarkerTrackCount\":" << prefix.trill_marker_tracks.size()
+           << ",\n  \"totalTrillMarkerCount\":" << prefix.total_trill_marker_count
+           << ",\n  \"drumMixesOffset\":" << prefix.drum_mixes_offset
            << ",\n  \"remainingBytes\":" << prefix.remaining_bytes
            << ",\n  \"tracks\":[";
     for (std::size_t index = 0; index < prefix.lyric_tracks.size(); ++index) {
@@ -367,6 +405,22 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
         for (std::size_t value_index = 0; value_index < track.distinct_lane_masks.size(); ++value_index) {
             output << (value_index == 0 ? "" : ",") << track.distinct_lane_masks[value_index];
         }
+        output << "]}";
+    }
+    output << "\n  ],\n  \"trillMarkerTracks\":[";
+    for (std::size_t index = 0; index < prefix.trill_marker_tracks.size(); ++index) {
+        const auto& track = prefix.trill_marker_tracks[index];
+        output << (index == 0 ? "\n" : ",\n")
+               << "    {\"difficultyCount\":" << track.difficulty_count
+               << ",\"markerCount\":" << track.marker_count
+               << ",\"firstTick\":" << track.first_tick
+               << ",\"lastTick\":" << track.last_tick
+               << ",\"markersPerDifficulty\":[";
+        for (std::size_t value_index = 0; value_index < track.markers_per_difficulty.size(); ++value_index) output << (value_index == 0 ? "" : ",") << track.markers_per_difficulty[value_index];
+        output << "],\"distinctFirstFrets\":[";
+        for (std::size_t value_index = 0; value_index < track.distinct_first_frets.size(); ++value_index) output << (value_index == 0 ? "" : ",") << track.distinct_first_frets[value_index];
+        output << "],\"distinctSecondFrets\":[";
+        for (std::size_t value_index = 0; value_index < track.distinct_second_frets.size(); ++value_index) output << (value_index == 0 ? "" : ",") << track.distinct_second_frets[value_index];
         output << "]}";
     }
     output << "\n  ]\n}\n";
