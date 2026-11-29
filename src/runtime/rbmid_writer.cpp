@@ -340,6 +340,82 @@ RB4LyricPrefix build_rb4_lane_marker_prefix(const MidiFileSummary& midi) {
     prefix.bytes = writer.take();
     return prefix;
 }
+RB4LyricPrefix build_rb4_trill_marker_prefix(const MidiFileSummary& midi) {
+    auto prefix = build_rb4_lane_marker_prefix(midi);
+    struct Marker {
+        std::uint32_t start_tick = 0;
+        std::uint32_t end_tick = 0;
+        std::int32_t first_fret = 0;
+        std::int32_t second_fret = 0;
+        std::uint64_t source_order = 0;
+    };
+    struct TrackMarkers {
+        std::uint8_t rank = 0;
+        std::vector<Marker> markers;
+    };
+    std::vector<TrackMarkers> tracks;
+    for (const auto& track : midi.tracks) {
+        TrackConstants constants;
+        if (!constants_for_track(track.name, constants)) continue;
+        TrackMarkers data;
+        data.rank = constants.rank;
+        if (track.name == "PART BASS" || track.name == "PART GUITAR") {
+            for (const auto& note : track.notes) {
+                if (note.key != 127) continue;
+                if (note.start_tick > 0xffffffffULL || note.end_tick > 0xffffffffULL)
+                    throw std::runtime_error("RB4 trill-marker tick exceeds 32-bit range");
+                std::set<std::int32_t> frets;
+                for (const auto& gem : track.notes) {
+                    if (gem.key < 96 || gem.key > 100 ||
+                        gem.start_tick < note.start_tick || gem.start_tick >= note.end_tick) continue;
+                    frets.insert(static_cast<std::int32_t>(gem.key - 96));
+                }
+                if (frets.size() != 2)
+                    throw std::runtime_error("RB4 trill marker does not contain exactly two verified expert frets");
+                const auto first = frets.begin();
+                const auto second = std::next(first);
+                data.markers.push_back({static_cast<std::uint32_t>(note.start_tick),
+                                        static_cast<std::uint32_t>(note.end_tick),
+                                        *first, *second, note.source_order});
+            }
+        }
+        std::stable_sort(data.markers.begin(), data.markers.end(), [](const auto& left, const auto& right) {
+            if (left.start_tick != right.start_tick) return left.start_tick < right.start_tick;
+            return left.source_order < right.source_order;
+        });
+        tracks.push_back(std::move(data));
+    }
+    std::stable_sort(tracks.begin(), tracks.end(), [](const auto& left, const auto& right) {
+        return left.rank < right.rank;
+    });
+    if (tracks.size() != prefix.track_count || tracks.size() > 0xffffffffULL)
+        throw std::runtime_error("RB4 trill-marker track set is not representable");
+
+    LittleEndianWriter writer(std::move(prefix.bytes));
+    writer.u32(static_cast<std::uint32_t>(tracks.size()));
+    for (const auto& track : tracks) {
+        if (track.markers.empty()) {
+            writer.u32(0);
+            continue;
+        }
+        if (track.markers.size() > 0xffffffffULL)
+            throw std::runtime_error("RB4 trill-marker count exceeds 32-bit range");
+        writer.u32(4);
+        writer.u32(0);
+        writer.u32(0);
+        writer.u32(0);
+        writer.u32(static_cast<std::uint32_t>(track.markers.size()));
+        for (const auto& marker : track.markers) {
+            writer.u32(marker.start_tick);
+            writer.u32(marker.end_tick);
+            writer.i32(marker.first_fret);
+            writer.i32(marker.second_fret);
+            ++prefix.trill_marker_count;
+        }
+    }
+    prefix.bytes = writer.take();
+    return prefix;
+}
 void write_rb4_lyric_prefix(const std::filesystem::path& output_path,
                             const RB4LyricPrefix& prefix) {
     if (std::filesystem::exists(output_path))

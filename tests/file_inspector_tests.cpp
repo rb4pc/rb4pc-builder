@@ -1088,6 +1088,10 @@ int main() {
     lane_marker_prefix_midi.tracks[0].notes.push_back({0, 99, 100, 1100, 1120, 3});
     lane_marker_prefix_midi.tracks[0].notes.push_back({0, 127, 100, 1300, 1400, 4});
     lane_marker_prefix_midi.tracks[3].notes.push_back({0, 127, 100, 1500, 1600, 1});
+    lane_marker_prefix_midi.tracks[0].notes.push_back({0, 99, 100, 1320, 1340, 5});
+    lane_marker_prefix_midi.tracks[0].notes.push_back({0, 100, 100, 1360, 1380, 6});
+    lane_marker_prefix_midi.tracks[3].notes.push_back({0, 99, 100, 1520, 1540, 2});
+    lane_marker_prefix_midi.tracks[3].notes.push_back({0, 100, 100, 1560, 1580, 3});
     const auto lane_marker_pro_prefix =
         rb4pc::runtime::build_rb4_pro_marker_prefix(lane_marker_prefix_midi);
     const auto lane_marker_prefix = rb4pc::runtime::build_rb4_lane_marker_prefix(lane_marker_prefix_midi);
@@ -1104,7 +1108,25 @@ int main() {
     lane_marker_u32(0);
     lane_marker_u32(4); lane_marker_u32(0); lane_marker_u32(0); lane_marker_u32(0);
     lane_marker_u32(1); lane_marker_u32(1000); lane_marker_u32(1200); lane_marker_u32(9);
-    lane_marker_u32(0);    const auto rbmid_midi_correlation_json =
+    lane_marker_u32(0);    const auto trill_marker_lane_prefix =
+        rb4pc::runtime::build_rb4_lane_marker_prefix(lane_marker_prefix_midi);
+    const auto trill_marker_prefix = rb4pc::runtime::build_rb4_trill_marker_prefix(lane_marker_prefix_midi);
+    auto expected_trill_marker_prefix = trill_marker_lane_prefix.bytes;
+    const auto trill_marker_u32 = [&expected_trill_marker_prefix](std::uint32_t value) {
+        expected_trill_marker_prefix.push_back(static_cast<std::uint8_t>(value));
+        expected_trill_marker_prefix.push_back(static_cast<std::uint8_t>(value >> 8));
+        expected_trill_marker_prefix.push_back(static_cast<std::uint8_t>(value >> 16));
+        expected_trill_marker_prefix.push_back(static_cast<std::uint8_t>(value >> 24));
+    };
+    trill_marker_u32(4);
+    trill_marker_u32(0);
+    trill_marker_u32(4); trill_marker_u32(0); trill_marker_u32(0); trill_marker_u32(0);
+    trill_marker_u32(1); trill_marker_u32(1500); trill_marker_u32(1600);
+    trill_marker_u32(3); trill_marker_u32(4);
+    trill_marker_u32(4); trill_marker_u32(0); trill_marker_u32(0); trill_marker_u32(0);
+    trill_marker_u32(1); trill_marker_u32(1300); trill_marker_u32(1400);
+    trill_marker_u32(3); trill_marker_u32(4);
+    trill_marker_u32(0);    const auto rbmid_midi_correlation_json =
         rb4pc::runtime::format_rbmid_midi_correlation_json(rbmid_midi_correlation);
     const auto mogg_header = rb4pc::runtime::parse_mogg_header(mogg_path);
     const auto vorbis_info = rb4pc::runtime::inspect_ogg_vorbis(mogg_path, mogg_header.ogg_offset);
@@ -1476,6 +1498,8 @@ int main() {
                          pro_marker_prefix.bytes == expected_pro_marker_prefix &&
                          lane_marker_prefix.lane_marker_count == 2 &&
                          lane_marker_prefix.bytes == expected_lane_marker_prefix &&
+                         trill_marker_prefix.trill_marker_count == 2 &&
+                         trill_marker_prefix.bytes == expected_trill_marker_prefix &&
                          rbmid_midi_correlation.vocal_tracks[0].distinct_authored_unknown_bytes ==
                              std::vector<std::uint8_t>({1}) &&
                          rbmid_midi_correlation.vocal_tracks[0].rbmid_percussion_tick_count == 1 &&
