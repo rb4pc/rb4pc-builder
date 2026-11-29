@@ -198,20 +198,20 @@ rb4pc-builder <input.rbsong> --reconstruct-rbsong-venue-state <input.mid> <secon
 ```
 
 These two formats remain read-only research targets. The general `rbsong` report includes layers, objects, components, recursively typed property values, and inline `EntityResource` trees. Venue tools preserve every stored symbol, map verified quarter-note positions through the MIDI tempo map, schedule literal events, and label property behavior only as evidence-backed candidates. RB4PC does not yet provide logical writers or rendering semantics. See [`csv_pc`/`rbsong` evidence](docs/formats/csv-rbsong-research.md), [venue-track evidence](docs/formats/rbsong-venue-tracks.md), [venue timing evidence](docs/formats/rbsong-venue-timing.md), the [read-only venue scheduler](docs/formats/rbsong-venue-scheduler.md), [venue property classification](docs/formats/rbsong-venue-property-classification.md), [malformed-outlier evidence](docs/formats/rbsong-outliers.md), the [structural census](docs/formats/rbsong-structural-census.md), the [writer-readiness audit](docs/formats/rbsong-writer-readiness.md), [venue seek-state reconstruction](docs/formats/rbsong-venue-seek-state.md), and the [investigation closure audit](docs/formats/rbsong-investigation-closure.md).
-### 12. Inspect the native RBMID prefix
+### 12. Inspect the native RBMID structure
 
 The read-only RBMID probe recognizes raw RB4/RBVR containers and now validates
-the format, lyrics, and drum-fill sections before reporting the exact start of
-the animation section:
+the format, lyrics, drum-fill, and animation sections before reporting the
+exact start of the pro-marker section:
 
 ```text
 rb4pc-rbmid-probe <input.rbmid_pc>
-rb4pc-rbmid-probe <input.rbmid_pc> --inspect-prefix <report.json>
+rb4pc-rbmid-probe <input.rbmid_pc> --inspect-structure <report.json>
 ```
 
-The current 68-file readable RBVR corpus passes the lyrics and drum-fill parser.
+The current 68-file readable RBVR corpus passes the lyrics, drum-fill, and animation parser.
 Deeper chart sections remain under investigation; the tool does not modify or
-convert native RBMID files. See [RBMID structural-prefix evidence](docs/formats/rbmid-structural-prefix.md) and [drum-fill evidence](docs/formats/rbmid-drum-fills.md).
+convert native RBMID files. See [RBMID structural-prefix evidence](docs/formats/rbmid-structural-prefix.md) and [drum-fill evidence](docs/formats/rbmid-drum-fills.md), and [animation evidence](docs/formats/rbmid-animations.md).
 
 ### 13. Generate a metadata catalog
 

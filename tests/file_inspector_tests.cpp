@@ -87,6 +87,11 @@ std::string read_file(const std::filesystem::path& path) {
     return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
 }
 
+void append_u16(std::vector<unsigned char>& output, std::uint16_t value) {
+    output.push_back(static_cast<unsigned char>(value));
+    output.push_back(static_cast<unsigned char>(value >> 8));
+}
+
 void append_u32(std::vector<unsigned char>& output, std::uint32_t value) {
     for (int shift = 0; shift < 32; shift += 8) output.push_back(static_cast<unsigned char>(value >> shift));
 }
@@ -464,6 +469,19 @@ int main() {
     append_u32(rbmid_prefix_bytes, 120);
     append_u32(rbmid_prefix_bytes, 240);
     rbmid_prefix_bytes.push_back(1);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_string(rbmid_prefix_bytes, "PART GUITAR");
+    append_u32(rbmid_prefix_bytes, 4);
+    append_u32(rbmid_prefix_bytes, 5);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 0x3fc00000U);
+    append_u32(rbmid_prefix_bytes, 300);
+    append_u16(rbmid_prefix_bytes, 20);
+    append_u16(rbmid_prefix_bytes, 30);
+    append_u32(rbmid_prefix_bytes, 31);
+    append_u32(rbmid_prefix_bytes, 6);
+    append_u16(rbmid_prefix_bytes, 7);
+    append_u32(rbmid_prefix_bytes, 8);
     append_u32(rbmid_prefix_bytes, 0);
     write_file(rbmid_prefix_path, std::string(rbmid_prefix_bytes.begin(), rbmid_prefix_bytes.end()));
     std::vector<unsigned char> synthetic_mogg;
@@ -811,8 +829,16 @@ int main() {
                          rbmid_prefix.total_big_rock_ending_count == 1 &&
                          rbmid_prefix.drum_fill_tracks[0].first_tick == 100 &&
                          rbmid_prefix.drum_fill_tracks[0].last_tick == 240 &&
+                         rbmid_prefix.animation_tracks.size() == 1 &&
+                         rbmid_prefix.total_animation_event_count == 1 &&
+                         rbmid_prefix.animation_tracks[0].track_name == "PART GUITAR" &&
+                         rbmid_prefix.animation_tracks[0].first_tick == 300 &&
+                         rbmid_prefix.animation_tracks[0].first_millis == 1.5F &&
+                         rbmid_prefix.animation_tracks[0].unknown_one == 4 &&
+                         rbmid_prefix.animation_tracks[0].unknown_two == 5 &&
+                         rbmid_prefix.animation_tracks[0].unknown_three == 8 &&
                          rbmid_prefix.remaining_bytes == 4 &&
-                         rbmid_prefix_json.find("\"scope\":\"format-lyrics-and-drum-fills\"") != std::string::npos,
+                         rbmid_prefix_json.find("\"scope\":\"format-lyrics-drum-fills-and-animations\"") != std::string::npos,
                      "RBMID structural-prefix parse mismatch");
     passed &= expect(imported_five_fret.track_name == "Test" && imported_five_fret.chart.chords.size() == 1 &&
                          imported_five_fret.chart.chords[0].start_seconds == 0.0 &&

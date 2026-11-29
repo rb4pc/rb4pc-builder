@@ -5,7 +5,7 @@ prefix and through every per-track `DrumFills` record. The same inspection
 command now reports both sections and the exact start of the animation section:
 
 ```text
-rb4pc-rbmid-probe <input.rbmid_pc> --inspect-prefix <report.json>
+rb4pc-rbmid-probe <input.rbmid_pc> --inspect-structure <report.json>
 ```
 
 For each playable-track slot, the parser validates and counts:

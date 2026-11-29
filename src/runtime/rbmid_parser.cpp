@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cmath>
 #include <fstream>
 #include <iomanip>
 #include <iterator>
@@ -39,6 +41,18 @@ public:
     }
 
     [[nodiscard]] std::int32_t i32() { return static_cast<std::int32_t>(u32()); }
+
+    [[nodiscard]] std::uint16_t u16() {
+        require(2, "16-bit value");
+        const auto value = static_cast<std::uint16_t>(static_cast<unsigned char>(bytes_[offset_])) |
+            static_cast<std::uint16_t>(static_cast<unsigned char>(bytes_[offset_ + 1]) << 8);
+        offset_ += 2;
+        return value;
+    }
+
+    [[nodiscard]] std::int16_t i16() { return static_cast<std::int16_t>(u16()); }
+
+    [[nodiscard]] float f32() { return std::bit_cast<float>(u32()); }
 
     [[nodiscard]] std::string string() {
         const auto length = u32();
@@ -169,13 +183,45 @@ RBMidStructuralPrefix parse_rbmid_structural_prefix(const std::filesystem::path&
         result.drum_fill_tracks.push_back(track);
     }
     result.animations_offset = reader.offset();
+    const auto animation_track_count = reader.u32();
+    if (animation_track_count > track_count) throw std::runtime_error("RBMID animation track count exceeds lyric track count");
+    result.animation_tracks.reserve(animation_track_count);
+    for (std::uint32_t track_index = 0; track_index < animation_track_count; ++track_index) {
+        RBMidAnimationTrackSummary track;
+        track.track_name = reader.string();
+        track.unknown_one = reader.i32();
+        track.unknown_two = reader.i32();
+        const auto event_count = reader.u32();
+        if (event_count > reader.remaining() / 22) throw std::runtime_error("RBMID animation event count exceeds remaining bounded data");
+        track.event_count = event_count;
+        for (std::uint32_t event_index = 0; event_index < event_count; ++event_index) {
+            const auto start_millis = reader.f32();
+            const auto start_tick = reader.u32();
+            (void)reader.u16();
+            (void)reader.u16();
+            (void)reader.i32();
+            (void)reader.i32();
+            (void)reader.i16();
+            if (!std::isfinite(start_millis)) throw std::runtime_error("RBMID animation start time is not finite");
+            if (event_index == 0) {
+                track.first_tick = start_tick;
+                track.first_millis = start_millis;
+            }
+            track.last_tick = start_tick;
+            track.last_millis = start_millis;
+        }
+        track.unknown_three = reader.i32();
+        result.total_animation_event_count += track.event_count;
+        result.animation_tracks.push_back(std::move(track));
+    }
+    result.pro_markers_offset = reader.offset();
     result.remaining_bytes = reader.remaining();
     return result;
 }
 
 std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& prefix) {
     std::ostringstream output;
-    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"format-lyrics-and-drum-fills\","
+    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"format-lyrics-drum-fills-and-animations\","
            << "\n  \"format\":" << static_cast<std::uint32_t>(prefix.header.format)
            << ",\n  \"fileSize\":" << prefix.header.file_size
            << ",\n  \"lyricTrackCount\":" << prefix.lyric_tracks.size()
@@ -186,6 +232,9 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
            << ",\n  \"totalDrumFillCount\":" << prefix.total_drum_fill_count
            << ",\n  \"totalBigRockEndingCount\":" << prefix.total_big_rock_ending_count
            << ",\n  \"animationsOffset\":" << prefix.animations_offset
+           << ",\n  \"animationTrackCount\":" << prefix.animation_tracks.size()
+           << ",\n  \"totalAnimationEventCount\":" << prefix.total_animation_event_count
+           << ",\n  \"proMarkersOffset\":" << prefix.pro_markers_offset
            << ",\n  \"remainingBytes\":" << prefix.remaining_bytes
            << ",\n  \"tracks\":[";
     for (std::size_t index = 0; index < prefix.lyric_tracks.size(); ++index) {
@@ -208,6 +257,20 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
                << ",\"firstTick\":" << track.first_tick
                << ",\"lastTick\":" << track.last_tick
                << ",\"bigRockEndingCount\":" << track.big_rock_ending_count << '}';
+    }
+    output << "\n  ],\n  \"animationTracks\":[";
+    for (std::size_t index = 0; index < prefix.animation_tracks.size(); ++index) {
+        const auto& track = prefix.animation_tracks[index];
+        output << (index == 0 ? "\n" : ",\n")
+               << "    {\"trackName\":" << quote_json(track.track_name)
+               << ",\"eventCount\":" << track.event_count
+               << ",\"firstTick\":" << track.first_tick
+               << ",\"lastTick\":" << track.last_tick
+               << ",\"firstMillis\":" << track.first_millis
+               << ",\"lastMillis\":" << track.last_millis
+               << ",\"unknownOne\":" << track.unknown_one
+               << ",\"unknownTwo\":" << track.unknown_two
+               << ",\"unknownThree\":" << track.unknown_three << '}';
     }
     output << "\n  ]\n}\n";
     return output.str();
