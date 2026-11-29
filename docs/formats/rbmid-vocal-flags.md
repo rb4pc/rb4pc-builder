@@ -17,6 +17,6 @@ Both MIDI text type 1 and lyric type 5 can carry authored vocal tokens. When bot
 
 The authored-note unknown byte uses literal values 1, 2, and 3. Harmony tracks use 1; values 2 and 3 occur on `PART VOCALS`. No meaning is assigned, and a writer must preserve or derive the field only after independent evidence separates its semantics.
 
-The corpus has 280 lyric-shift flags, 6,256 last-note flags, and 1,663 hidden-lyric flags. Lyric shift is disjoint from `$`; none of the tested special-character candidates reproduces it. The last-note rule is resolved separately in [RBMID vocal last-note rule](rbmid-vocal-last-note.md); lyric shift and hidden-lyric behavior remain retained and read-only.
+The corpus has 280 lyric-shift flags, 6,256 last-note flags, and 1,663 hidden-lyric flags. Lyric shift is disjoint from `$`; none of the tested special-character candidates reproduces it. The last-note rule is resolved separately in [RBMID vocal last-note rule](rbmid-vocal-last-note.md), and `$` is proven to control hidden lyrics in [RBMID vocal hidden-lyric rule](rbmid-vocal-hidden-lyrics.md). Lyric shift remains retained and read-only.
 
 Native vocal writing remains disabled until unresolved flags and freeform/phrase sections have deterministic rules or an explicit preservation source.

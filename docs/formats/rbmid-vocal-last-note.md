@@ -17,4 +17,4 @@ Otherwise the candidate receives `last_note`. Generated portamento bridge record
 
 The rule predicts exactly all 6,256 stored flags: 2,500 in `PART VOCALS`, 1,925 in `HARM1`, 1,143 in `HARM2`, and 688 in `HARM3`. There are zero false positives and zero false negatives across all 190 paired tracks.
 
-This resolves generation of `last_note`; it does not enable native RBMID writing by itself. Lyric shift, hidden-lyric behavior, the literal byte values 1/2/3, freestyle edge rules, phrase-record fields, and other unverified sections still require deterministic evidence or preservation before a native writer can be enabled.
+This resolves generation of `last_note`; it does not enable native RBMID writing by itself. Lyric shift, the literal byte values 1/2/3, freestyle edge rules, phrase-record fields, and other unverified sections still require deterministic evidence or preservation before a native writer can be enabled.

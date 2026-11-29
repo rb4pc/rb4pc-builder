@@ -310,6 +310,10 @@ RBMidMidiCorrelationReport correlate_rbmid_instruments(
         correlation.lyric_shift_candidate_character_codes.assign(
             lyric_shift_candidates.begin(), lyric_shift_candidates.end());
         correlation.lyric_shift_candidate_mismatch_counts.assign(
+            lyric_shift_candidates.size(), 0);
+        correlation.hidden_lyric_candidate_character_codes.assign(
+            lyric_shift_candidates.begin(), lyric_shift_candidates.end());
+        correlation.hidden_lyric_candidate_mismatch_counts.assign(
             lyric_shift_candidates.size(), 0);        std::map<std::uint64_t, std::string> own_lyrics;
         for (const auto& event : midi_iterator->text_events) {
             if (event.type == 1) own_lyrics.try_emplace(event.tick, event.text);
@@ -405,8 +409,16 @@ RBMidMidiCorrelationReport correlate_rbmid_instruments(
                     lyric_shift_candidates[candidate_index])) != std::string::npos;
                 correlation.lyric_shift_candidate_mismatch_counts[candidate_index] +=
                     predicted != note.lyric_shift ? 1U : 0U;
+                correlation.hidden_lyric_candidate_mismatch_counts[candidate_index] +=
+                    predicted != !note.show_lyric ? 1U : 0U;
             }
             correlation.predicted_dollar_marker_count += predicted_lyric_shift ? 1U : 0U;
+            correlation.hidden_lyric_dollar_rule_mismatch_count +=
+                predicted_lyric_shift != !note.show_lyric ? 1U : 0U;
+            correlation.hidden_lyric_dollar_false_positive_count +=
+                predicted_lyric_shift && note.show_lyric ? 1U : 0U;
+            correlation.hidden_lyric_dollar_false_negative_count +=
+                !predicted_lyric_shift && !note.show_lyric ? 1U : 0U;
             correlation.authored_portamento_marker_mismatch_count +=
                 predicted_portamento != note.portamento ? 1U : 0U;
             correlation.unpitched_marker_rule_mismatch_count +=
@@ -786,6 +798,9 @@ std::string format_rbmid_midi_correlation_json(const RBMidMidiCorrelationReport&
                << ",\"missingSourceLyricGenerousUnpitchedCount\":" << track.missing_source_lyric_generous_unpitched_count
                << ",\"missingSourceLyricPortamentoCount\":" << track.missing_source_lyric_portamento_count
                << ",\"predictedDollarMarkerCount\":" << track.predicted_dollar_marker_count
+               << ",\"hiddenLyricDollarRuleMismatchCount\":" << track.hidden_lyric_dollar_rule_mismatch_count
+               << ",\"hiddenLyricDollarFalsePositiveCount\":" << track.hidden_lyric_dollar_false_positive_count
+               << ",\"hiddenLyricDollarFalseNegativeCount\":" << track.hidden_lyric_dollar_false_negative_count
                << ",\"authoredEmptyNativeLyricCount\":" << track.authored_empty_native_lyric_count
                << ",\"nativeLyricUnpitchedMarkerMismatchCount\":" << track.native_lyric_unpitched_marker_mismatch_count
                << ",\"nativeLyricGenerousMarkerMismatchCount\":" << track.native_lyric_generous_marker_mismatch_count
@@ -804,6 +819,14 @@ std::string format_rbmid_midi_correlation_json(const RBMidMidiCorrelationReport&
         for (std::size_t value = 0; value < track.lyric_shift_candidate_mismatch_counts.size(); ++value)
             output << (value == 0 ? "" : ",")
                    << track.lyric_shift_candidate_mismatch_counts[value];
+        output << "],\"hiddenLyricCandidateCharacterCodes\":[";
+        for (std::size_t value = 0; value < track.hidden_lyric_candidate_character_codes.size(); ++value)
+            output << (value == 0 ? "" : ",")
+                   << static_cast<unsigned>(track.hidden_lyric_candidate_character_codes[value]);
+        output << "],\"hiddenLyricCandidateMismatchCounts\":[";
+        for (std::size_t value = 0; value < track.hidden_lyric_candidate_mismatch_counts.size(); ++value)
+            output << (value == 0 ? "" : ",")
+                   << track.hidden_lyric_candidate_mismatch_counts[value];
         output << "]"
                << ",\"predictedLastNoteCount\":" << track.predicted_last_note_count
                << ",\"lastNoteRuleMismatchCount\":" << track.last_note_rule_mismatch_count

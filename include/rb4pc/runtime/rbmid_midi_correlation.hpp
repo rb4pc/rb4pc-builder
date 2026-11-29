@@ -113,6 +113,9 @@ struct RBMidVocalTrackCorrelation {
     std::size_t missing_source_lyric_generous_unpitched_count = 0;
     std::size_t missing_source_lyric_portamento_count = 0;
     std::size_t predicted_dollar_marker_count = 0;
+    std::size_t hidden_lyric_dollar_rule_mismatch_count = 0;
+    std::size_t hidden_lyric_dollar_false_positive_count = 0;
+    std::size_t hidden_lyric_dollar_false_negative_count = 0;
     std::size_t authored_empty_native_lyric_count = 0;
     std::size_t native_lyric_unpitched_marker_mismatch_count = 0;
     std::size_t native_lyric_generous_marker_mismatch_count = 0;
@@ -122,6 +125,8 @@ struct RBMidVocalTrackCorrelation {
     std::vector<std::uint8_t> distinct_authored_unknown_bytes;
     std::vector<std::uint8_t> lyric_shift_candidate_character_codes;
     std::vector<std::size_t> lyric_shift_candidate_mismatch_counts;
+    std::vector<std::uint8_t> hidden_lyric_candidate_character_codes;
+    std::vector<std::size_t> hidden_lyric_candidate_mismatch_counts;
     std::size_t predicted_last_note_count = 0;
     std::size_t last_note_rule_mismatch_count = 0;
     std::size_t last_note_rule_false_positive_count = 0;
