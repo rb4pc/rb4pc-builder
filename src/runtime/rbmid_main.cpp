@@ -46,7 +46,9 @@ int main(int argc, char* argv[]) {
                       << "\nHand-map events: " << prefix.total_hand_map_event_count
                       << "\nLeft-hand positions: " << prefix.total_left_hand_position_count
                       << "\nStrum-map events: " << prefix.total_strum_map_event_count
-                      << "\nNext section offset: " << prefix.markup_offset << '\n';
+                      << "\nMarkup records: " << prefix.total_markup_record_count
+                      << "\nMarkup pitches: " << prefix.total_markup_pitch_count
+                      << "\nNext section offset: " << prefix.vr_events_offset << '\n';
             return 0;
         }
         std::cerr << "Usage: " << argv[0] << " <input.rbmid_pc>\n"

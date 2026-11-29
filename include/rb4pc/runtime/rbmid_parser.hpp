@@ -155,6 +155,13 @@ struct RBMidHandPositionTrackSummary {
     std::int32_t maximum_position = 0;
     std::vector<std::uint8_t> distinct_unknown_bytes;
 };
+struct RBMidMarkupArraySummary {
+    std::size_t record_count = 0;
+    std::uint32_t first_tick = 0;
+    std::uint32_t last_end_tick = 0;
+    std::size_t nested_value_count = 0;
+    std::vector<std::int32_t> distinct_values;
+};
 struct RBMidStructuralPrefix {
     RBMidHeader header;
     std::vector<RBMidLyricTrackSummary> lyric_tracks;
@@ -171,6 +178,7 @@ struct RBMidStructuralPrefix {
     std::vector<RBMidMapTrackSummary> hand_map_tracks;
     std::vector<RBMidHandPositionTrackSummary> left_hand_position_tracks;
     std::vector<RBMidMapTrackSummary> strum_map_tracks;
+    std::vector<RBMidMarkupArraySummary> markup_arrays;
     std::size_t total_lyric_count = 0;
     std::size_t total_drum_lane_marker_count = 0;
     std::size_t total_drum_fill_count = 0;
@@ -186,6 +194,8 @@ struct RBMidStructuralPrefix {
     std::size_t total_hand_map_event_count = 0;
     std::size_t total_left_hand_position_count = 0;
     std::size_t total_strum_map_event_count = 0;
+    std::size_t total_markup_record_count = 0;
+    std::size_t total_markup_pitch_count = 0;
     std::uint64_t drum_fills_offset = 0;
     std::uint64_t animations_offset = 0;
     std::uint64_t pro_markers_offset = 0;
@@ -198,6 +208,7 @@ struct RBMidStructuralPrefix {
     std::uint64_t global_fields_offset = 0;
     std::uint64_t maps_offset = 0;
     std::uint64_t markup_offset = 0;
+    std::uint64_t vr_events_offset = 0;
     std::uint64_t remaining_bytes = 0;
 };
 

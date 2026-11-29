@@ -610,13 +610,59 @@ RBMidStructuralPrefix parse_rbmid_structural_prefix(const std::filesystem::path&
     }
     read_map_tracks("strum-map", result.strum_map_tracks, result.total_strum_map_event_count);
     result.markup_offset = reader.offset();
+    result.markup_arrays.reserve(6);
+    const auto read_fixed_markup = [&](const char* label, bool has_value) {
+        RBMidMarkupArraySummary summary;
+        const auto count = reader.u32();
+        const auto minimum_size = has_value ? 12U : 8U;
+        if (count > reader.remaining() / minimum_size) throw std::runtime_error(std::string("RBMID ") + label + " count exceeds remaining bounded data");
+        summary.record_count = count;
+        std::set<std::int32_t> values;
+        for (std::uint32_t index = 0; index < count; ++index) {
+            const auto start_tick = reader.u32();
+            const auto end_tick = reader.u32();
+            if (end_tick < start_tick) throw std::runtime_error(std::string("RBMID ") + label + " tick range is invalid");
+            if (index == 0) summary.first_tick = start_tick;
+            summary.last_end_tick = std::max(summary.last_end_tick, end_tick);
+            if (has_value) values.insert(reader.i32());
+        }
+        summary.distinct_values.assign(values.begin(), values.end());
+        result.total_markup_record_count += summary.record_count;
+        result.markup_arrays.push_back(std::move(summary));
+    };
+    read_fixed_markup("markup solo-notes-1", true);
+    read_fixed_markup("markup loop-1", false);
+    RBMidMarkupArraySummary chord_summary;
+    const auto chord_count = reader.u32();
+    if (chord_count > reader.remaining() / 12) throw std::runtime_error("RBMID markup chord count exceeds remaining bounded data");
+    chord_summary.record_count = chord_count;
+    std::set<std::int32_t> chord_pitches;
+    for (std::uint32_t index = 0; index < chord_count; ++index) {
+        const auto start_tick = reader.u32();
+        const auto end_tick = reader.u32();
+        if (end_tick < start_tick) throw std::runtime_error("RBMID markup chord tick range is invalid");
+        if (index == 0) chord_summary.first_tick = start_tick;
+        chord_summary.last_end_tick = std::max(chord_summary.last_end_tick, end_tick);
+        const auto pitch_count = reader.u32();
+        if (pitch_count > reader.remaining() / 4) throw std::runtime_error("RBMID markup chord pitch count exceeds remaining bounded data");
+        chord_summary.nested_value_count += pitch_count;
+        for (std::uint32_t pitch_index = 0; pitch_index < pitch_count; ++pitch_index) chord_pitches.insert(reader.i32());
+    }
+    chord_summary.distinct_values.assign(chord_pitches.begin(), chord_pitches.end());
+    result.total_markup_record_count += chord_summary.record_count;
+    result.total_markup_pitch_count += chord_summary.nested_value_count;
+    result.markup_arrays.push_back(std::move(chord_summary));
+    read_fixed_markup("markup solo-notes-2", true);
+    read_fixed_markup("markup solo-notes-3", true);
+    read_fixed_markup("markup loop-2", false);
+    result.vr_events_offset = reader.offset();
     result.remaining_bytes = reader.remaining();
     return result;
 }
 
 std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& prefix) {
     std::ostringstream output;
-    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"through-map-arrays\","
+    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"through-markup-arrays\","
            << "\n  \"format\":" << static_cast<std::uint32_t>(prefix.header.format)
            << ",\n  \"fileSize\":" << prefix.header.file_size
            << ",\n  \"lyricTrackCount\":" << prefix.lyric_tracks.size()
@@ -659,6 +705,10 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
            << ",\n  \"strumMapTrackCount\":" << prefix.strum_map_tracks.size()
            << ",\n  \"totalStrumMapEventCount\":" << prefix.total_strum_map_event_count
            << ",\n  \"markupOffset\":" << prefix.markup_offset
+           << ",\n  \"markupArrayCount\":" << prefix.markup_arrays.size()
+           << ",\n  \"totalMarkupRecordCount\":" << prefix.total_markup_record_count
+           << ",\n  \"totalMarkupPitchCount\":" << prefix.total_markup_pitch_count
+           << ",\n  \"vrEventsOffset\":" << prefix.vr_events_offset
            << ",\n  \"remainingBytes\":" << prefix.remaining_bytes
            << ",\n  \"tracks\":[";
     for (std::size_t index = 0; index < prefix.lyric_tracks.size(); ++index) {
@@ -851,6 +901,16 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
                << ",\"firstStartTime\":" << track.first_start_time << ",\"lastStartTime\":" << track.last_start_time
                << ",\"distinctMapCodes\":[";
         for (std::size_t code_index = 0; code_index < track.distinct_map_codes.size(); ++code_index) output << (code_index == 0 ? "" : ",") << track.distinct_map_codes[code_index];
+        output << "]}";
+    }
+    output << "\n  ],\n  \"markupArrays\":[";
+    static constexpr std::array<const char*, 6> markup_labels = {"soloNotes1", "loop1", "chords1", "soloNotes2", "soloNotes3", "loop2"};
+    for (std::size_t index = 0; index < prefix.markup_arrays.size(); ++index) {
+        const auto& summary = prefix.markup_arrays[index];
+        output << (index == 0 ? "\n" : ",\n") << "    {\"label\":\"" << markup_labels[index] << "\",\"recordCount\":" << summary.record_count
+               << ",\"firstTick\":" << summary.first_tick << ",\"lastEndTick\":" << summary.last_end_tick
+               << ",\"nestedValueCount\":" << summary.nested_value_count << ",\"distinctValues\":[";
+        for (std::size_t value_index = 0; value_index < summary.distinct_values.size(); ++value_index) output << (value_index == 0 ? "" : ",") << summary.distinct_values[value_index];
         output << "]}";
     }
     output << "\n  ]\n}\n";

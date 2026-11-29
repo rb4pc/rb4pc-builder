@@ -584,6 +584,27 @@ int main() {
     append_u32(rbmid_prefix_bytes, 1);
     append_u32(rbmid_prefix_bytes, 0x40e00000U);
     append_u32(rbmid_prefix_bytes, 5);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 100);
+    append_u32(rbmid_prefix_bytes, 110);
+    append_u32(rbmid_prefix_bytes, 0xfffffffeU);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 120);
+    append_u32(rbmid_prefix_bytes, 130);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 140);
+    append_u32(rbmid_prefix_bytes, 150);
+    append_u32(rbmid_prefix_bytes, 2);
+    append_u32(rbmid_prefix_bytes, 60);
+    append_u32(rbmid_prefix_bytes, 64);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 160);
+    append_u32(rbmid_prefix_bytes, 170);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 0);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 180);
+    append_u32(rbmid_prefix_bytes, 190);
     append_u32(rbmid_prefix_bytes, 0x12345678U);
     write_file(rbmid_prefix_path, std::string(rbmid_prefix_bytes.begin(), rbmid_prefix_bytes.end()));
     std::vector<unsigned char> synthetic_mogg;
@@ -1023,8 +1044,15 @@ int main() {
                          rbmid_prefix.strum_map_tracks.size() == 1 &&
                          rbmid_prefix.total_strum_map_event_count == 1 &&
                          rbmid_prefix.strum_map_tracks[0].distinct_map_codes == std::vector<std::int32_t>({5}) &&
+                         rbmid_prefix.markup_arrays.size() == 6 &&
+                         rbmid_prefix.total_markup_record_count == 5 &&
+                         rbmid_prefix.total_markup_pitch_count == 2 &&
+                         rbmid_prefix.markup_arrays[0].distinct_values == std::vector<std::int32_t>({-2}) &&
+                         rbmid_prefix.markup_arrays[2].nested_value_count == 2 &&
+                         rbmid_prefix.markup_arrays[2].distinct_values == std::vector<std::int32_t>({60, 64}) &&
+                         rbmid_prefix.markup_arrays[4].record_count == 0 &&
                          rbmid_prefix.remaining_bytes == 4 &&
-                         rbmid_prefix_json.find("\"scope\":\"through-map-arrays\"") != std::string::npos,
+                         rbmid_prefix_json.find("\"scope\":\"through-markup-arrays\"") != std::string::npos,
                      "RBMID structural-prefix parse mismatch");
     passed &= expect(imported_five_fret.track_name == "Test" && imported_five_fret.chart.chords.size() == 1 &&
                          imported_five_fret.chart.chords[0].start_seconds == 0.0 &&
