@@ -925,7 +925,37 @@ int main() {
         {0, 60, 100, 50, 60}, {0, 72, 100, 60, 70},
         {0, 84, 100, 70, 80}, {0, 96, 100, 80, 90}};
     correlation_midi_fixture.tracks.push_back(correlation_drum_fixture);
-    const auto rbmid_midi_correlation = rb4pc::runtime::correlate_rbmid_instruments(
+    rb4pc::runtime::RBMidVocalTrackSummary rbmid_vocal_fixture;
+    rb4pc::runtime::RBMidVocalNote rbmid_vocal_first;
+    rbmid_vocal_first.midi_note = 60;
+    rbmid_vocal_first.midi_note_two = 60;
+    rbmid_vocal_first.start_tick = 100;
+    rbmid_vocal_first.length_ticks = 20;
+    rbmid_vocal_first.lyric = "la";
+    rbmid_vocal_first.show_lyric = true;
+    rb4pc::runtime::RBMidVocalNote rbmid_vocal_portamento;
+    rbmid_vocal_portamento.midi_note = 60;
+    rbmid_vocal_portamento.midi_note_two = 62;
+    rbmid_vocal_portamento.start_tick = 120;
+    rbmid_vocal_portamento.length_ticks = 20;
+    rbmid_vocal_portamento.portamento = true;
+    rbmid_vocal_portamento.show_lyric = true;
+    rb4pc::runtime::RBMidVocalNote rbmid_vocal_second;
+    rbmid_vocal_second.midi_note = 62;
+    rbmid_vocal_second.midi_note_two = 62;
+    rbmid_vocal_second.start_tick = 140;
+    rbmid_vocal_second.length_ticks = 20;
+    rbmid_vocal_second.lyric = "+";
+    rbmid_vocal_second.show_lyric = true;
+    rbmid_vocal_fixture.notes = {
+        rbmid_vocal_first, rbmid_vocal_portamento, rbmid_vocal_second};
+    rbmid_midi_fixture.vocal_tracks.push_back(rbmid_vocal_fixture);
+    rb4pc::runtime::MidiTrackSummary correlation_vocal_fixture;
+    correlation_vocal_fixture.name = "PART VOCALS";
+    correlation_vocal_fixture.notes = {
+        {0, 60, 100, 100, 120, 0}, {0, 62, 100, 140, 160, 1}};
+    correlation_vocal_fixture.text_events = {{140, 5, "+"}};
+    correlation_midi_fixture.tracks.push_back(correlation_vocal_fixture);    const auto rbmid_midi_correlation = rb4pc::runtime::correlate_rbmid_instruments(
         rbmid_midi_fixture, correlation_midi_fixture);
     const auto rbmid_midi_correlation_json =
         rb4pc::runtime::format_rbmid_midi_correlation_json(rbmid_midi_correlation);
@@ -1254,7 +1284,20 @@ int main() {
                          rbmid_midi_correlation.instrument_tracks[1].drum_tick_group_count == 4 &&
                          rbmid_midi_correlation.instrument_tracks[1].drum_tick_group_content_mismatch_count == 0 &&
                          rbmid_midi_correlation.instrument_tracks[1].drum_cymbal_rule_mismatch_count == 0 &&
-                         rbmid_midi_correlation_json.find("\"scope\":\"rbmid-midi-instrument-correlation\"") != std::string::npos,
+                         rbmid_midi_correlation.eligible_vocal_track_count == 1 &&
+                         rbmid_midi_correlation.paired_vocal_track_count == 1 &&
+                         rbmid_midi_correlation.unpaired_vocal_track_count == 0 &&
+                         rbmid_midi_correlation.exact_vocal_track_count == 1 &&
+                         rbmid_midi_correlation.vocal_tracks.size() == 1 &&
+                         rbmid_midi_correlation.vocal_tracks[0].exact_count_match &&
+                         rbmid_midi_correlation.vocal_tracks[0].exact_geometry_match &&
+                         rbmid_midi_correlation.vocal_tracks[0].unordered_exact_tuple_match_count == 2 &&
+                         rbmid_midi_correlation.vocal_tracks[0].unmatched_portamento_count == 1 &&
+                         rbmid_midi_correlation.vocal_tracks[0].portamento_endpoint_pair_count == 1 &&
+                         rbmid_midi_correlation.vocal_tracks[0].source_plus_predicted_pair_count == 1 &&
+                         rbmid_midi_correlation.vocal_tracks[0].source_plus_false_positive_count == 0 &&
+                         rbmid_midi_correlation.vocal_tracks[0].portamento_without_source_plus_lyric_count == 0 &&
+                         rbmid_midi_correlation_json.find("\"scope\":\"rbmid-midi-correlation\"") != std::string::npos,
                      "RBMID structural-prefix parse mismatch");
     passed &= expect(imported_five_fret.track_name == "Test" && imported_five_fret.chart.chords.size() == 1 &&
                          imported_five_fret.chart.chords[0].start_seconds == 0.0 &&

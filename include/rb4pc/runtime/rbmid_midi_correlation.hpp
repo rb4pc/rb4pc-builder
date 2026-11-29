@@ -48,6 +48,55 @@ struct RBMidInstrumentTrackCorrelation {
     std::vector<std::size_t> literal_257_per_lane;
     std::size_t lane_mismatch_count = 0;
 };
+struct RBMidVocalTrackCorrelation {
+    std::string track_name;
+    std::size_t rbmid_vocal_index = 0;
+    std::size_t midi_track_index = 0;
+    std::size_t rbmid_note_count = 0;
+    std::size_t midi_note_count = 0;
+    std::size_t compared_note_count = 0;
+    std::size_t exact_note_count = 0;
+    std::size_t unordered_exact_tuple_match_count = 0;
+    std::size_t unordered_all_midi_exact_tuple_match_count = 0;
+    std::vector<std::int32_t> unmatched_rbmid_pitches;
+    std::vector<std::size_t> unmatched_rbmid_pitch_counts;
+    std::size_t unmatched_empty_lyric_count = 0;
+    std::size_t unmatched_hidden_lyric_count = 0;
+    std::size_t unmatched_unpitched_count = 0;
+    std::size_t unmatched_generous_unpitched_count = 0;
+    std::size_t unmatched_range_divider_count = 0;
+    std::size_t unmatched_portamento_count = 0;
+    std::size_t unmatched_lyric_shift_count = 0;
+    std::size_t unmatched_last_note_count = 0;
+    std::size_t unmatched_second_pitch_difference_count = 0;
+    std::size_t portamento_start_at_midi_end_first_pitch_count = 0;
+    std::size_t portamento_end_at_midi_start_second_pitch_count = 0;
+    std::size_t portamento_endpoint_pair_count = 0;
+    std::size_t portamento_start_at_midi_start_first_pitch_count = 0;
+    std::size_t portamento_end_at_midi_end_second_pitch_count = 0;
+    std::size_t adjacent_midi_pair_count = 0;
+    std::size_t adjacent_midi_nonoverlap_pair_count = 0;
+    std::size_t adjacent_midi_different_pitch_pair_count = 0;
+    std::size_t adjacent_pair_exact_portamento_count = 0;
+    std::uint64_t minimum_portamento_gap_ticks = 0;
+    std::uint64_t maximum_portamento_gap_ticks = 0;
+    std::size_t midi_plus_lyric_count = 0;
+    std::size_t plus_lyric_exact_portamento_count = 0;
+    std::size_t portamento_without_plus_lyric_count = 0;
+    std::size_t source_plus_lyric_exact_portamento_count = 0;
+    std::size_t portamento_without_source_plus_lyric_count = 0;
+    std::size_t source_plus_predicted_pair_count = 0;
+    std::size_t source_plus_false_positive_count = 0;
+    std::size_t unordered_tick_pitch_match_count = 0;
+    std::size_t midi_total_note_count = 0;
+    std::size_t midi_phrase_marker_count = 0;
+    std::size_t midi_percussion_note_count = 0;
+    std::size_t start_tick_mismatch_count = 0;
+    std::size_t length_mismatch_count = 0;
+    std::size_t pitch_mismatch_count = 0;
+    bool exact_count_match = false;
+    bool exact_geometry_match = false;
+};
 struct RBMidMidiCorrelationReport {
     std::size_t eligible_rbmid_track_count = 0;
     std::size_t paired_track_count = 0;
@@ -55,6 +104,12 @@ struct RBMidMidiCorrelationReport {
     std::size_t exact_geometry_track_count = 0;
     std::size_t compared_geometry_count = 0;
     std::vector<RBMidInstrumentTrackCorrelation> instrument_tracks;
+    std::size_t eligible_vocal_track_count = 0;
+    std::size_t paired_vocal_track_count = 0;
+    std::size_t unpaired_vocal_track_count = 0;
+    std::size_t unpaired_nonempty_vocal_track_count = 0;
+    std::size_t exact_vocal_track_count = 0;
+    std::vector<RBMidVocalTrackCorrelation> vocal_tracks;
 };
 
 [[nodiscard]] RBMidMidiCorrelationReport correlate_rbmid_instruments(
