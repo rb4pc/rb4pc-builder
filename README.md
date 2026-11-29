@@ -201,17 +201,17 @@ These two formats remain read-only research targets. The general `rbsong` report
 ### 12. Inspect the native RBMID prefix
 
 The read-only RBMID probe recognizes raw RB4/RBVR containers and now validates
-the complete format-and-lyrics prefix before reporting the exact start of the
-next section:
+the format, lyrics, and drum-fill sections before reporting the exact start of
+the animation section:
 
 ```text
 rb4pc-rbmid-probe <input.rbmid_pc>
 rb4pc-rbmid-probe <input.rbmid_pc> --inspect-prefix <report.json>
 ```
 
-The current 68-file readable RBVR corpus passes this bounded prefix parser.
+The current 68-file readable RBVR corpus passes the lyrics and drum-fill parser.
 Deeper chart sections remain under investigation; the tool does not modify or
-convert native RBMID files. See [RBMID structural-prefix evidence](docs/formats/rbmid-structural-prefix.md).
+convert native RBMID files. See [RBMID structural-prefix evidence](docs/formats/rbmid-structural-prefix.md) and [drum-fill evidence](docs/formats/rbmid-drum-fills.md).
 
 ### 13. Generate a metadata catalog
 

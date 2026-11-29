@@ -3,8 +3,8 @@
 The canonical project artwork is stored in `assets/branding` with concise,
 stable names. `logo1.png` through `logo4.png` preserve the four logo variants;
 `logo4.png` is the banner shown at the top of the repository README. `icon.png`
-is the current project/repository icon, while `icon1.png` and `icon2.png`
-preserve the earlier iterations.
+is the sole project/repository icon PNG; obsolete icon iterations are not kept in
+the repository.
 
 The repository README and the Builder GUI both use `logo4.png`, keeping the
 project identity consistent across GitHub and the native application.

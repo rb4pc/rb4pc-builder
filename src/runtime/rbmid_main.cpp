@@ -23,7 +23,8 @@ int main(int argc, char* argv[]) {
             std::cout << "RBMID prefix report: " << output_path.string()
                       << "\nLyric tracks: " << prefix.lyric_tracks.size()
                       << "\nLyrics: " << prefix.total_lyric_count
-                      << "\nNext section offset: " << prefix.drum_fills_offset << '\n';
+                      << "\nDrum-fill tracks: " << prefix.drum_fill_tracks.size()
+                      << "\nNext section offset: " << prefix.animations_offset << '\n';
             return 0;
         }
         std::cerr << "Usage: " << argv[0] << " <input.rbmid_pc>\n"

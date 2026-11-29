@@ -456,6 +456,14 @@ int main() {
     append_u32(rbmid_prefix_bytes, 0xffffffffU);
     append_u32(rbmid_prefix_bytes, 2);
     rbmid_prefix_bytes.push_back(3);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 100);
+    append_u32(rbmid_prefix_bytes, 31);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 120);
+    append_u32(rbmid_prefix_bytes, 240);
+    rbmid_prefix_bytes.push_back(1);
     append_u32(rbmid_prefix_bytes, 0);
     write_file(rbmid_prefix_path, std::string(rbmid_prefix_bytes.begin(), rbmid_prefix_bytes.end()));
     std::vector<unsigned char> synthetic_mogg;
@@ -797,8 +805,14 @@ int main() {
                          rbmid_prefix.lyric_tracks[0].unknown_one == -1 &&
                          rbmid_prefix.lyric_tracks[0].unknown_two == 2 &&
                          rbmid_prefix.lyric_tracks[0].unknown_three == 3 &&
+                         rbmid_prefix.drum_fill_tracks.size() == 1 &&
+                         rbmid_prefix.total_drum_lane_marker_count == 1 &&
+                         rbmid_prefix.total_drum_fill_count == 1 &&
+                         rbmid_prefix.total_big_rock_ending_count == 1 &&
+                         rbmid_prefix.drum_fill_tracks[0].first_tick == 100 &&
+                         rbmid_prefix.drum_fill_tracks[0].last_tick == 240 &&
                          rbmid_prefix.remaining_bytes == 4 &&
-                         rbmid_prefix_json.find("\"scope\":\"format-and-lyrics-prefix\"") != std::string::npos,
+                         rbmid_prefix_json.find("\"scope\":\"format-lyrics-and-drum-fills\"") != std::string::npos,
                      "RBMID structural-prefix parse mismatch");
     passed &= expect(imported_five_fret.track_name == "Test" && imported_five_fret.chart.chords.size() == 1 &&
                          imported_five_fret.chart.chords[0].start_seconds == 0.0 &&

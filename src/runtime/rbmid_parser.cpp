@@ -1,5 +1,6 @@
 #include "rb4pc/runtime/rbmid_parser.hpp"
 
+#include <algorithm>
 #include <array>
 #include <fstream>
 #include <iomanip>
@@ -135,18 +136,56 @@ RBMidStructuralPrefix parse_rbmid_structural_prefix(const std::filesystem::path&
         result.lyric_tracks.push_back(std::move(track));
     }
     result.drum_fills_offset = reader.offset();
+    const auto drum_track_count = reader.u32();
+    if (drum_track_count > track_count) throw std::runtime_error("RBMID drum-fill track count exceeds lyric track count");
+    result.drum_fill_tracks.reserve(drum_track_count);
+    for (std::uint32_t track_index = 0; track_index < drum_track_count; ++track_index) {
+        RBMidDrumFillTrackSummary track;
+        const auto lane_count = reader.u32();
+        if (lane_count > reader.remaining() / 8) throw std::runtime_error("RBMID drum lane-marker count exceeds remaining bounded data");
+        track.lane_marker_count = lane_count;
+        for (std::uint32_t lane_index = 0; lane_index < lane_count; ++lane_index) {
+            const auto tick = reader.u32();
+            (void)reader.u32();
+            if (lane_index == 0) track.first_tick = tick;
+            track.last_tick = tick;
+        }
+        const auto fill_count = reader.u32();
+        if (fill_count > reader.remaining() / 9) throw std::runtime_error("RBMID drum-fill count exceeds remaining bounded data");
+        track.fill_count = fill_count;
+        for (std::uint32_t fill_index = 0; fill_index < fill_count; ++fill_index) {
+            const auto start_tick = reader.u32();
+            const auto end_tick = reader.u32();
+            const auto is_big_rock_ending = reader.byte();
+            if (is_big_rock_ending > 1) throw std::runtime_error("RBMID drum-fill BRE flag is not boolean");
+            if (end_tick < start_tick) throw std::runtime_error("RBMID drum-fill end tick precedes start tick");
+            if (track.lane_marker_count == 0 && fill_index == 0) track.first_tick = start_tick;
+            track.last_tick = std::max(track.last_tick, end_tick);
+            track.big_rock_ending_count += is_big_rock_ending;
+        }
+        result.total_drum_lane_marker_count += track.lane_marker_count;
+        result.total_drum_fill_count += track.fill_count;
+        result.total_big_rock_ending_count += track.big_rock_ending_count;
+        result.drum_fill_tracks.push_back(track);
+    }
+    result.animations_offset = reader.offset();
     result.remaining_bytes = reader.remaining();
     return result;
 }
 
 std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& prefix) {
     std::ostringstream output;
-    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"format-and-lyrics-prefix\","
+    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"format-lyrics-and-drum-fills\","
            << "\n  \"format\":" << static_cast<std::uint32_t>(prefix.header.format)
            << ",\n  \"fileSize\":" << prefix.header.file_size
            << ",\n  \"lyricTrackCount\":" << prefix.lyric_tracks.size()
            << ",\n  \"totalLyricCount\":" << prefix.total_lyric_count
            << ",\n  \"drumFillsOffset\":" << prefix.drum_fills_offset
+           << ",\n  \"drumFillTrackCount\":" << prefix.drum_fill_tracks.size()
+           << ",\n  \"totalDrumLaneMarkerCount\":" << prefix.total_drum_lane_marker_count
+           << ",\n  \"totalDrumFillCount\":" << prefix.total_drum_fill_count
+           << ",\n  \"totalBigRockEndingCount\":" << prefix.total_big_rock_ending_count
+           << ",\n  \"animationsOffset\":" << prefix.animations_offset
            << ",\n  \"remainingBytes\":" << prefix.remaining_bytes
            << ",\n  \"tracks\":[";
     for (std::size_t index = 0; index < prefix.lyric_tracks.size(); ++index) {
@@ -159,6 +198,16 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
                << ",\"unknownOne\":" << track.unknown_one
                << ",\"unknownTwo\":" << track.unknown_two
                << ",\"unknownThree\":" << static_cast<unsigned int>(track.unknown_three) << '}';
+    }
+    output << "\n  ],\n  \"drumFillTracks\":[";
+    for (std::size_t index = 0; index < prefix.drum_fill_tracks.size(); ++index) {
+        const auto& track = prefix.drum_fill_tracks[index];
+        output << (index == 0 ? "\n" : ",\n")
+               << "    {\"laneMarkerCount\":" << track.lane_marker_count
+               << ",\"fillCount\":" << track.fill_count
+               << ",\"firstTick\":" << track.first_tick
+               << ",\"lastTick\":" << track.last_tick
+               << ",\"bigRockEndingCount\":" << track.big_rock_ending_count << '}';
     }
     output << "\n  ]\n}\n";
     return output.str();
