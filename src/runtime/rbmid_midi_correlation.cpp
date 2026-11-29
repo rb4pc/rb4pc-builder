@@ -276,6 +276,35 @@ RBMidMidiCorrelationReport correlate_rbmid_instruments(
                 note.key == 96 || note.key == 97 ? 1U : 0U;
         }
         correlation.midi_note_count = midi_notes.size();
+        correlation.rbmid_percussion_tick_count =
+            rbmid.vocal_tracks[vocal_index].percussion_ticks.size();
+        std::map<std::uint64_t, std::size_t> note_96_ticks;
+        std::map<std::uint64_t, std::size_t> note_97_ticks;
+        for (const auto& note : midi_iterator->notes) {
+            if (note.key == 96) {
+                ++correlation.midi_note_96_count;
+                ++note_96_ticks[note.start_tick];
+            } else if (note.key == 97) {
+                ++correlation.midi_note_97_count;
+                ++note_97_ticks[note.start_tick];
+            }
+        }
+        const auto match_percussion_ticks = [](const std::vector<std::uint32_t>& rbmid_ticks,
+                                                auto midi_ticks) {
+            std::size_t matches = 0;
+            for (const auto tick : rbmid_ticks) {
+                auto iterator = midi_ticks.find(tick);
+                if (iterator != midi_ticks.end() && iterator->second != 0) {
+                    ++matches;
+                    --iterator->second;
+                }
+            }
+            return matches;
+        };
+        correlation.percussion_tick_note_96_match_count = match_percussion_ticks(
+            rbmid.vocal_tracks[vocal_index].percussion_ticks, note_96_ticks);
+        correlation.percussion_tick_note_97_match_count = match_percussion_ticks(
+            rbmid.vocal_tracks[vocal_index].percussion_ticks, note_97_ticks);
         correlation.exact_count_match =
             correlation.rbmid_note_count == correlation.midi_note_count;
         correlation.compared_note_count = std::min(
@@ -553,6 +582,11 @@ std::string format_rbmid_midi_correlation_json(const RBMidMidiCorrelationReport&
                << ",\"midiTotalNoteCount\":" << track.midi_total_note_count
                << ",\"midiPhraseMarkerCount\":" << track.midi_phrase_marker_count
                << ",\"midiPercussionNoteCount\":" << track.midi_percussion_note_count
+               << ",\"rbmidPercussionTickCount\":" << track.rbmid_percussion_tick_count
+               << ",\"midiNote96Count\":" << track.midi_note_96_count
+               << ",\"midiNote97Count\":" << track.midi_note_97_count
+               << ",\"percussionTickNote96MatchCount\":" << track.percussion_tick_note_96_match_count
+               << ",\"percussionTickNote97MatchCount\":" << track.percussion_tick_note_97_match_count
                << ",\"unmatchedRbmidPitches\":[";
         for (std::size_t value = 0; value < track.unmatched_rbmid_pitches.size(); ++value)
             output << (value == 0 ? "" : ",") << track.unmatched_rbmid_pitches[value];

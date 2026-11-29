@@ -91,6 +91,11 @@ struct RBMidVocalTrackCorrelation {
     std::size_t midi_total_note_count = 0;
     std::size_t midi_phrase_marker_count = 0;
     std::size_t midi_percussion_note_count = 0;
+    std::size_t rbmid_percussion_tick_count = 0;
+    std::size_t midi_note_96_count = 0;
+    std::size_t midi_note_97_count = 0;
+    std::size_t percussion_tick_note_96_match_count = 0;
+    std::size_t percussion_tick_note_97_match_count = 0;
     std::size_t start_tick_mismatch_count = 0;
     std::size_t length_mismatch_count = 0;
     std::size_t pitch_mismatch_count = 0;

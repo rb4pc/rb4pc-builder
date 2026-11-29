@@ -949,11 +949,13 @@ int main() {
     rbmid_vocal_second.show_lyric = true;
     rbmid_vocal_fixture.notes = {
         rbmid_vocal_first, rbmid_vocal_portamento, rbmid_vocal_second};
+    rbmid_vocal_fixture.percussion_ticks = {180};
     rbmid_midi_fixture.vocal_tracks.push_back(rbmid_vocal_fixture);
     rb4pc::runtime::MidiTrackSummary correlation_vocal_fixture;
     correlation_vocal_fixture.name = "PART VOCALS";
     correlation_vocal_fixture.notes = {
-        {0, 60, 100, 100, 120, 0}, {0, 62, 100, 140, 160, 1}};
+        {0, 60, 100, 100, 120, 0}, {0, 62, 100, 140, 160, 1},
+        {0, 96, 100, 180, 190, 2}};
     correlation_vocal_fixture.text_events = {{140, 5, "+"}};
     correlation_midi_fixture.tracks.push_back(correlation_vocal_fixture);    const auto rbmid_midi_correlation = rb4pc::runtime::correlate_rbmid_instruments(
         rbmid_midi_fixture, correlation_midi_fixture);
@@ -1293,6 +1295,11 @@ int main() {
                          rbmid_midi_correlation.vocal_tracks[0].exact_geometry_match &&
                          rbmid_midi_correlation.vocal_tracks[0].unordered_exact_tuple_match_count == 2 &&
                          rbmid_midi_correlation.vocal_tracks[0].unmatched_portamento_count == 1 &&
+                         rbmid_midi_correlation.vocal_tracks[0].rbmid_percussion_tick_count == 1 &&
+                         rbmid_midi_correlation.vocal_tracks[0].midi_note_96_count == 1 &&
+                         rbmid_midi_correlation.vocal_tracks[0].midi_note_97_count == 0 &&
+                         rbmid_midi_correlation.vocal_tracks[0].percussion_tick_note_96_match_count == 1 &&
+                         rbmid_midi_correlation.vocal_tracks[0].percussion_tick_note_97_match_count == 0 &&
                          rbmid_midi_correlation.vocal_tracks[0].portamento_endpoint_pair_count == 1 &&
                          rbmid_midi_correlation.vocal_tracks[0].source_plus_predicted_pair_count == 1 &&
                          rbmid_midi_correlation.vocal_tracks[0].source_plus_false_positive_count == 0 &&
