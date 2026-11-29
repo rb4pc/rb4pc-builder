@@ -84,6 +84,11 @@ struct RBMidDrumMixTrackSummary {
     std::vector<std::uint32_t> events_per_difficulty;
 };
 
+struct RBMidGemGeometry {
+    std::uint32_t start_tick = 0;
+    std::uint16_t length_ticks = 0;
+    std::uint32_t lanes = 0;
+};
 struct RBMidGemTrackSummary {
     std::size_t difficulty_count = 0;
     std::size_t gem_count = 0;
@@ -96,6 +101,7 @@ struct RBMidGemTrackSummary {
     std::int32_t hopo_threshold = 0;
     std::vector<std::uint32_t> difficulty_unknown_words;
     std::vector<std::uint32_t> gems_per_difficulty;
+    std::vector<std::vector<RBMidGemGeometry>> geometry_per_difficulty;
 };
 
 struct RBMidSectionTrackSummary {

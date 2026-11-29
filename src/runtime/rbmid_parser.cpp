@@ -360,6 +360,8 @@ RBMidStructuralPrefix parse_rbmid_structural_prefix(const std::filesystem::path&
             const auto gem_count = reader.u32();
             if (gem_count > reader.remaining() / 22) throw std::runtime_error("RBMID gem count exceeds remaining bounded data");
             track.gems_per_difficulty.push_back(gem_count);
+            track.geometry_per_difficulty.emplace_back();
+            track.geometry_per_difficulty.back().reserve(gem_count);
             for (std::uint32_t gem_index = 0; gem_index < gem_count; ++gem_index) {
                 const auto start_millis = reader.f32();
                 const auto start_tick = reader.u32();
@@ -369,6 +371,7 @@ RBMidStructuralPrefix parse_rbmid_structural_prefix(const std::filesystem::path&
                 const auto is_hopo = reader.byte();
                 const auto no_tail = reader.byte();
                 const auto pro_cymbal = reader.u32();
+                track.geometry_per_difficulty.back().push_back({start_tick, length_ticks, lanes});
                 if (!std::isfinite(start_millis)) throw std::runtime_error("RBMID gem start time is not finite");
                 if (is_hopo > 1 || no_tail > 1) throw std::runtime_error("RBMID gem boolean field is not boolean");
                 if (!has_gem) track.first_tick = start_tick;

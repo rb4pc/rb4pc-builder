@@ -1,4 +1,5 @@
 #include "rb4pc/runtime/rbmid_parser.hpp"
+#include "rb4pc/runtime/rbmid_midi_correlation.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -11,6 +12,23 @@ int main(int argc, char* argv[]) {
             const auto header = rb4pc::runtime::parse_rbmid_header(argv[1]);
             const auto format = header.format == rb4pc::runtime::RBMidFormat::rb4 ? "RB4" : "RBVR";
             std::cout << "RBMID size: " << header.file_size << " bytes\nFormat: " << format << '\n';
+            return 0;
+        }
+        if (argc == 5 && std::string(argv[2]) == "--correlate-midi") {
+            const std::filesystem::path output_path = argv[4];
+            if (std::filesystem::exists(output_path)) throw std::runtime_error("RBMID/MIDI correlation report already exists");
+            const auto structure = rb4pc::runtime::parse_rbmid_structural_prefix(argv[1]);
+            const auto midi = rb4pc::runtime::parse_standard_midi(argv[3]);
+            const auto report = rb4pc::runtime::correlate_rbmid_five_fret(structure, midi);
+            std::ofstream output(output_path, std::ios::binary);
+            output << rb4pc::runtime::format_rbmid_midi_correlation_json(report);
+            if (!output) throw std::runtime_error("could not write RBMID/MIDI correlation report");
+            std::cout << "RBMID/MIDI five-fret correlation report: " << output_path.string()
+                      << "\nEligible RBMID tracks: " << report.eligible_rbmid_track_count
+                      << "\nPaired tracks: " << report.paired_track_count
+                      << "\nExact tracks: " << report.exact_track_count
+                      << "\nExact geometry tracks: " << report.exact_geometry_track_count
+                      << "\nCompared gem/chord geometry: " << report.compared_geometry_count << '\n';
             return 0;
         }
         if (argc == 4 && std::string(argv[2]) == "--inspect-semantics") {
@@ -75,7 +93,8 @@ int main(int argc, char* argv[]) {
         }
         std::cerr << "Usage: " << argv[0] << " <input.rbmid_pc>\n"
                   << "   or: " << argv[0] << " <input.rbmid_pc> --inspect-structure <report.json>\n"
-                  << "   or: " << argv[0] << " <input.rbmid_pc> --inspect-semantics <report.json>\n";
+                  << "   or: " << argv[0] << " <input.rbmid_pc> --inspect-semantics <report.json>\n"
+                  << "   or: " << argv[0] << " <input.rbmid_pc> --correlate-midi <notes.mid> <report.json>\n";
         return 2;
     } catch (const std::exception& error) {
         std::cerr << "rb4pc-rbmid-probe: " << error.what() << '\n';

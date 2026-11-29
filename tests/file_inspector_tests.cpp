@@ -27,6 +27,7 @@
 #include "rb4pc/runtime/shell_render.hpp"
 #include "rb4pc/runtime/midi_parser.hpp"
 #include "rb4pc/runtime/rbmid_parser.hpp"
+#include "rb4pc/runtime/rbmid_midi_correlation.hpp"
 #include "rb4pc/runtime/venue_timeline.hpp"
 #include "rb4pc/runtime/five_fret_import.hpp"
 #include "rb4pc/runtime/mogg_parser.hpp"
@@ -896,6 +897,24 @@ int main() {
     const auto rbmid_prefix_json = rb4pc::runtime::format_rbmid_structural_prefix_json(rbmid_prefix);
     const auto rbmid_semantics = rb4pc::runtime::audit_rbmid_semantics(rbmid_prefix);
     const auto rbmid_semantics_json = rb4pc::runtime::format_rbmid_semantic_audit_json(rbmid_prefix, rbmid_semantics);
+    rb4pc::runtime::RBMidStructuralPrefix rbmid_midi_fixture;
+    rbmid_midi_fixture.lyric_tracks.push_back({"PART GUITAR"});
+    rb4pc::runtime::RBMidGemTrackSummary rbmid_gem_fixture;
+    rbmid_gem_fixture.gems_per_difficulty = {1, 1, 1, 1};
+    rbmid_gem_fixture.geometry_per_difficulty = {
+        {{10, 10, 1}}, {{20, 10, 1}}, {{30, 10, 1}}, {{40, 10, 1}}};
+    rbmid_midi_fixture.gem_tracks.push_back(rbmid_gem_fixture);
+    rb4pc::runtime::MidiFileSummary correlation_midi_fixture;
+    rb4pc::runtime::MidiTrackSummary correlation_track_fixture;
+    correlation_track_fixture.name = "PART GUITAR";
+    correlation_track_fixture.notes = {
+        {0, 60, 100, 10, 20}, {0, 72, 100, 20, 30},
+        {0, 84, 100, 30, 40}, {0, 96, 100, 40, 50}};
+    correlation_midi_fixture.tracks.push_back(correlation_track_fixture);
+    const auto rbmid_midi_correlation = rb4pc::runtime::correlate_rbmid_five_fret(
+        rbmid_midi_fixture, correlation_midi_fixture);
+    const auto rbmid_midi_correlation_json =
+        rb4pc::runtime::format_rbmid_midi_correlation_json(rbmid_midi_correlation);
     const auto mogg_header = rb4pc::runtime::parse_mogg_header(mogg_path);
     const auto vorbis_info = rb4pc::runtime::inspect_ogg_vorbis(mogg_path, mogg_header.ogg_offset);
     const auto mogg_mix = rb4pc::runtime::parse_mogg_mix_metadata(mogg_mix_path, 2);
@@ -1175,7 +1194,23 @@ int main() {
                          rbmid_semantics.final_tick_minus_global_event == -700 &&
                          rbmid_semantics.final_tick_minus_embedded_track == 100 &&
                          rbmid_semantics.measure_minus_downbeat_count == 1 &&
-                         rbmid_semantics_json.find("\"scope\":\"rbmid-semantic-baseline\"") != std::string::npos,
+                         rbmid_semantics_json.find("\"scope\":\"rbmid-semantic-baseline\"") != std::string::npos &&
+                         rbmid_midi_correlation.eligible_rbmid_track_count == 1 &&
+                         rbmid_midi_correlation.paired_track_count == 1 &&
+                         rbmid_midi_correlation.exact_track_count == 1 &&
+                         rbmid_midi_correlation.exact_geometry_track_count == 1 &&
+                         rbmid_midi_correlation.compared_geometry_count == 4 &&
+                         rbmid_midi_correlation.five_fret_tracks[0].exact_count_match &&
+                         rbmid_midi_correlation.five_fret_tracks[0].exact_geometry_match &&
+                         rbmid_midi_correlation.five_fret_tracks[0].exact_geometry_event_count == 4 &&
+                         rbmid_midi_correlation.five_fret_tracks[0].start_tick_mismatch_count == 0 &&
+                         rbmid_midi_correlation.five_fret_tracks[0].length_mismatch_count == 0 &&
+                         rbmid_midi_correlation.five_fret_tracks[0].lane_mismatch_count == 0 &&
+                         rbmid_midi_correlation.five_fret_tracks[0].rbmid_gem_counts ==
+                             std::vector<std::size_t>({1, 1, 1, 1}) &&
+                         rbmid_midi_correlation.five_fret_tracks[0].midi_chord_counts ==
+                             std::vector<std::size_t>({1, 1, 1, 1}) &&
+                         rbmid_midi_correlation_json.find("\"scope\":\"rbmid-midi-five-fret-correlation\"") != std::string::npos,
                      "RBMID structural-prefix parse mismatch");
     passed &= expect(imported_five_fret.track_name == "Test" && imported_five_fret.chart.chords.size() == 1 &&
                          imported_five_fret.chart.chords[0].start_seconds == 0.0 &&

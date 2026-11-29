@@ -1,0 +1,41 @@
+#pragma once
+
+#include "rb4pc/runtime/midi_parser.hpp"
+#include "rb4pc/runtime/rbmid_parser.hpp"
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+namespace rb4pc::runtime {
+
+struct RBMidFiveFretTrackCorrelation {
+    std::string track_name;
+    std::size_t rbmid_track_index = 0;
+    std::size_t midi_track_index = 0;
+    std::vector<std::size_t> rbmid_gem_counts;
+    std::vector<std::size_t> midi_chord_counts;
+    bool exact_count_match = false;
+    bool exact_geometry_match = false;
+    std::size_t compared_geometry_count = 0;
+    std::size_t exact_geometry_event_count = 0;
+    std::size_t start_tick_mismatch_count = 0;
+    std::size_t length_mismatch_count = 0;
+    std::size_t lane_mismatch_count = 0;
+};
+
+struct RBMidMidiCorrelationReport {
+    std::size_t eligible_rbmid_track_count = 0;
+    std::size_t paired_track_count = 0;
+    std::size_t exact_track_count = 0;
+    std::size_t exact_geometry_track_count = 0;
+    std::size_t compared_geometry_count = 0;
+    std::vector<RBMidFiveFretTrackCorrelation> five_fret_tracks;
+};
+
+[[nodiscard]] RBMidMidiCorrelationReport correlate_rbmid_five_fret(
+    const RBMidStructuralPrefix& rbmid, const MidiFileSummary& midi);
+[[nodiscard]] std::string format_rbmid_midi_correlation_json(
+    const RBMidMidiCorrelationReport& report);
+
+} // namespace rb4pc::runtime
