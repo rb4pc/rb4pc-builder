@@ -93,6 +93,7 @@ struct RBMidGemGeometry {
     bool is_hopo = false;
     bool no_tail = false;
     std::uint32_t pro_cymbal = 0;
+    std::uint16_t length_millis = 0;
 };
 struct RBMidGemTrackSummary {
     std::size_t difficulty_count = 0;

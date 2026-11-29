@@ -44,6 +44,8 @@ MidiFileSummary parse_standard_midi(const std::filesystem::path& path) {
     std::vector<unsigned char> data(static_cast<std::size_t>(result.header.file_size));
     input.read(reinterpret_cast<char*>(data.data()), static_cast<std::streamsize>(data.size()));
     std::size_t position = 14;
+    double forge_track_time = 0.0;
+    std::uint32_t forge_track_tempo = 500000;
     for (std::uint16_t track_index = 0; track_index < result.header.track_count; ++track_index) {
         if (position + 8 > data.size() || std::string(reinterpret_cast<const char*>(data.data() + position), 4) != "MTrk")
             throw std::runtime_error("missing MIDI track chunk");
@@ -54,7 +56,13 @@ MidiFileSummary parse_standard_midi(const std::filesystem::path& path) {
         std::array<std::array<std::deque<ActiveNote>, 128>, 16> active_notes;
         std::uint64_t note_source_order = 0;
         while (position < end) {
-            tick += vlq(data, position, end); if (position >= end) throw std::runtime_error("truncated MIDI event");
+            const auto delta = vlq(data, position, end);
+            tick += delta;
+            if (track_index == 0) {
+                forge_track_time += (static_cast<double>(delta) / result.header.division) *
+                                    (static_cast<double>(forge_track_tempo) / 1'000'000.0);
+            }
+            if (position >= end) throw std::runtime_error("truncated MIDI event");
             auto status = data[position];
             if (status < 0x80) { if (running == 0) throw std::runtime_error("MIDI running status without status byte"); status = running; }
             else { ++position; if (status < 0xf0) running = status; }
@@ -77,6 +85,14 @@ MidiFileSummary parse_standard_midi(const std::filesystem::path& path) {
                                        data[position + 2];
                     if (tempo == 0) throw std::runtime_error("MIDI tempo cannot be zero");
                     result.tempo_changes.push_back({tick, tempo});
+                    if (track_index == 0) forge_track_tempo = tempo;
+                }
+                if (track_index == 0 && (type == 0x51 || type == 0x58)) {
+                    if (!result.forge_timing_anchors.empty() && result.forge_timing_anchors.back().tick == tick) {
+                        result.forge_timing_anchors.back().microseconds_per_quarter = forge_track_tempo;
+                    } else {
+                        result.forge_timing_anchors.push_back({tick, forge_track_time, forge_track_tempo});
+                    }
                 }
                 position += size;
             } else if (status == 0xf0 || status == 0xf7) {
@@ -130,6 +146,20 @@ double midi_tick_to_seconds(const MidiFileSummary& midi, std::uint64_t tick) {
     return seconds;
 }
 
+double forge_midi_tick_to_seconds(const MidiFileSummary& midi, std::uint64_t tick) {
+    if (midi.forge_timing_anchors.empty())
+        throw std::runtime_error("MIDI has no Forge tempo/time-signature anchor");
+    const MidiForgeTimingAnchor* anchor = nullptr;
+    for (const auto& candidate : midi.forge_timing_anchors) {
+        if (candidate.tick > tick) break;
+        anchor = &candidate;
+    }
+    if (anchor == nullptr)
+        throw std::runtime_error("MIDI tick precedes the first Forge tempo/time-signature anchor");
+    const auto bpm = 60.0 / (static_cast<double>(anchor->microseconds_per_quarter) / 1'000'000.0);
+    return anchor->time_seconds +
+           (static_cast<double>(tick - anchor->tick) / 480.0) * (60.0 / bpm);
+}
 double midi_quarter_note_to_seconds(const MidiFileSummary& midi, double quarter_note) {
     if ((midi.header.division & 0x8000U) != 0 || midi.header.division == 0)
         throw std::runtime_error("SMPTE or zero MIDI division is unsupported");

@@ -75,6 +75,7 @@ RBMidMidiCorrelationReport correlate_rbmid_instruments(
                 }
                 std::sort(midi_events.begin(), midi_events.end(), [](const auto& left, const auto& right) {
                     if (left.start_tick != right.start_tick) return left.start_tick < right.start_tick;
+                    if (left.end_tick != right.end_tick) return left.end_tick < right.end_tick;
                     return left.source_order < right.source_order;
                 });
             }
@@ -134,13 +135,16 @@ RBMidMidiCorrelationReport correlate_rbmid_instruments(
                     duplicate_lane = !component_keys.insert(note.key).second || duplicate_lane;
                 }
                 const auto rb4_length = duplicate_lane ? 0U : highest_lane_length;
-                const auto expected_length = rbmid.header.format == RBMidFormat::rb4 &&
-                    name != "PART DRUMS" ? rb4_length : shortest_lane_length;
+                const auto expected_length = name == "PART DRUMS" ? longest_lane_length :
+                    rbmid.header.format == RBMidFormat::rb4 ? rb4_length : shortest_lane_length;
                 if (name == "PART DRUMS") {
                     const auto marker_active_at_tick = [&](std::uint8_t key) {
+                        const auto anticipation = rbmid.header.format == RBMidFormat::rb4 &&
+                            difficulty_index >= 2 ? 3U : 0U;
                         return std::any_of(midi_iterator->notes.begin(), midi_iterator->notes.end(),
                             [&](const MidiNote& note) {
-                                return note.key == key && note.start_tick <= rbmid_gem.start_tick &&
+                                return note.key == key &&
+                                       note.start_tick <= rbmid_gem.start_tick + anticipation &&
                                        rbmid_gem.start_tick < note.end_tick;
                             });
                     };
@@ -148,13 +152,14 @@ RBMidMidiCorrelationReport correlate_rbmid_instruments(
                         ((rbmid_gem.lanes & 4U) != 0 && !marker_active_at_tick(110)) ||
                         ((rbmid_gem.lanes & 8U) != 0 && !marker_active_at_tick(111)) ||
                         ((rbmid_gem.lanes & 16U) != 0 && !marker_active_at_tick(112));
-                    const std::uint32_t predicted_literal = 0x100U + (cymbal ? 1U : 0U);
+                    const std::uint32_t predicted_literal = rbmid.header.format == RBMidFormat::rb4
+                        ? (cymbal ? 1U : 0U) : 0x100U + (cymbal ? 1U : 0U);
+                    const auto actual_cymbal = rbmid.header.format == RBMidFormat::rb4
+                        ? rbmid_gem.pro_cymbal == 1U : rbmid_gem.pro_cymbal == 257U;
                     correlation.literal_257_count += rbmid_gem.pro_cymbal == 257U ? 1U : 0U;
                     correlation.predicted_cymbal_count += cymbal ? 1U : 0U;
-                    correlation.cymbal_false_positive_count +=
-                        cymbal && rbmid_gem.pro_cymbal != 257U ? 1U : 0U;
-                    correlation.cymbal_false_negative_count +=
-                        !cymbal && rbmid_gem.pro_cymbal == 257U ? 1U : 0U;
+                    correlation.cymbal_false_positive_count += cymbal && !actual_cymbal ? 1U : 0U;
+                    correlation.cymbal_false_negative_count += !cymbal && actual_cymbal ? 1U : 0U;
                     correlation.drum_cymbal_rule_mismatch_count +=
                         predicted_literal != rbmid_gem.pro_cymbal ? 1U : 0U;
                     pro_cymbal_values.insert(rbmid_gem.pro_cymbal);

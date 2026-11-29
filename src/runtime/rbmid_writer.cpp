@@ -1,8 +1,12 @@
 #include "rb4pc/runtime/rbmid_writer.hpp"
 
 #include "rb4pc/runtime/rbmid_parser.hpp"
+#include "rb4pc/runtime/five_fret_chart.hpp"
 
 #include <algorithm>
+#include <bit>
+#include <cmath>
+#include <limits>
 #include <array>
 #include <fstream>
 #include <map>
@@ -28,6 +32,13 @@ public:
     }
 
     void i32(std::int32_t value) { u32(static_cast<std::uint32_t>(value)); }
+
+    void u16(std::uint16_t value) {
+        bytes_.push_back(static_cast<std::uint8_t>(value));
+        bytes_.push_back(static_cast<std::uint8_t>(value >> 8));
+    }
+
+    void f32(float value) { u32(std::bit_cast<std::uint32_t>(value)); }
 
     void string(std::string_view value) {
         if (value.size() > 0xffffffffULL)
@@ -474,6 +485,155 @@ RB4LyricPrefix build_rb4_drum_mix_prefix(const MidiFileSummary& midi) {
                 ++prefix.drum_mix_event_count;
             }
         }
+    }
+    prefix.bytes = writer.take();
+    return prefix;
+}
+RB4LyricPrefix build_rb4_gem_track_prefix(const MidiFileSummary& midi) {
+    auto prefix = build_rb4_drum_mix_prefix(midi);
+    struct Gem {
+        float start_millis = 0.0F;
+        std::uint32_t start_tick = 0;
+        std::uint16_t length_millis = 0;
+        std::uint16_t length_ticks = 0;
+        std::uint32_t lanes = 0;
+        bool is_hopo = false;
+        bool no_tail = false;
+        std::uint32_t final_field = 0;
+        std::uint64_t source_order = 0;
+    };
+    struct TrackGems {
+        std::uint8_t rank = 0;
+        std::array<std::vector<Gem>, 4> difficulties;
+    };
+    constexpr std::array<ChartDifficulty, 4> difficulties{
+        ChartDifficulty::easy, ChartDifficulty::medium,
+        ChartDifficulty::hard, ChartDifficulty::expert};
+    constexpr std::array<std::uint8_t, 4> first_keys{60, 72, 84, 96};
+
+    const auto checked_tick = [](std::uint64_t tick) {
+        if (tick > std::numeric_limits<std::uint32_t>::max())
+            throw std::runtime_error("RB4 gem tick exceeds 32-bit range");
+        return static_cast<std::uint32_t>(tick);
+    };
+    const auto checked_length_ticks = [](std::uint64_t length) {
+        if (length > std::numeric_limits<std::uint16_t>::max())
+            throw std::runtime_error("RB4 gem duration exceeds 16-bit tick range");
+        return static_cast<std::uint16_t>(length);
+    };
+    const auto timing = [&midi](std::uint64_t start_tick, std::uint64_t end_tick) {
+        const auto start_seconds = forge_midi_tick_to_seconds(midi, start_tick);
+        const auto end_seconds = forge_midi_tick_to_seconds(midi, end_tick);
+        const auto duration_millis = (end_seconds - start_seconds) * 1000.0;
+        if (!std::isfinite(start_seconds) || !std::isfinite(duration_millis) ||
+            duration_millis < 0.0 || duration_millis > std::numeric_limits<std::uint16_t>::max())
+            throw std::runtime_error("RB4 gem millisecond timing is not representable");
+        return std::pair{static_cast<float>(start_seconds) * 1000.0F,
+                         static_cast<std::uint16_t>(duration_millis)};
+    };
+    const auto marker_active = [](const MidiTrackSummary& track, std::uint8_t key,
+                                  std::uint64_t tick, std::uint64_t anticipation) {
+        return std::any_of(track.notes.begin(), track.notes.end(), [&](const MidiNote& note) {
+            return note.key == key && note.start_tick <= tick + anticipation && tick < note.end_tick;
+        });
+    };
+
+    std::vector<TrackGems> tracks;
+    for (const auto& track : midi.tracks) {
+        TrackConstants constants;
+        if (!constants_for_track(track.name, constants)) continue;
+        TrackGems data;
+        data.rank = constants.rank;
+        for (std::size_t difficulty_index = 0; difficulty_index < difficulties.size(); ++difficulty_index) {
+            auto& output = data.difficulties[difficulty_index];
+            const auto base = first_keys[difficulty_index];
+            if (track.name == "PART DRUMS") {
+                for (const auto& note : track.notes) {
+                    if (note.key < base || note.key >= base + 5) continue;
+                    const auto [start_millis, length_millis] = timing(note.start_tick, note.end_tick);
+                    const auto lane = static_cast<std::uint32_t>(note.key - base);
+                    const auto cymbal = lane >= 2 &&
+                        !marker_active(track, static_cast<std::uint8_t>(108 + lane), note.start_tick,
+                                       difficulty_index >= 2 ? 3U : 0U);
+                    output.push_back({start_millis, checked_tick(note.start_tick), length_millis,
+                                      checked_length_ticks(note.end_tick - note.start_tick),
+                                      1U << lane, false, true, cymbal ? 1U : 0U,
+                                      note.source_order});
+                }
+                std::sort(output.begin(), output.end(), [](const Gem& left, const Gem& right) {
+                    if (left.start_tick != right.start_tick) return left.start_tick < right.start_tick;
+                    if (left.length_ticks != right.length_ticks) return left.length_ticks < right.length_ticks;
+                    return left.source_order < right.source_order;
+                });
+                continue;
+            }
+            if (track.name != "PART GUITAR" && track.name != "PART BASS") continue;
+            const auto chart = build_five_fret_chart(track, difficulties[difficulty_index]);
+            for (const auto& chord : chart.chords) {
+                const MidiNote* highest = nullptr;
+                std::array<bool, 5> seen{};
+                bool duplicate = false;
+                for (const auto& note : track.notes) {
+                    if (note.start_tick != chord.start_tick || note.key < base || note.key >= base + 5) continue;
+                    const auto lane = static_cast<std::size_t>(note.key - base);
+                    duplicate = duplicate || seen[lane];
+                    seen[lane] = true;
+                    if (highest == nullptr || note.key > highest->key) highest = &note;
+                }
+                if (highest == nullptr) throw std::runtime_error("RB4 five-fret chord has no component note");
+                const auto end_tick = duplicate ? chord.start_tick : highest->end_tick;
+                const auto [start_millis, length_millis] = timing(chord.start_tick, end_tick);
+                const auto length_ticks = checked_length_ticks(end_tick - chord.start_tick);
+                bool automatic_hopo = false;
+                if (!output.empty()) {
+                    const auto& previous = output.back();
+                    const auto single_lane = chord.lane_mask != 0 &&
+                        (chord.lane_mask & (chord.lane_mask - 1U)) == 0;
+                    automatic_hopo = single_lane && (chord.lane_mask & previous.lanes) == 0 &&
+                        chord.start_tick - previous.start_tick < 170U;
+                }
+                const auto force_hopo = marker_active(track, static_cast<std::uint8_t>(base + 5), chord.start_tick, 0);
+                const auto force_strum = marker_active(track, static_cast<std::uint8_t>(base + 6), chord.start_tick, 0);
+                const auto is_hopo = difficulty_index < 2 ? false :
+                    (force_strum ? false : (force_hopo ? true : automatic_hopo));
+                const auto no_tail = difficulty_index == 3
+                    ? (length_ticks <= 120U || (is_hopo && length_ticks <= 160U))
+                    : length_ticks <= 160U;
+                output.push_back({start_millis, checked_tick(chord.start_tick), length_millis,
+                                  length_ticks, chord.lane_mask, is_hopo, no_tail,
+                                  (chord.lane_mask & 3U) == 0 ? 1U : 0U, 0});
+            }
+        }
+        tracks.push_back(std::move(data));
+    }
+    std::stable_sort(tracks.begin(), tracks.end(), [](const TrackGems& left, const TrackGems& right) {
+        return left.rank < right.rank;
+    });
+    if (tracks.size() != prefix.track_count || tracks.size() > std::numeric_limits<std::uint32_t>::max())
+        throw std::runtime_error("RB4 gem-track set is not representable");
+
+    LittleEndianWriter writer(std::move(prefix.bytes));
+    writer.u32(static_cast<std::uint32_t>(tracks.size()));
+    for (const auto& track : tracks) {
+        writer.u32(4);
+        for (const auto& gems : track.difficulties) {
+            if (gems.size() > std::numeric_limits<std::uint32_t>::max())
+                throw std::runtime_error("RB4 gem count exceeds 32-bit range");
+            writer.u32(170);
+            writer.u32(static_cast<std::uint32_t>(gems.size()));
+            for (const auto& gem : gems) {
+                writer.f32(gem.start_millis);
+                writer.u32(gem.start_tick);
+                writer.u16(gem.length_millis);
+                writer.u16(gem.length_ticks);
+                writer.u32(gem.lanes);
+                writer.byte(static_cast<std::uint8_t>(gem.is_hopo));
+                writer.byte(static_cast<std::uint8_t>(gem.no_tail));
+                writer.u32(gem.final_field);
+                ++prefix.gem_count;
+            }
+        }
+        writer.i32(170);
     }
     prefix.bytes = writer.take();
     return prefix;

@@ -911,8 +911,8 @@ int main() {
     rb4pc::runtime::RBMidGemTrackSummary rbmid_drum_fixture;
     rbmid_drum_fixture.gems_per_difficulty = {1, 1, 1, 1};
     rbmid_drum_fixture.geometry_per_difficulty = {
-        {{0.0F, 50, 10, 1, false, true, 256}}, {{0.0F, 60, 10, 1, false, true, 256}},
-        {{0.0F, 70, 10, 1, false, true, 256}}, {{0.0F, 80, 10, 1, false, true, 256}}};
+        {{0.0F, 50, 10, 1, false, true, 0}}, {{0.0F, 60, 10, 1, false, true, 0}},
+        {{0.0F, 70, 10, 1, false, true, 0}}, {{0.0F, 80, 10, 1, false, true, 0}}};
     rbmid_midi_fixture.gem_tracks.push_back(rbmid_drum_fixture);
     rb4pc::runtime::MidiFileSummary correlation_midi_fixture;
     correlation_midi_fixture.header.division = 480;
@@ -971,6 +971,8 @@ int main() {
         rbmid_midi_fixture, correlation_midi_fixture);
     auto rbmid_midi_rbvr_fixture = rbmid_midi_fixture;
     rbmid_midi_rbvr_fixture.header.format = rb4pc::runtime::RBMidFormat::rbvr;
+    for (auto& difficulty : rbmid_midi_rbvr_fixture.gem_tracks[1].geometry_per_difficulty)
+        for (auto& gem : difficulty) gem.pro_cymbal = 256;
     rbmid_midi_rbvr_fixture.vocal_tracks[0].notes[0].last_note = false;
     const auto rbmid_midi_rbvr_correlation = rb4pc::runtime::correlate_rbmid_instruments(
         rbmid_midi_rbvr_fixture, correlation_midi_fixture);
@@ -1156,7 +1158,12 @@ int main() {
     for (int track = 0; track < 3; ++track) {
         drum_mix_u32(4);
         drum_mix_u32(0); drum_mix_u32(0); drum_mix_u32(0); drum_mix_u32(0);
-    }    const auto rbmid_midi_correlation_json =
+    }
+    drum_mix_prefix_midi.header.division = 480;
+    drum_mix_prefix_midi.forge_timing_anchors = {{0, 0.0, 500000}};
+    const auto gem_track_prefix = rb4pc::runtime::build_rb4_gem_track_prefix(drum_mix_prefix_midi);
+    const auto gem_track_prefix_again = rb4pc::runtime::build_rb4_gem_track_prefix(drum_mix_prefix_midi);
+    const auto rbmid_midi_correlation_json =
         rb4pc::runtime::format_rbmid_midi_correlation_json(rbmid_midi_correlation);
     const auto mogg_header = rb4pc::runtime::parse_mogg_header(mogg_path);
     const auto vorbis_info = rb4pc::runtime::inspect_ogg_vorbis(mogg_path, mogg_header.ogg_offset);
@@ -1344,6 +1351,7 @@ int main() {
                          rbmid_prefix.gem_tracks[0].last_end_tick == 740 &&
                          rbmid_prefix.gem_tracks[0].lanes_union == 5 &&
                          rbmid_prefix.gem_tracks[0].pro_cymbal_union == 8 &&
+                         rbmid_prefix.gem_tracks[0].geometry_per_difficulty[0][0].length_millis == 25 &&
                          rbmid_prefix.gem_tracks[0].hopo_count == 1 &&
                          rbmid_prefix.gem_tracks[0].no_tail_count == 0 &&
                          rbmid_prefix.gem_tracks[0].hopo_threshold == 90 &&
@@ -1532,6 +1540,12 @@ int main() {
                          trill_marker_prefix.bytes == expected_trill_marker_prefix &&
                          drum_mix_prefix.drum_mix_event_count == 5 &&
                          drum_mix_prefix.bytes == expected_drum_mix_prefix &&
+                         gem_track_prefix.gem_count == 9 &&
+                         gem_track_prefix.bytes.size() == drum_mix_prefix.bytes.size() + 362 &&
+                         std::equal(drum_mix_prefix.bytes.begin(), drum_mix_prefix.bytes.end(),
+                                    gem_track_prefix.bytes.begin()) &&
+                         gem_track_prefix.bytes == gem_track_prefix_again.bytes &&
+                         rb4pc::runtime::forge_midi_tick_to_seconds(drum_mix_prefix_midi, 480) == 0.5 &&
                          rbmid_midi_correlation.vocal_tracks[0].distinct_authored_unknown_bytes ==
                              std::vector<std::uint8_t>({1}) &&
                          rbmid_midi_correlation.vocal_tracks[0].rbmid_percussion_tick_count == 1 &&

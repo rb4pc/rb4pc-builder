@@ -365,13 +365,13 @@ RBMidStructuralPrefix parse_rbmid_structural_prefix(const std::filesystem::path&
             for (std::uint32_t gem_index = 0; gem_index < gem_count; ++gem_index) {
                 const auto start_millis = reader.f32();
                 const auto start_tick = reader.u32();
-                (void)reader.u16();
+                const auto length_millis = reader.u16();
                 const auto length_ticks = reader.u16();
                 const auto lanes = reader.u32();
                 const auto is_hopo = reader.byte();
                 const auto no_tail = reader.byte();
                 const auto pro_cymbal = reader.u32();
-                track.geometry_per_difficulty.back().push_back({start_millis, start_tick, length_ticks, lanes, is_hopo != 0, no_tail != 0, pro_cymbal});
+                track.geometry_per_difficulty.back().push_back({start_millis, start_tick, length_ticks, lanes, is_hopo != 0, no_tail != 0, pro_cymbal, length_millis});
                 if (!std::isfinite(start_millis)) throw std::runtime_error("RBMID gem start time is not finite");
                 if (is_hopo > 1 || no_tail > 1) throw std::runtime_error("RBMID gem boolean field is not boolean");
                 if (!has_gem) track.first_tick = start_tick;

@@ -34,4 +34,4 @@ The format-aware correlator was rerun against all 68 ForgeTool 0.1.19 RB4 files 
 - 270,323/270,323 HOPO flags match;
 - 270,323/270,323 no-tail flags match.
 
-The regression fixture now exercises the canonical RB4 no-tail path. Drum gems remain a separate format-specific investigation before the complete `GemTracks` block can be written.
+The regression fixture exercises the canonical RB4 no-tail path. Version 0.4240.0 subsequently completed the drum rules and byte-exact `GemTracks` prefix writer.

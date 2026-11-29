@@ -6,13 +6,11 @@ Version 0.3560.0 extends paired RBMID/MIDI correlation to `PART DRUMS` across 68
 
 Drum gems are not grouped into chords. Each MIDI note in the difficulty-relative ranges 60–64, 72–76, 84–88, and 96–100 becomes one RBMID gem. Simultaneous kick/pad notes remain separate records.
 
-All 68 tracks have exact four-difficulty counts, covering 286,787 gem/note pairs. Their ticks form 194,499 simultaneous groups. Every group has an identical multiset of lane masks and durations in RBMID and MIDI. A small ordered comparison difference is solely the internal permutation of simultaneous pads; group content has zero mismatches.
+All 68 tracks have exact four-difficulty counts, covering 286,787 gem/note pairs. Their ticks form 194,499 simultaneous groups. Every group has an identical multiset of lane masks and durations in RBMID and MIDI. Version 0.4240.0 resolves the former ordered difference: ForgeTool sorts equal-start drum gems by end tick and then source order. All 286,787 ordered records now match.
 
-## Literal 0x100/0x101 field
+## Final 32-bit field
 
-The final 32-bit gem word previously labelled provisionally as `pro_cymbal` contains only `0x100` and `0x101` in the paired drum corpus. The low bit is set for yellow/blue/green cymbals; MIDI notes 110, 111, and 112 mark intervals where those colors are toms, so the low bit is cleared there. Kick and red also use `0x100`.
-
-This rule matches 286,783 of 286,787 events. The four exceptions occur in `beastandtheharlot` exactly at a tom-marker end tick. A half-open marker interval `[start, end)` is correct everywhere else; making the end inclusive creates 336 mismatches. The writer must retain the four-event boundary evidence rather than silently generalizing it.
+ForgeTool's RB4 output stores `0` or `1`, unlike the RBVR `0x100`/`0x101` values. The bit is set for yellow/blue/green cymbals and clear for kick, red, and toms. MIDI notes 110/111/112 define half-open tom intervals. Hard and expert apply a three-tick anticipation at marker starts; this explains the four formerly exceptional `beastandtheharlot` events and yields zero mismatches across 286,787 gems.
 
 ## Parser evidence
 
@@ -20,4 +18,4 @@ The standard MIDI reader now preserves note-on source order independently of not
 
 ## Boundary
 
-The milestone verifies drum gem counts and grouped geometry completely, and the tom/cymbal low bit with four explicit boundary exceptions. Drum fills, Big Rock Endings, mix events, and animation arrays remain separate sections. Native RBMID writing remains disabled until required sections and boundary policies are resolved.
+Version 0.4240.0 verifies and writes the complete ordered RB4 drum-gem block, including exact float starts and 16-bit millisecond durations. The 68-file native prefix is byte-identical through `overdriveSoloOffset`; later RBMID sections remain separate work.
