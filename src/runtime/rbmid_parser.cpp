@@ -1213,4 +1213,46 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
     return output.str();
 }
 
+RBMidSemanticAudit audit_rbmid_semantics(const RBMidStructuralPrefix& prefix) {
+    RBMidSemanticAudit audit;
+    audit.complete_file = prefix.remaining_bytes == 0 && prefix.file_end_offset == prefix.header.file_size;
+    audit.unique_track_names = prefix.midi_timing.track_name_count == prefix.midi_tracks.size() &&
+                               prefix.midi_timing.distinct_track_name_count == prefix.midi_tracks.size();
+    audit.playable_track_count_matches_gem_tracks =
+        prefix.global_fields.playable_track_count == prefix.gem_tracks.size();
+    audit.final_tick_minus_global_event = static_cast<std::int64_t>(prefix.midi_timing.final_tick) -
+                                          static_cast<std::int64_t>(prefix.global_fields.final_event_tick);
+    audit.final_tick_minus_embedded_track = static_cast<std::int64_t>(prefix.midi_timing.final_tick) -
+                                            static_cast<std::int64_t>(prefix.last_track_final_tick);
+    audit.final_tick_covers_global_event = audit.final_tick_minus_global_event > 0;
+    audit.final_tick_covers_embedded_tracks = audit.final_tick_minus_embedded_track >= 0;
+    audit.preview_range_ordered = prefix.global_fields.preview_end_millis >=
+                                  prefix.global_fields.preview_start_millis;
+    audit.vocal_range_ordered = prefix.vocal_tracks.empty() ||
+        prefix.global_fields.minimum_vocal_low_note <= prefix.global_fields.maximum_vocal_high_note;
+    audit.measure_minus_downbeat_count = static_cast<std::int64_t>(prefix.midi_timing.measure_count) -
+                                         static_cast<std::int64_t>(prefix.midi_timing.downbeat_count);
+    return audit;
+}
+
+std::string format_rbmid_semantic_audit_json(const RBMidStructuralPrefix& prefix,
+                                              const RBMidSemanticAudit& audit) {
+    const auto boolean = [](bool value) { return value ? "true" : "false"; };
+    std::ostringstream output;
+    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"rbmid-semantic-baseline\""
+           << ",\n  \"format\":" << static_cast<std::uint32_t>(prefix.header.format)
+           << ",\n  \"evidencePolicy\":\"derived-relations-only\""
+           << ",\n  \"completeFile\":" << boolean(audit.complete_file)
+           << ",\n  \"uniqueTrackNames\":" << boolean(audit.unique_track_names)
+           << ",\n  \"playableTrackCountMatchesGemTracks\":" << boolean(audit.playable_track_count_matches_gem_tracks)
+           << ",\n  \"finalTickCoversGlobalEvent\":" << boolean(audit.final_tick_covers_global_event)
+           << ",\n  \"finalTickCoversEmbeddedTracks\":" << boolean(audit.final_tick_covers_embedded_tracks)
+           << ",\n  \"previewRangeOrdered\":" << boolean(audit.preview_range_ordered)
+           << ",\n  \"vocalRangeOrdered\":" << boolean(audit.vocal_range_ordered)
+           << ",\n  \"finalTickMinusGlobalEvent\":" << audit.final_tick_minus_global_event
+           << ",\n  \"finalTickMinusEmbeddedTrack\":" << audit.final_tick_minus_embedded_track
+           << ",\n  \"measureMinusDownbeatCount\":" << audit.measure_minus_downbeat_count
+           << "\n}\n";
+    return output.str();
+}
 } // namespace rb4pc::runtime

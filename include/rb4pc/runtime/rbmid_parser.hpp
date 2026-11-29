@@ -263,6 +263,22 @@ struct RBMidStructuralPrefix {
     std::uint64_t remaining_bytes = 0;
 };
 
+struct RBMidSemanticAudit {
+    bool complete_file = false;
+    bool unique_track_names = false;
+    bool playable_track_count_matches_gem_tracks = false;
+    bool final_tick_covers_global_event = false;
+    bool final_tick_covers_embedded_tracks = false;
+    bool preview_range_ordered = false;
+    bool vocal_range_ordered = false;
+    std::int64_t final_tick_minus_global_event = 0;
+    std::int64_t final_tick_minus_embedded_track = 0;
+    std::int64_t measure_minus_downbeat_count = 0;
+};
+
+[[nodiscard]] RBMidSemanticAudit audit_rbmid_semantics(const RBMidStructuralPrefix& prefix);
+[[nodiscard]] std::string format_rbmid_semantic_audit_json(const RBMidStructuralPrefix& prefix,
+                                                            const RBMidSemanticAudit& audit);
 [[nodiscard]] RBMidHeader parse_rbmid_header(const std::filesystem::path& path);
 [[nodiscard]] RBMidStructuralPrefix parse_rbmid_structural_prefix(const std::filesystem::path& path);
 [[nodiscard]] std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& prefix);

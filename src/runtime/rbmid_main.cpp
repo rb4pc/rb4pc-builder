@@ -13,6 +13,22 @@ int main(int argc, char* argv[]) {
             std::cout << "RBMID size: " << header.file_size << " bytes\nFormat: " << format << '\n';
             return 0;
         }
+        if (argc == 4 && std::string(argv[2]) == "--inspect-semantics") {
+            const std::filesystem::path output_path = argv[3];
+            if (std::filesystem::exists(output_path)) throw std::runtime_error("RBMID semantic report already exists");
+            const auto structure = rb4pc::runtime::parse_rbmid_structural_prefix(argv[1]);
+            const auto audit = rb4pc::runtime::audit_rbmid_semantics(structure);
+            std::ofstream output(output_path, std::ios::binary);
+            output << rb4pc::runtime::format_rbmid_semantic_audit_json(structure, audit);
+            if (!output) throw std::runtime_error("could not write RBMID semantic report");
+            std::cout << "RBMID semantic baseline report: " << output_path.string()
+                      << "\nComplete file: " << (audit.complete_file ? "yes" : "no")
+                      << "\nPlayable/gem-track count match: "
+                      << (audit.playable_track_count_matches_gem_tracks ? "yes" : "no")
+                      << "\nFinal tick covers global event: "
+                      << (audit.final_tick_covers_global_event ? "yes" : "no") << '\n';
+            return 0;
+        }
         if (argc == 4 && (std::string(argv[2]) == "--inspect-structure" || std::string(argv[2]) == "--inspect-prefix")) {
             const std::filesystem::path output_path = argv[3];
             if (std::filesystem::exists(output_path)) throw std::runtime_error("RBMID structure report already exists");
@@ -58,7 +74,8 @@ int main(int argc, char* argv[]) {
             return 0;
         }
         std::cerr << "Usage: " << argv[0] << " <input.rbmid_pc>\n"
-                  << "   or: " << argv[0] << " <input.rbmid_pc> --inspect-structure <report.json>\n";
+                  << "   or: " << argv[0] << " <input.rbmid_pc> --inspect-structure <report.json>\n"
+                  << "   or: " << argv[0] << " <input.rbmid_pc> --inspect-semantics <report.json>\n";
         return 2;
     } catch (const std::exception& error) {
         std::cerr << "rb4pc-rbmid-probe: " << error.what() << '\n';

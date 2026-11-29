@@ -894,6 +894,8 @@ int main() {
     const auto rbmid_header = rb4pc::runtime::parse_rbmid_header(rbmid_path);
     const auto rbmid_prefix = rb4pc::runtime::parse_rbmid_structural_prefix(rbmid_prefix_path);
     const auto rbmid_prefix_json = rb4pc::runtime::format_rbmid_structural_prefix_json(rbmid_prefix);
+    const auto rbmid_semantics = rb4pc::runtime::audit_rbmid_semantics(rbmid_prefix);
+    const auto rbmid_semantics_json = rb4pc::runtime::format_rbmid_semantic_audit_json(rbmid_prefix, rbmid_semantics);
     const auto mogg_header = rb4pc::runtime::parse_mogg_header(mogg_path);
     const auto vorbis_info = rb4pc::runtime::inspect_ogg_vorbis(mogg_path, mogg_header.ogg_offset);
     const auto mogg_mix = rb4pc::runtime::parse_mogg_mix_metadata(mogg_mix_path, 2);
@@ -1164,7 +1166,16 @@ int main() {
                          rbmid_prefix.midi_timing.distinct_track_name_count == 1 &&
                          rbmid_prefix.remaining_bytes == 0 &&
                          rbmid_prefix.file_end_offset == rbmid_prefix.header.file_size &&
-                         rbmid_prefix_json.find("\"scope\":\"complete-rbmid-structure\"") != std::string::npos,
+                         rbmid_prefix_json.find("\"scope\":\"complete-rbmid-structure\"") != std::string::npos &&
+                         rbmid_semantics.complete_file && rbmid_semantics.unique_track_names &&
+                         rbmid_semantics.playable_track_count_matches_gem_tracks &&
+                         !rbmid_semantics.final_tick_covers_global_event &&
+                         rbmid_semantics.final_tick_covers_embedded_tracks &&
+                         rbmid_semantics.preview_range_ordered && rbmid_semantics.vocal_range_ordered &&
+                         rbmid_semantics.final_tick_minus_global_event == -700 &&
+                         rbmid_semantics.final_tick_minus_embedded_track == 100 &&
+                         rbmid_semantics.measure_minus_downbeat_count == 1 &&
+                         rbmid_semantics_json.find("\"scope\":\"rbmid-semantic-baseline\"") != std::string::npos,
                      "RBMID structural-prefix parse mismatch");
     passed &= expect(imported_five_fret.track_name == "Test" && imported_five_fret.chart.chords.size() == 1 &&
                          imported_five_fret.chart.chords[0].start_seconds == 0.0 &&
