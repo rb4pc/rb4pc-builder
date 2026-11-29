@@ -1078,7 +1078,33 @@ int main() {
     for (int track = 0; track < 3; ++track) {
         pro_marker_u32(1); pro_marker_u32(0); pro_marker_u32(0);
         pro_marker_u32(0); pro_marker_u32(0);
-    }    const auto rbmid_midi_correlation_json =
+    }    auto lane_marker_prefix_midi = pro_marker_prefix_midi;
+    lane_marker_prefix_midi.tracks[1].notes.push_back({0, 127, 100, 700, 900, 6});
+    lane_marker_prefix_midi.tracks[1].notes.push_back({0, 96, 100, 700, 720, 7});
+    lane_marker_prefix_midi.tracks[1].notes.push_back({0, 97, 100, 750, 770, 8});
+    lane_marker_prefix_midi.tracks[1].notes.push_back({0, 100, 100, 800, 820, 9});
+    lane_marker_prefix_midi.tracks[0].notes.push_back({0, 126, 100, 1000, 1200, 1});
+    lane_marker_prefix_midi.tracks[0].notes.push_back({0, 96, 100, 1000, 1020, 2});
+    lane_marker_prefix_midi.tracks[0].notes.push_back({0, 99, 100, 1100, 1120, 3});
+    lane_marker_prefix_midi.tracks[0].notes.push_back({0, 127, 100, 1300, 1400, 4});
+    lane_marker_prefix_midi.tracks[3].notes.push_back({0, 127, 100, 1500, 1600, 1});
+    const auto lane_marker_pro_prefix =
+        rb4pc::runtime::build_rb4_pro_marker_prefix(lane_marker_prefix_midi);
+    const auto lane_marker_prefix = rb4pc::runtime::build_rb4_lane_marker_prefix(lane_marker_prefix_midi);
+    auto expected_lane_marker_prefix = lane_marker_pro_prefix.bytes;
+    const auto lane_marker_u32 = [&expected_lane_marker_prefix](std::uint32_t value) {
+        expected_lane_marker_prefix.push_back(static_cast<std::uint8_t>(value));
+        expected_lane_marker_prefix.push_back(static_cast<std::uint8_t>(value >> 8));
+        expected_lane_marker_prefix.push_back(static_cast<std::uint8_t>(value >> 16));
+        expected_lane_marker_prefix.push_back(static_cast<std::uint8_t>(value >> 24));
+    };
+    lane_marker_u32(4);
+    lane_marker_u32(4); lane_marker_u32(0); lane_marker_u32(0); lane_marker_u32(0);
+    lane_marker_u32(1); lane_marker_u32(700); lane_marker_u32(900); lane_marker_u32(18);
+    lane_marker_u32(0);
+    lane_marker_u32(4); lane_marker_u32(0); lane_marker_u32(0); lane_marker_u32(0);
+    lane_marker_u32(1); lane_marker_u32(1000); lane_marker_u32(1200); lane_marker_u32(9);
+    lane_marker_u32(0);    const auto rbmid_midi_correlation_json =
         rb4pc::runtime::format_rbmid_midi_correlation_json(rbmid_midi_correlation);
     const auto mogg_header = rb4pc::runtime::parse_mogg_header(mogg_path);
     const auto vorbis_info = rb4pc::runtime::inspect_ogg_vorbis(mogg_path, mogg_header.ogg_offset);
@@ -1448,6 +1474,8 @@ int main() {
                          animation_prefix.bytes == expected_animation_prefix &&
                          pro_marker_prefix.pro_marker_count == 9 &&
                          pro_marker_prefix.bytes == expected_pro_marker_prefix &&
+                         lane_marker_prefix.lane_marker_count == 2 &&
+                         lane_marker_prefix.bytes == expected_lane_marker_prefix &&
                          rbmid_midi_correlation.vocal_tracks[0].distinct_authored_unknown_bytes ==
                              std::vector<std::uint8_t>({1}) &&
                          rbmid_midi_correlation.vocal_tracks[0].rbmid_percussion_tick_count == 1 &&
