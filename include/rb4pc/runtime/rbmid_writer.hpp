@@ -20,6 +20,7 @@ struct RB4LyricPrefix {
 
 [[nodiscard]] RB4LyricPrefix build_rb4_lyric_prefix(const MidiFileSummary& midi);
 [[nodiscard]] RB4LyricPrefix build_rb4_drum_fill_prefix(const MidiFileSummary& midi);
+[[nodiscard]] RB4LyricPrefix build_rb4_animation_prefix(const MidiFileSummary& midi);
 void write_rb4_lyric_prefix(const std::filesystem::path& output_path,
                             const RB4LyricPrefix& prefix);
 

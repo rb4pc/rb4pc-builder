@@ -200,6 +200,14 @@ RB4LyricPrefix build_rb4_drum_fill_prefix(const MidiFileSummary& midi) {
     return prefix;
 }
 
+RB4LyricPrefix build_rb4_animation_prefix(const MidiFileSummary& midi) {
+    auto prefix = build_rb4_drum_fill_prefix(midi);
+    LittleEndianWriter writer(std::move(prefix.bytes));
+    // ForgeTool's canonical RB4 writer discards source PART KEYS_ANIM tracks.
+    writer.u32(0);
+    prefix.bytes = writer.take();
+    return prefix;
+}
 void write_rb4_lyric_prefix(const std::filesystem::path& output_path,
                             const RB4LyricPrefix& prefix) {
     if (std::filesystem::exists(output_path))

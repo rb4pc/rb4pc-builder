@@ -1049,7 +1049,9 @@ int main() {
     drum_fill_u32(1); drum_fill_u32(300); drum_fill_u32(1);
     drum_fill_u32(1); drum_fill_u32(300); drum_fill_u32(360); expected_drum_fill_prefix.push_back(1);
     drum_fill_u32(0); drum_fill_u32(0);
-    const auto rbmid_midi_correlation_json =
+    const auto animation_prefix = rb4pc::runtime::build_rb4_animation_prefix(drum_fill_prefix_midi);
+    auto expected_animation_prefix = expected_drum_fill_prefix;
+    expected_animation_prefix.insert(expected_animation_prefix.end(), 4, 0);    const auto rbmid_midi_correlation_json =
         rb4pc::runtime::format_rbmid_midi_correlation_json(rbmid_midi_correlation);
     const auto mogg_header = rb4pc::runtime::parse_mogg_header(mogg_path);
     const auto vorbis_info = rb4pc::runtime::inspect_ogg_vorbis(mogg_path, mogg_header.ogg_offset);
@@ -1416,6 +1418,7 @@ int main() {
                          drum_fill_prefix.drum_fill_count == 4 &&
                          drum_fill_prefix.big_rock_ending_count == 3 &&
                          drum_fill_prefix.bytes == expected_drum_fill_prefix &&
+                         animation_prefix.bytes == expected_animation_prefix &&
                          rbmid_midi_correlation.vocal_tracks[0].distinct_authored_unknown_bytes ==
                              std::vector<std::uint8_t>({1}) &&
                          rbmid_midi_correlation.vocal_tracks[0].rbmid_percussion_tick_count == 1 &&
