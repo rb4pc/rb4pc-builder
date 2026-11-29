@@ -25,3 +25,6 @@ Reports retain literal field values and structural ranges. Names derived from
 public tooling are evidence labels rather than claims about original engine
 consumer behavior. Reading remains strict and read-only; no native writer or
 conversion path is enabled.
+## RB4 writer verification
+
+Version 0.4360.0 reproduces the canonical RB4 global block from matching MIDI, including the nine no-vocal range sentinels, previews, final `EVENTS` ticks, and fixed fields. All 68 prefixes and 16,671,344 cumulative bytes match ForgeTool through `mapsOffset`; see [the native RB4 global-fields-prefix writer](rbmid-rb4-global-prefix.md).

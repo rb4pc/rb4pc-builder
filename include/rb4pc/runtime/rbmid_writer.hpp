@@ -39,6 +39,7 @@ struct RB4LyricPrefix {
 [[nodiscard]] RB4LyricPrefix build_rb4_gem_track_prefix(const MidiFileSummary& midi);
 [[nodiscard]] RB4LyricPrefix build_rb4_section_prefix(const MidiFileSummary& midi);
 [[nodiscard]] RB4LyricPrefix build_rb4_vocal_prefix(const MidiFileSummary& midi);
+[[nodiscard]] RB4LyricPrefix build_rb4_global_prefix(const MidiFileSummary& midi);
 void write_rb4_lyric_prefix(const std::filesystem::path& output_path,
                             const RB4LyricPrefix& prefix);
 

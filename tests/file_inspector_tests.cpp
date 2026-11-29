@@ -1203,9 +1203,16 @@ int main() {
         {0, 96, 100, 1050, 1060, 2}};
     vocal_prefix_midi.tracks[2].text_events = {{1000, 5, "word"}};
     vocal_prefix_midi.tracks[2].end_tick = 4000;
+    rb4pc::runtime::MidiTrackSummary vocal_events;
+    vocal_events.name = "EVENTS";
+    vocal_events.text_events = {{1920, 1, "[preview]"}};
+    vocal_events.end_tick = 4000;
+    vocal_prefix_midi.tracks.push_back(vocal_events);
     const auto vocal_section_prefix = rb4pc::runtime::build_rb4_section_prefix(vocal_prefix_midi);
     const auto vocal_prefix = rb4pc::runtime::build_rb4_vocal_prefix(vocal_prefix_midi);
     const auto vocal_prefix_again = rb4pc::runtime::build_rb4_vocal_prefix(vocal_prefix_midi);
+    const auto global_prefix = rb4pc::runtime::build_rb4_global_prefix(vocal_prefix_midi);
+    const auto global_prefix_again = rb4pc::runtime::build_rb4_global_prefix(vocal_prefix_midi);
     rb4pc::runtime::MidiFileSummary final_signature_boundary;
     final_signature_boundary.time_signature_changes = {
         {0, 4, 4}, {201600, 2, 4}, {202560, 4, 4}};
@@ -1605,6 +1612,10 @@ int main() {
                          std::equal(vocal_section_prefix.bytes.begin(), vocal_section_prefix.bytes.end(),
                                     vocal_prefix.bytes.begin()) &&
                          vocal_prefix.bytes == vocal_prefix_again.bytes &&
+                         global_prefix.bytes.size() == vocal_prefix.bytes.size() + 57 &&
+                         std::equal(vocal_prefix.bytes.begin(), vocal_prefix.bytes.end(),
+                                    global_prefix.bytes.begin()) &&
+                         global_prefix.bytes == global_prefix_again.bytes &&
                          boundary_measures.size() == 106 && boundary_measures.back() == 202560 &&
                          rb4pc::runtime::forge_midi_tick_to_seconds(drum_mix_prefix_midi, 480) == 0.5 &&
                          rbmid_midi_correlation.vocal_tracks[0].distinct_authored_unknown_bytes ==

@@ -1053,6 +1053,55 @@ RB4LyricPrefix build_rb4_vocal_prefix(const MidiFileSummary& midi) {
     prefix.bytes = writer.take();
     return prefix;
 }
+RB4LyricPrefix build_rb4_global_prefix(const MidiFileSummary& midi) {
+    auto prefix = build_rb4_vocal_prefix(midi);
+    float low_note = 100.0F;
+    float high_note = 0.0F;
+    for (const auto& track : midi.tracks) {
+        if (track.name != "PART VOCALS" && track.name != "HARM1" &&
+            track.name != "HARM2" && track.name != "HARM3") continue;
+        for (const auto& note : track.notes) {
+            if (note.key < 36 || note.key > 84) continue;
+            low_note = std::min(low_note, static_cast<float>(note.key));
+            high_note = std::max(high_note, static_cast<float>(note.key));
+        }
+    }
+    const auto events = std::find_if(midi.tracks.begin(), midi.tracks.end(),
+        [](const MidiTrackSummary& track) { return track.name == "EVENTS"; });
+    if (events == midi.tracks.end()) throw std::runtime_error("RB4 global writer requires an EVENTS track");
+    float preview_start = 0.0F;
+    float preview_end = 0.0F;
+    for (const auto& event : events->text_events) {
+        const auto millis = static_cast<float>(forge_midi_tick_to_seconds(midi, event.tick) * 1000.0);
+        if (event.text == "[preview_start]") preview_start = millis;
+        else if (event.text == "[preview_end]") preview_end = millis;
+        else if (event.text == "[preview]") {
+            preview_start = millis;
+            preview_end = preview_start + 30000.0F;
+        }
+    }
+    if (events->end_tick > std::numeric_limits<std::uint32_t>::max())
+        throw std::runtime_error("RB4 final EVENTS tick exceeds 32-bit range");
+
+    LittleEndianWriter writer(std::move(prefix.bytes));
+    writer.i32(1);
+    writer.i32(-1);
+    writer.f32(100.0F);
+    writer.u32(0);
+    writer.u32(1);
+    writer.f32(0.0F);
+    writer.i32(0);
+    writer.f32(low_note);
+    writer.f32(high_note);
+    writer.i32(170);
+    writer.u32(static_cast<std::uint32_t>(prefix.track_count));
+    writer.u32(static_cast<std::uint32_t>(events->end_tick));
+    writer.byte(0);
+    writer.f32(preview_start);
+    writer.f32(preview_end);
+    prefix.bytes = writer.take();
+    return prefix;
+}
 void write_rb4_lyric_prefix(const std::filesystem::path& output_path,
                             const RB4LyricPrefix& prefix) {
     if (std::filesystem::exists(output_path))

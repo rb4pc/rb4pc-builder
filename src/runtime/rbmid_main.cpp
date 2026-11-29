@@ -18,10 +18,13 @@ int main(int argc, char* argv[]) {
                           std::string(argv[2]) == "--write-rb4-drum-mix-prefix" ||
                           std::string(argv[2]) == "--write-rb4-gem-track-prefix" ||
                           std::string(argv[2]) == "--write-rb4-section-prefix" ||
-                          std::string(argv[2]) == "--write-rb4-vocal-prefix")) {
+                          std::string(argv[2]) == "--write-rb4-vocal-prefix" ||
+                          std::string(argv[2]) == "--write-rb4-global-prefix")) {
             const auto midi = rb4pc::runtime::parse_standard_midi(argv[1]);
             const std::string command = argv[2];
-            const auto prefix = command == "--write-rb4-vocal-prefix"
+            const auto prefix = command == "--write-rb4-global-prefix"
+                ? rb4pc::runtime::build_rb4_global_prefix(midi)
+                : command == "--write-rb4-vocal-prefix"
                 ? rb4pc::runtime::build_rb4_vocal_prefix(midi)
                 : command == "--write-rb4-section-prefix"
                 ? rb4pc::runtime::build_rb4_section_prefix(midi)
@@ -41,7 +44,8 @@ int main(int argc, char* argv[]) {
                     ? rb4pc::runtime::build_rb4_drum_fill_prefix(midi)
                     : rb4pc::runtime::build_rb4_lyric_prefix(midi);
             rb4pc::runtime::write_rb4_lyric_prefix(argv[3], prefix);
-            const char* label = command == "--write-rb4-vocal-prefix" ? "RB4 vocal prefix: "
+            const char* label = command == "--write-rb4-global-prefix" ? "RB4 global prefix: "
+                : command == "--write-rb4-vocal-prefix" ? "RB4 vocal prefix: "
                 : command == "--write-rb4-section-prefix" ? "RB4 overdrive/solo prefix: "
                 : command == "--write-rb4-gem-track-prefix" ? "RB4 gem-track prefix: "
                 : command == "--write-rb4-drum-mix-prefix" ? "RB4 drum-mix prefix: "
@@ -164,6 +168,7 @@ int main(int argc, char* argv[]) {
                   << "   or: " << argv[0] << " <input.mid> --write-rb4-gem-track-prefix <output.bin>\n"
                   << "   or: " << argv[0] << " <input.mid> --write-rb4-section-prefix <output.bin>\n"
                   << "   or: " << argv[0] << " <input.mid> --write-rb4-vocal-prefix <output.bin>\n"
+                  << "   or: " << argv[0] << " <input.mid> --write-rb4-global-prefix <output.bin>\n"
                   << "   or: " << argv[0] << " <input.rbmid_pc>\n"
                   << "   or: " << argv[0] << " <input.rbmid_pc> --inspect-structure <report.json>\n"
                   << "   or: " << argv[0] << " <input.rbmid_pc> --inspect-semantics <report.json>\n"
