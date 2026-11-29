@@ -3,6 +3,7 @@
 #include "rb4pc/runtime/rbmid_parser.hpp"
 
 #include <algorithm>
+#include <array>
 #include <fstream>
 #include <map>
 #include <set>
@@ -205,6 +206,67 @@ RB4LyricPrefix build_rb4_animation_prefix(const MidiFileSummary& midi) {
     LittleEndianWriter writer(std::move(prefix.bytes));
     // ForgeTool's canonical RB4 writer discards source PART KEYS_ANIM tracks.
     writer.u32(0);
+    prefix.bytes = writer.take();
+    return prefix;
+}
+RB4LyricPrefix build_rb4_pro_marker_prefix(const MidiFileSummary& midi) {
+    auto prefix = build_rb4_animation_prefix(midi);
+    struct TrackMarkers {
+        std::uint8_t rank = 0;
+        std::vector<std::pair<std::uint32_t, std::uint32_t>> markers{{0, 0}};
+    };
+    std::vector<TrackMarkers> tracks;
+    for (const auto& track : midi.tracks) {
+        TrackConstants constants;
+        if (!constants_for_track(track.name, constants)) continue;
+        TrackMarkers data;
+        data.rank = constants.rank;
+        if (track.name == "PART DRUMS") {
+            std::map<std::uint64_t, std::array<std::int32_t, 3>> changes;
+            for (const auto& note : track.notes) {
+                if (note.key < 110 || note.key > 112) continue;
+                if (note.start_tick > 0xffffffffULL || note.end_tick > 0xffffffffULL)
+                    throw std::runtime_error("RB4 pro-marker tick exceeds 32-bit range");
+                const auto index = static_cast<std::size_t>(note.key - 110);
+                ++changes[note.start_tick][index];
+                --changes[note.end_tick][index];
+            }
+            std::array<std::int32_t, 3> active{};
+            for (const auto& [tick, delta] : changes) {
+                for (std::size_t index = 0; index < active.size(); ++index) {
+                    active[index] += delta[index];
+                    if (active[index] < 0)
+                        throw std::runtime_error("RB4 pro-marker interval state became negative");
+                }
+                std::uint32_t flags = 0;
+                for (std::size_t index = 0; index < active.size(); ++index)
+                    if (active[index] > 0) flags |= 4U << index;
+                if (tick == 0 && data.markers.size() == 1) data.markers.front().second = flags;
+                else data.markers.emplace_back(static_cast<std::uint32_t>(tick), flags);
+            }
+        }
+        tracks.push_back(std::move(data));
+    }
+    std::stable_sort(tracks.begin(), tracks.end(), [](const auto& left, const auto& right) {
+        return left.rank < right.rank;
+    });
+    if (tracks.size() != prefix.track_count || tracks.size() > 0xffffffffULL)
+        throw std::runtime_error("RB4 pro-marker track set is not representable");
+
+    LittleEndianWriter writer(std::move(prefix.bytes));
+    writer.u32(static_cast<std::uint32_t>(tracks.size()));
+    for (const auto& track : tracks) {
+        if (track.markers.size() > 0xffffffffULL)
+            throw std::runtime_error("RB4 pro-marker count exceeds 32-bit range");
+        writer.u32(static_cast<std::uint32_t>(track.markers.size()));
+        for (const auto& [tick, flags] : track.markers) {
+            writer.u32(tick);
+            writer.u32(flags);
+            ++prefix.pro_marker_count;
+        }
+        writer.i32(0);
+        writer.i32(0);
+    }
     prefix.bytes = writer.take();
     return prefix;
 }

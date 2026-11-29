@@ -16,11 +16,13 @@ struct RB4LyricPrefix {
     std::size_t drum_lane_marker_count = 0;
     std::size_t drum_fill_count = 0;
     std::size_t big_rock_ending_count = 0;
+    std::size_t pro_marker_count = 0;
 };
 
 [[nodiscard]] RB4LyricPrefix build_rb4_lyric_prefix(const MidiFileSummary& midi);
 [[nodiscard]] RB4LyricPrefix build_rb4_drum_fill_prefix(const MidiFileSummary& midi);
 [[nodiscard]] RB4LyricPrefix build_rb4_animation_prefix(const MidiFileSummary& midi);
+[[nodiscard]] RB4LyricPrefix build_rb4_pro_marker_prefix(const MidiFileSummary& midi);
 void write_rb4_lyric_prefix(const std::filesystem::path& output_path,
                             const RB4LyricPrefix& prefix);
 

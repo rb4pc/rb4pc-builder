@@ -1051,7 +1051,34 @@ int main() {
     drum_fill_u32(0); drum_fill_u32(0);
     const auto animation_prefix = rb4pc::runtime::build_rb4_animation_prefix(drum_fill_prefix_midi);
     auto expected_animation_prefix = expected_drum_fill_prefix;
-    expected_animation_prefix.insert(expected_animation_prefix.end(), 4, 0);    const auto rbmid_midi_correlation_json =
+    expected_animation_prefix.insert(expected_animation_prefix.end(), 4, 0);
+    auto pro_marker_prefix_midi = drum_fill_prefix_midi;
+    pro_marker_prefix_midi.tracks[1].notes.push_back({0, 110, 100, 400, 500, 3});
+    pro_marker_prefix_midi.tracks[1].notes.push_back({0, 111, 100, 450, 550, 4});
+    pro_marker_prefix_midi.tracks[1].notes.push_back({0, 110, 100, 500, 600, 5});
+    const auto pro_marker_animation_prefix =
+        rb4pc::runtime::build_rb4_animation_prefix(pro_marker_prefix_midi);
+    const auto pro_marker_prefix = rb4pc::runtime::build_rb4_pro_marker_prefix(pro_marker_prefix_midi);
+    auto expected_pro_marker_prefix = pro_marker_animation_prefix.bytes;
+    const auto pro_marker_u32 = [&expected_pro_marker_prefix](std::uint32_t value) {
+        expected_pro_marker_prefix.push_back(static_cast<std::uint8_t>(value));
+        expected_pro_marker_prefix.push_back(static_cast<std::uint8_t>(value >> 8));
+        expected_pro_marker_prefix.push_back(static_cast<std::uint8_t>(value >> 16));
+        expected_pro_marker_prefix.push_back(static_cast<std::uint8_t>(value >> 24));
+    };
+    pro_marker_u32(4);
+    pro_marker_u32(6);
+    pro_marker_u32(0); pro_marker_u32(0);
+    pro_marker_u32(400); pro_marker_u32(4);
+    pro_marker_u32(450); pro_marker_u32(12);
+    pro_marker_u32(500); pro_marker_u32(12);
+    pro_marker_u32(550); pro_marker_u32(4);
+    pro_marker_u32(600); pro_marker_u32(0);
+    pro_marker_u32(0); pro_marker_u32(0);
+    for (int track = 0; track < 3; ++track) {
+        pro_marker_u32(1); pro_marker_u32(0); pro_marker_u32(0);
+        pro_marker_u32(0); pro_marker_u32(0);
+    }    const auto rbmid_midi_correlation_json =
         rb4pc::runtime::format_rbmid_midi_correlation_json(rbmid_midi_correlation);
     const auto mogg_header = rb4pc::runtime::parse_mogg_header(mogg_path);
     const auto vorbis_info = rb4pc::runtime::inspect_ogg_vorbis(mogg_path, mogg_header.ogg_offset);
@@ -1419,6 +1446,8 @@ int main() {
                          drum_fill_prefix.big_rock_ending_count == 3 &&
                          drum_fill_prefix.bytes == expected_drum_fill_prefix &&
                          animation_prefix.bytes == expected_animation_prefix &&
+                         pro_marker_prefix.pro_marker_count == 9 &&
+                         pro_marker_prefix.bytes == expected_pro_marker_prefix &&
                          rbmid_midi_correlation.vocal_tracks[0].distinct_authored_unknown_bytes ==
                              std::vector<std::uint8_t>({1}) &&
                          rbmid_midi_correlation.vocal_tracks[0].rbmid_percussion_tick_count == 1 &&
