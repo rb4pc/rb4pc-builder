@@ -376,13 +376,46 @@ RBMidStructuralPrefix parse_rbmid_structural_prefix(const std::filesystem::path&
         result.gem_tracks.push_back(std::move(track));
     }
     result.overdrive_solo_offset = reader.offset();
+    const auto section_track_count = reader.u32();
+    if (section_track_count > track_count) throw std::runtime_error("RBMID section track count exceeds lyric track count");
+    result.section_tracks.reserve(section_track_count);
+    for (std::uint32_t track_index = 0; track_index < section_track_count; ++track_index) {
+        RBMidSectionTrackSummary track;
+        const auto difficulty_count = reader.u32();
+        if (difficulty_count > reader.remaining() / 4) throw std::runtime_error("RBMID section difficulty count exceeds remaining bounded data");
+        track.difficulty_count = difficulty_count;
+        bool has_section = false;
+        for (std::uint32_t difficulty_index = 0; difficulty_index < difficulty_count; ++difficulty_index) {
+            const auto type_count = reader.u32();
+            if (type_count > reader.remaining() / 4) throw std::runtime_error("RBMID section type count exceeds remaining bounded data");
+            track.type_counts_per_difficulty.push_back(type_count);
+            if (track.sections_per_type.size() < type_count) track.sections_per_type.resize(type_count);
+            for (std::uint32_t type_index = 0; type_index < type_count; ++type_index) {
+                const auto section_count = reader.u32();
+                if (section_count > reader.remaining() / 8) throw std::runtime_error("RBMID section count exceeds remaining bounded data");
+                track.sections_per_type[type_index] += section_count;
+                for (std::uint32_t section_index = 0; section_index < section_count; ++section_index) {
+                    const auto start_tick = reader.u32();
+                    const auto length_ticks = reader.u32();
+                    if (length_ticks > std::numeric_limits<std::uint32_t>::max() - start_tick) throw std::runtime_error("RBMID section tick range overflows");
+                    if (!has_section) track.first_tick = start_tick;
+                    has_section = true;
+                    track.last_end_tick = std::max(track.last_end_tick, start_tick + length_ticks);
+                    ++track.section_count;
+                }
+            }
+        }
+        result.total_section_count += track.section_count;
+        result.section_tracks.push_back(std::move(track));
+    }
+    result.vocal_tracks_offset = reader.offset();
     result.remaining_bytes = reader.remaining();
     return result;
 }
 
 std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& prefix) {
     std::ostringstream output;
-    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"through-gem-tracks\","
+    output << "{\n  \"schemaVersion\":1,\n  \"scope\":\"through-overdrive-solo-sections\","
            << "\n  \"format\":" << static_cast<std::uint32_t>(prefix.header.format)
            << ",\n  \"fileSize\":" << prefix.header.file_size
            << ",\n  \"lyricTrackCount\":" << prefix.lyric_tracks.size()
@@ -411,6 +444,9 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
            << ",\n  \"gemTrackCount\":" << prefix.gem_tracks.size()
            << ",\n  \"totalGemCount\":" << prefix.total_gem_count
            << ",\n  \"overdriveSoloOffset\":" << prefix.overdrive_solo_offset
+           << ",\n  \"sectionTrackCount\":" << prefix.section_tracks.size()
+           << ",\n  \"totalSectionCount\":" << prefix.total_section_count
+           << ",\n  \"vocalTracksOffset\":" << prefix.vocal_tracks_offset
            << ",\n  \"remainingBytes\":" << prefix.remaining_bytes
            << ",\n  \"tracks\":[";
     for (std::size_t index = 0; index < prefix.lyric_tracks.size(); ++index) {
@@ -528,6 +564,20 @@ std::string format_rbmid_structural_prefix_json(const RBMidStructuralPrefix& pre
         for (std::size_t value_index = 0; value_index < track.difficulty_unknown_words.size(); ++value_index) output << (value_index == 0 ? "" : ",") << track.difficulty_unknown_words[value_index];
         output << "],\"gemsPerDifficulty\":[";
         for (std::size_t value_index = 0; value_index < track.gems_per_difficulty.size(); ++value_index) output << (value_index == 0 ? "" : ",") << track.gems_per_difficulty[value_index];
+        output << "]}";
+    }
+    output << "\n  ],\n  \"sectionTracks\":[";
+    for (std::size_t index = 0; index < prefix.section_tracks.size(); ++index) {
+        const auto& track = prefix.section_tracks[index];
+        output << (index == 0 ? "\n" : ",\n")
+               << "    {\"difficultyCount\":" << track.difficulty_count
+               << ",\"sectionCount\":" << track.section_count
+               << ",\"firstTick\":" << track.first_tick
+               << ",\"lastEndTick\":" << track.last_end_tick
+               << ",\"typeCountsPerDifficulty\":[";
+        for (std::size_t value_index = 0; value_index < track.type_counts_per_difficulty.size(); ++value_index) output << (value_index == 0 ? "" : ",") << track.type_counts_per_difficulty[value_index];
+        output << "],\"sectionsPerType\":[";
+        for (std::size_t value_index = 0; value_index < track.sections_per_type.size(); ++value_index) output << (value_index == 0 ? "" : ",") << track.sections_per_type[value_index];
         output << "]}";
     }
     output << "\n  ]\n}\n";

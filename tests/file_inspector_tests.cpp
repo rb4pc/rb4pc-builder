@@ -526,6 +526,14 @@ int main() {
     append_u32(rbmid_prefix_bytes, 12);
     append_u32(rbmid_prefix_bytes, 0);
     append_u32(rbmid_prefix_bytes, 90);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 2);
+    append_u32(rbmid_prefix_bytes, 2);
+    append_u32(rbmid_prefix_bytes, 1);
+    append_u32(rbmid_prefix_bytes, 800);
+    append_u32(rbmid_prefix_bytes, 100);
+    append_u32(rbmid_prefix_bytes, 0);
+    append_u32(rbmid_prefix_bytes, 0);
     append_u32(rbmid_prefix_bytes, 0);
     write_file(rbmid_prefix_path, std::string(rbmid_prefix_bytes.begin(), rbmid_prefix_bytes.end()));
     std::vector<unsigned char> synthetic_mogg;
@@ -924,8 +932,15 @@ int main() {
                          rbmid_prefix.gem_tracks[0].hopo_count == 1 &&
                          rbmid_prefix.gem_tracks[0].no_tail_count == 0 &&
                          rbmid_prefix.gem_tracks[0].hopo_threshold == 90 &&
+                         rbmid_prefix.section_tracks.size() == 1 &&
+                         rbmid_prefix.total_section_count == 1 &&
+                         rbmid_prefix.section_tracks[0].difficulty_count == 2 &&
+                         rbmid_prefix.section_tracks[0].type_counts_per_difficulty == std::vector<std::uint32_t>({2, 0}) &&
+                         rbmid_prefix.section_tracks[0].sections_per_type == std::vector<std::uint32_t>({1, 0}) &&
+                         rbmid_prefix.section_tracks[0].first_tick == 800 &&
+                         rbmid_prefix.section_tracks[0].last_end_tick == 900 &&
                          rbmid_prefix.remaining_bytes == 4 &&
-                         rbmid_prefix_json.find("\"scope\":\"through-gem-tracks\"") != std::string::npos,
+                         rbmid_prefix_json.find("\"scope\":\"through-overdrive-solo-sections\"") != std::string::npos,
                      "RBMID structural-prefix parse mismatch");
     passed &= expect(imported_five_fret.track_name == "Test" && imported_five_fret.chart.chords.size() == 1 &&
                          imported_five_fret.chart.chords[0].start_seconds == 0.0 &&

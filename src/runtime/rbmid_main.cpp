@@ -36,7 +36,9 @@ int main(int argc, char* argv[]) {
                       << "\nDrum-mix events: " << prefix.total_drum_mix_event_count
                       << "\nGem tracks: " << prefix.gem_tracks.size()
                       << "\nGems: " << prefix.total_gem_count
-                      << "\nNext section offset: " << prefix.overdrive_solo_offset << '\n';
+                      << "\nSection tracks: " << prefix.section_tracks.size()
+                      << "\nOverdrive/solo sections: " << prefix.total_section_count
+                      << "\nNext section offset: " << prefix.vocal_tracks_offset << '\n';
             return 0;
         }
         std::cerr << "Usage: " << argv[0] << " <input.rbmid_pc>\n"
