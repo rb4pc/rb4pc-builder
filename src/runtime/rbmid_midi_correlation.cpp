@@ -305,6 +305,119 @@ RBMidMidiCorrelationReport correlate_rbmid_instruments(
             rbmid.vocal_tracks[vocal_index].percussion_ticks, note_96_ticks);
         correlation.percussion_tick_note_97_match_count = match_percussion_ticks(
             rbmid.vocal_tracks[vocal_index].percussion_ticks, note_97_ticks);
+        constexpr std::array<std::uint8_t, 14> lyric_shift_candidates = {
+            33, 35, 36, 37, 38, 42, 43, 45, 47, 61, 64, 94, 95, 126};
+        correlation.lyric_shift_candidate_character_codes.assign(
+            lyric_shift_candidates.begin(), lyric_shift_candidates.end());
+        correlation.lyric_shift_candidate_mismatch_counts.assign(
+            lyric_shift_candidates.size(), 0);        std::map<std::uint64_t, std::string> own_lyrics;
+        for (const auto& event : midi_iterator->text_events) {
+            if (event.type == 1) own_lyrics.try_emplace(event.tick, event.text);
+            if (event.type == 5) own_lyrics[event.tick] = event.text;
+        }
+        std::map<std::uint64_t, std::string> inherited_lyrics;
+        if (name == "HARM2" || name == "HARM3") {
+            const auto harmony_one = std::find_if(midi.tracks.begin(), midi.tracks.end(),
+                [](const MidiTrackSummary& track) { return track.name == "HARM1"; });
+            if (harmony_one != midi.tracks.end()) {
+                for (const auto& event : harmony_one->text_events) {
+                    if (event.type == 1)
+                        inherited_lyrics.try_emplace(event.tick, event.text);
+                    if (event.type == 5) inherited_lyrics[event.tick] = event.text;
+                }
+            }
+        }
+        using VocalNoteTuple = std::tuple<std::uint64_t, std::uint64_t, std::int32_t>;
+        std::set<std::uint8_t> authored_unknown_bytes;
+        std::map<VocalNoteTuple, std::size_t> authored_note_counts;
+        for (const auto* note : midi_notes)
+            ++authored_note_counts[{note->start_tick,
+                note->end_tick - note->start_tick, note->key}];
+        for (const auto& note : rbmid.vocal_tracks[vocal_index].notes) {
+            const VocalNoteTuple tuple{note.start_tick, note.length_ticks, note.midi_note};
+            auto authored = authored_note_counts.find(tuple);
+            if (authored == authored_note_counts.end() || authored->second == 0) continue;
+            --authored->second;
+            ++correlation.authored_vocal_note_count;
+            correlation.authored_portamento_count += note.portamento ? 1U : 0U;
+            correlation.authored_unpitched_count += note.unpitched ? 1U : 0U;
+            correlation.authored_generous_unpitched_count +=
+                note.generous_unpitched ? 1U : 0U;
+            correlation.authored_range_divider_count += note.range_divider ? 1U : 0U;
+            correlation.authored_lyric_shift_count += note.lyric_shift ? 1U : 0U;
+            correlation.authored_hidden_lyric_count += note.show_lyric ? 0U : 1U;
+            correlation.authored_last_note_count += note.last_note ? 1U : 0U;
+            correlation.authored_nonzero_unknown_byte_count += note.unknown_byte != 0 ? 1U : 0U;
+            correlation.authored_unknown_byte_not_one_count +=
+                note.unknown_byte != 1 ? 1U : 0U;
+            authored_unknown_bytes.insert(note.unknown_byte);
+            correlation.authored_empty_native_lyric_count += note.lyric.empty() ? 1U : 0U;
+            const auto native_unpitched =
+                note.lyric.find('#') != std::string::npos ||
+                note.lyric.find('^') != std::string::npos;
+            const auto native_generous = note.lyric.find('^') != std::string::npos;
+            const auto native_range_divider = note.lyric.find('%') != std::string::npos;
+            const auto native_shift = note.lyric.find('$') != std::string::npos;
+            const auto native_portamento = note.lyric.starts_with("+");
+            correlation.native_lyric_unpitched_marker_mismatch_count +=
+                native_unpitched != note.unpitched ? 1U : 0U;
+            correlation.native_lyric_generous_marker_mismatch_count +=
+                native_generous != note.generous_unpitched ? 1U : 0U;
+            correlation.native_lyric_range_divider_marker_mismatch_count +=
+                native_range_divider != note.range_divider ? 1U : 0U;
+            correlation.native_lyric_shift_marker_mismatch_count +=
+                native_shift != note.lyric_shift ? 1U : 0U;
+            correlation.native_lyric_portamento_marker_mismatch_count +=
+                native_portamento != note.portamento ? 1U : 0U;
+            correlation.authored_second_pitch_difference_count +=
+                note.midi_note_two != note.midi_note ? 1U : 0U;
+            auto lyric = own_lyrics.find(note.start_tick);
+            const std::string* source_lyric =
+                lyric == own_lyrics.end() ? nullptr : &lyric->second;
+            if (source_lyric == nullptr) {
+                const auto inherited = inherited_lyrics.find(note.start_tick);
+                if (inherited != inherited_lyrics.end()) source_lyric = &inherited->second;
+            }
+            if (source_lyric == nullptr) {
+                ++correlation.missing_source_lyric_count;
+                correlation.missing_source_lyric_unpitched_count +=
+                    note.unpitched ? 1U : 0U;
+                correlation.missing_source_lyric_generous_unpitched_count +=
+                    note.generous_unpitched ? 1U : 0U;
+                correlation.missing_source_lyric_portamento_count +=
+                    note.portamento ? 1U : 0U;
+                continue;
+            }
+            const auto predicted_portamento = source_lyric->starts_with("+");
+            const auto predicted_unpitched =
+                source_lyric->find('#') != std::string::npos ||
+                source_lyric->find('^') != std::string::npos;
+            const auto predicted_generous = source_lyric->find('^') != std::string::npos;
+            const auto predicted_range_divider = source_lyric->find('%') != std::string::npos;
+            const auto predicted_lyric_shift = source_lyric->find('$') != std::string::npos;
+            for (std::size_t candidate_index = 0;
+                 candidate_index < lyric_shift_candidates.size(); ++candidate_index) {
+                const auto predicted = source_lyric->find(static_cast<char>(
+                    lyric_shift_candidates[candidate_index])) != std::string::npos;
+                correlation.lyric_shift_candidate_mismatch_counts[candidate_index] +=
+                    predicted != note.lyric_shift ? 1U : 0U;
+            }
+            correlation.predicted_dollar_marker_count += predicted_lyric_shift ? 1U : 0U;
+            correlation.authored_portamento_marker_mismatch_count +=
+                predicted_portamento != note.portamento ? 1U : 0U;
+            correlation.unpitched_marker_rule_mismatch_count +=
+                predicted_unpitched != note.unpitched ? 1U : 0U;
+            correlation.unpitched_marker_false_positive_count +=
+                predicted_unpitched && !note.unpitched ? 1U : 0U;
+            correlation.unpitched_marker_false_negative_count +=
+                !predicted_unpitched && note.unpitched ? 1U : 0U;
+            correlation.generous_unpitched_marker_rule_mismatch_count +=
+                predicted_generous != note.generous_unpitched ? 1U : 0U;
+            correlation.range_divider_marker_rule_mismatch_count +=
+                predicted_range_divider != note.range_divider ? 1U : 0U;
+            correlation.lyric_shift_marker_rule_mismatch_count +=
+                predicted_lyric_shift != note.lyric_shift ? 1U : 0U;
+        }
         correlation.exact_count_match =
             correlation.rbmid_note_count == correlation.midi_note_count;
         correlation.compared_note_count = std::min(
@@ -327,6 +440,8 @@ RBMidMidiCorrelationReport correlate_rbmid_instruments(
                 correlation.exact_geometry_match = false;
             }
         }
+        correlation.distinct_authored_unknown_bytes.assign(
+            authored_unknown_bytes.begin(), authored_unknown_bytes.end());
         using ExactTuple = std::tuple<std::uint64_t, std::uint64_t, std::int32_t>;
         using TickPitch = std::pair<std::uint64_t, std::int32_t>;
         std::map<ExactTuple, std::size_t> midi_exact_counts;
@@ -587,6 +702,48 @@ std::string format_rbmid_midi_correlation_json(const RBMidMidiCorrelationReport&
                << ",\"midiNote97Count\":" << track.midi_note_97_count
                << ",\"percussionTickNote96MatchCount\":" << track.percussion_tick_note_96_match_count
                << ",\"percussionTickNote97MatchCount\":" << track.percussion_tick_note_97_match_count
+               << ",\"authoredVocalNoteCount\":" << track.authored_vocal_note_count
+               << ",\"authoredPortamentoCount\":" << track.authored_portamento_count
+               << ",\"authoredUnpitchedCount\":" << track.authored_unpitched_count
+               << ",\"authoredGenerousUnpitchedCount\":" << track.authored_generous_unpitched_count
+               << ",\"authoredRangeDividerCount\":" << track.authored_range_divider_count
+               << ",\"authoredLyricShiftCount\":" << track.authored_lyric_shift_count
+               << ",\"authoredHiddenLyricCount\":" << track.authored_hidden_lyric_count
+               << ",\"authoredLastNoteCount\":" << track.authored_last_note_count
+               << ",\"authoredNonzeroUnknownByteCount\":" << track.authored_nonzero_unknown_byte_count
+               << ",\"authoredSecondPitchDifferenceCount\":" << track.authored_second_pitch_difference_count
+               << ",\"authoredUnknownByteNotOneCount\":" << track.authored_unknown_byte_not_one_count
+               << ",\"authoredPortamentoMarkerMismatchCount\":" << track.authored_portamento_marker_mismatch_count
+               << ",\"missingSourceLyricUnpitchedCount\":" << track.missing_source_lyric_unpitched_count
+               << ",\"missingSourceLyricGenerousUnpitchedCount\":" << track.missing_source_lyric_generous_unpitched_count
+               << ",\"missingSourceLyricPortamentoCount\":" << track.missing_source_lyric_portamento_count
+               << ",\"predictedDollarMarkerCount\":" << track.predicted_dollar_marker_count
+               << ",\"authoredEmptyNativeLyricCount\":" << track.authored_empty_native_lyric_count
+               << ",\"nativeLyricUnpitchedMarkerMismatchCount\":" << track.native_lyric_unpitched_marker_mismatch_count
+               << ",\"nativeLyricGenerousMarkerMismatchCount\":" << track.native_lyric_generous_marker_mismatch_count
+               << ",\"nativeLyricRangeDividerMarkerMismatchCount\":" << track.native_lyric_range_divider_marker_mismatch_count
+               << ",\"nativeLyricShiftMarkerMismatchCount\":" << track.native_lyric_shift_marker_mismatch_count
+               << ",\"nativeLyricPortamentoMarkerMismatchCount\":" << track.native_lyric_portamento_marker_mismatch_count
+               << ",\"distinctAuthoredUnknownBytes\":[";
+        for (std::size_t value = 0; value < track.distinct_authored_unknown_bytes.size(); ++value)
+            output << (value == 0 ? "" : ",")
+                   << static_cast<unsigned>(track.distinct_authored_unknown_bytes[value]);
+        output << "],\"lyricShiftCandidateCharacterCodes\":[";
+        for (std::size_t value = 0; value < track.lyric_shift_candidate_character_codes.size(); ++value)
+            output << (value == 0 ? "" : ",")
+                   << static_cast<unsigned>(track.lyric_shift_candidate_character_codes[value]);
+        output << "],\"lyricShiftCandidateMismatchCounts\":[";
+        for (std::size_t value = 0; value < track.lyric_shift_candidate_mismatch_counts.size(); ++value)
+            output << (value == 0 ? "" : ",")
+                   << track.lyric_shift_candidate_mismatch_counts[value];
+        output << "]"
+               << ",\"missingSourceLyricCount\":" << track.missing_source_lyric_count
+               << ",\"unpitchedMarkerRuleMismatchCount\":" << track.unpitched_marker_rule_mismatch_count
+               << ",\"unpitchedMarkerFalsePositiveCount\":" << track.unpitched_marker_false_positive_count
+               << ",\"unpitchedMarkerFalseNegativeCount\":" << track.unpitched_marker_false_negative_count
+               << ",\"generousUnpitchedMarkerRuleMismatchCount\":" << track.generous_unpitched_marker_rule_mismatch_count
+               << ",\"rangeDividerMarkerRuleMismatchCount\":" << track.range_divider_marker_rule_mismatch_count
+               << ",\"lyricShiftMarkerRuleMismatchCount\":" << track.lyric_shift_marker_rule_mismatch_count
                << ",\"unmatchedRbmidPitches\":[";
         for (std::size_t value = 0; value < track.unmatched_rbmid_pitches.size(); ++value)
             output << (value == 0 ? "" : ",") << track.unmatched_rbmid_pitches[value];

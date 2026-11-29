@@ -931,7 +931,9 @@ int main() {
     rbmid_vocal_first.midi_note_two = 60;
     rbmid_vocal_first.start_tick = 100;
     rbmid_vocal_first.length_ticks = 20;
-    rbmid_vocal_first.lyric = "la";
+    rbmid_vocal_first.lyric = "talk";
+    rbmid_vocal_first.unpitched = true;
+    rbmid_vocal_first.unknown_byte = 1;
     rbmid_vocal_first.show_lyric = true;
     rb4pc::runtime::RBMidVocalNote rbmid_vocal_portamento;
     rbmid_vocal_portamento.midi_note = 60;
@@ -945,7 +947,8 @@ int main() {
     rbmid_vocal_second.midi_note_two = 62;
     rbmid_vocal_second.start_tick = 140;
     rbmid_vocal_second.length_ticks = 20;
-    rbmid_vocal_second.lyric = "+";
+    rbmid_vocal_second.portamento = true;
+    rbmid_vocal_second.unknown_byte = 1;
     rbmid_vocal_second.show_lyric = true;
     rbmid_vocal_fixture.notes = {
         rbmid_vocal_first, rbmid_vocal_portamento, rbmid_vocal_second};
@@ -956,7 +959,7 @@ int main() {
     correlation_vocal_fixture.notes = {
         {0, 60, 100, 100, 120, 0}, {0, 62, 100, 140, 160, 1},
         {0, 96, 100, 180, 190, 2}};
-    correlation_vocal_fixture.text_events = {{140, 5, "+"}};
+    correlation_vocal_fixture.text_events = {{100, 5, "talk#"}, {140, 5, "+"}};
     correlation_midi_fixture.tracks.push_back(correlation_vocal_fixture);    const auto rbmid_midi_correlation = rb4pc::runtime::correlate_rbmid_instruments(
         rbmid_midi_fixture, correlation_midi_fixture);
     const auto rbmid_midi_correlation_json =
@@ -1295,6 +1298,15 @@ int main() {
                          rbmid_midi_correlation.vocal_tracks[0].exact_geometry_match &&
                          rbmid_midi_correlation.vocal_tracks[0].unordered_exact_tuple_match_count == 2 &&
                          rbmid_midi_correlation.vocal_tracks[0].unmatched_portamento_count == 1 &&
+                         rbmid_midi_correlation.vocal_tracks[0].authored_vocal_note_count == 2 &&
+                         rbmid_midi_correlation.vocal_tracks[0].authored_portamento_count == 1 &&
+                         rbmid_midi_correlation.vocal_tracks[0].authored_unpitched_count == 1 &&
+                         rbmid_midi_correlation.vocal_tracks[0].missing_source_lyric_count == 0 &&
+                         rbmid_midi_correlation.vocal_tracks[0].authored_portamento_marker_mismatch_count == 0 &&
+                         rbmid_midi_correlation.vocal_tracks[0].unpitched_marker_rule_mismatch_count == 0 &&
+                         rbmid_midi_correlation.vocal_tracks[0].generous_unpitched_marker_rule_mismatch_count == 0 &&
+                         rbmid_midi_correlation.vocal_tracks[0].distinct_authored_unknown_bytes ==
+                             std::vector<std::uint8_t>({1}) &&
                          rbmid_midi_correlation.vocal_tracks[0].rbmid_percussion_tick_count == 1 &&
                          rbmid_midi_correlation.vocal_tracks[0].midi_note_96_count == 1 &&
                          rbmid_midi_correlation.vocal_tracks[0].midi_note_97_count == 0 &&
