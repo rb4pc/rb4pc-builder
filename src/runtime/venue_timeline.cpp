@@ -7,6 +7,7 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include <string_view>
 #include <stdexcept>
 #include <utility>
 
@@ -163,6 +164,63 @@ std::string format_venue_property_classification_json(
     return output.str();
 }
 
+VenueSeekState reconstruct_venue_seek_state(
+    const VenueTimeline& timeline,
+    const std::vector<VenuePropertyClassification>& classifications,
+    double seconds) {
+    if (!std::isfinite(seconds)) throw std::runtime_error("venue seek-state time must be finite");
+    std::map<std::string, std::string> behavior_by_property;
+    for (const auto& classification : classifications) {
+        behavior_by_property[classification.property_name] = classification.behavior_candidate;
+    }
+    std::map<std::string, VenueTimelineEvent> latest_persistent_state;
+    VenueSeekState result;
+    result.seconds = seconds;
+    for (const auto& event : timeline.events) {
+        if (event.seconds > seconds) break;
+        const auto found = behavior_by_property.find(event.property_name);
+        const auto behavior = found == behavior_by_property.end() ? std::string_view{} : std::string_view(found->second);
+        if (behavior == "persistent-step-state") {
+            latest_persistent_state[event.property_name] = event;
+        } else if (behavior == "momentary-command") {
+            ++result.excluded_momentary_command_count;
+        } else if (behavior == "authoring-marker") {
+            ++result.excluded_authoring_marker_count;
+        } else {
+            ++result.excluded_unclassified_count;
+        }
+    }
+    result.persistent_states.reserve(latest_persistent_state.size());
+    for (auto& [property, event] : latest_persistent_state) {
+        (void)property;
+        result.persistent_states.push_back(std::move(event));
+    }
+    return result;
+}
+
+std::string format_venue_seek_state_json(const VenueSeekState& state) {
+    std::ostringstream output;
+    output << std::setprecision(12)
+           << "{\n  \"schemaVersion\":1,\n  \"semanticsStatus\":\"candidate-not-renderer-contract\","
+           << "\n  \"seconds\":" << state.seconds
+           << ",\n  \"persistentStateCount\":" << state.persistent_states.size()
+           << ",\n  \"excludedMomentaryCommandCount\":" << state.excluded_momentary_command_count
+           << ",\n  \"excludedAuthoringMarkerCount\":" << state.excluded_authoring_marker_count
+           << ",\n  \"excludedUnclassifiedCount\":" << state.excluded_unclassified_count
+           << ",\n  \"persistentStates\":[";
+    for (std::size_t index = 0; index < state.persistent_states.size(); ++index) {
+        const auto& event = state.persistent_states[index];
+        output << (index == 0 ? "\n" : ",\n")
+               << "    {\"propertyName\":" << quote_json(event.property_name)
+               << ",\"value\":" << quote_json(event.value)
+               << ",\"sourceSeconds\":" << event.seconds
+               << ",\"sourceQuarterNote\":" << event.quarter_note
+               << ",\"sourceTrackIndex\":" << event.source_track_index
+               << ",\"sourceKeyIndex\":" << event.source_key_index << '}';
+    }
+    output << "\n  ]\n}\n";
+    return output.str();
+}
 VenueEventScheduler::VenueEventScheduler(VenueTimeline timeline) : timeline_(std::move(timeline)) {}
 
 std::vector<VenueTimelineEvent> VenueEventScheduler::advance_to(double seconds) {

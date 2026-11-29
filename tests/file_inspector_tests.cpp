@@ -629,6 +629,21 @@ int main() {
     venue_scheduler.seek(0.5);
     const auto venue_second_dispatch = venue_scheduler.advance_to(1.0);
     venue_scheduler.reset();
+    rb4pc::runtime::VenueTimeline seek_timeline;
+    seek_timeline.events = {
+        {0.0F, 0.0, "PropKeysSymCom", "spot_vocal", "off", 0, 0},
+        {1.0F, 0.5, "PropKeysSymCom", "world_event", "verse", 1, 0},
+        {2.0F, 1.0, "PropKeysSymCom", "spot_vocal", "on", 0, 1},
+        {2.0F, 1.0, "PropKeysSymCom", "pattern_keys", "start", 2, 0},
+        {2.0F, 1.0, "PropKeysSymCom", "manual_cams", "closeup", 3, 0}};
+    const std::vector<rb4pc::runtime::VenuePropertyClassification> seek_classifications = {
+        {"spot_vocal", "persistent-step-state"},
+        {"world_event", "momentary-command"},
+        {"pattern_keys", "authoring-marker"},
+        {"manual_cams", "unclassified"}};
+    const auto venue_seek_state = rb4pc::runtime::reconstruct_venue_seek_state(
+        seek_timeline, seek_classifications, 1.0);
+    const auto venue_seek_state_json = rb4pc::runtime::format_venue_seek_state_json(venue_seek_state);
     const auto imported_five_fret = rb4pc::runtime::import_five_fret_midi(
         track_midi_path, "Test", rb4pc::runtime::ChartDifficulty::easy);
     const auto rbmid_header = rb4pc::runtime::parse_rbmid_header(rbmid_path);
@@ -990,6 +1005,13 @@ int main() {
                          venue_first_dispatch.size() == 1 && venue_second_dispatch.size() == 1 &&
                          venue_backward_rejected &&
                          venue_scheduler.pending_event_count() == 2 &&
+                         venue_seek_state.persistent_states.size() == 1 &&
+                         venue_seek_state.persistent_states[0].property_name == "spot_vocal" &&
+                         venue_seek_state.persistent_states[0].value == "on" &&
+                         venue_seek_state.excluded_momentary_command_count == 1 &&
+                         venue_seek_state.excluded_authoring_marker_count == 1 &&
+                         venue_seek_state.excluded_unclassified_count == 1 &&
+                         venue_seek_state_json.find("\"semanticsStatus\":\"candidate-not-renderer-contract\"") != std::string::npos &&
                          native_rbsong_diagnostic.strict_valid && native_rbsong_diagnostic.failure_category.empty() &&
                          native_rbsong_diagnostic_json.find("\"strictValid\":true" ) != std::string::npos &&
                          native_rbsong_tree.inline_resources.size() == 1 && native_rbsong_tree.inline_resources[0].empty() &&

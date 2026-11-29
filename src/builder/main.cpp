@@ -79,7 +79,26 @@ int main(int argc, char* argv[]) {
             return 0;
         } catch (const std::exception& error) { std::cerr << "rb4pc-builder: " << error.what() << '\n'; return 1; }
     }
-    if (argc == 5 && std::string(argv[2]) == "--build-rbsong-venue-timeline") {
+    if (argc == 6 && std::string(argv[2]) == "--reconstruct-rbsong-venue-state") {
+        try {
+            const std::filesystem::path output_path = argv[5];
+            if (std::filesystem::exists(output_path)) throw std::runtime_error("rbsong venue seek-state report already exists");
+            std::size_t parsed_characters = 0;
+            const double seconds = std::stod(argv[4], &parsed_characters);
+            if (parsed_characters != std::string(argv[4]).size()) throw std::runtime_error("seek time must be a finite number of seconds");
+            const auto tree = rb4pc::inspector::read_native_rbsong_tree(argv[1]);
+            const auto midi = rb4pc::runtime::parse_standard_midi(argv[3]);
+            const auto timeline = rb4pc::runtime::build_venue_timeline(tree, midi);
+            const auto classifications = rb4pc::runtime::classify_venue_properties(tree);
+            const auto state = rb4pc::runtime::reconstruct_venue_seek_state(timeline, classifications, seconds);
+            std::ofstream output(output_path, std::ios::binary);
+            output << rb4pc::runtime::format_venue_seek_state_json(state);
+            if (!output) throw std::runtime_error("could not write rbsong venue seek-state report");
+            std::cout << "RBSong venue seek state: " << output_path.string()
+                      << "\nPersistent states: " << state.persistent_states.size() << '\n';
+            return 0;
+        } catch (const std::exception& error) { std::cerr << "rb4pc-builder: " << error.what() << '\n'; return 1; }
+    }    if (argc == 5 && std::string(argv[2]) == "--build-rbsong-venue-timeline") {
         try {
             const std::filesystem::path output_path = argv[4];
             if (std::filesystem::exists(output_path)) throw std::runtime_error("rbsong venue timeline report already exists");
@@ -588,6 +607,7 @@ int main(int argc, char* argv[]) {
         std::cerr << "   or: " << argv[0] << " <input.rbsong> --classify-rbsong-venue <report.json>\n";
         std::cerr << "   or: " << argv[0] << " <input.rbsong> --correlate-rbsong-midi <input.mid> <report.json>\n";
         std::cerr << "   or: " << argv[0] << " <input.rbsong> --build-rbsong-venue-timeline <input.mid> <report.json>\n";
+        std::cerr << "   or: " << argv[0] << " <input.rbsong> --reconstruct-rbsong-venue-state <input.mid> <seconds> <report.json>\n";
         std::cerr << "   or: " << argv[0] << " <input.csv_pc> --inspect-native-csv <report.json>\n";
         std::cerr << "   or: " << argv[0] << " <input.songdta_pc> --inspect-native-songdata <report.json>\n";
         std::cerr << "   or: " << argv[0] << " <input.songdta_pc> --roundtrip-native-songdata <new-output.songdta_pc>\n";

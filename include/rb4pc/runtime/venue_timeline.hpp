@@ -37,6 +37,14 @@ struct VenueTimeline {
     std::vector<VenueTimelineEvent> events;
 };
 
+struct VenueSeekState {
+    double seconds = 0.0;
+    std::vector<VenueTimelineEvent> persistent_states;
+    std::size_t excluded_momentary_command_count = 0;
+    std::size_t excluded_authoring_marker_count = 0;
+    std::size_t excluded_unclassified_count = 0;
+};
+
 [[nodiscard]] VenueTimeline build_venue_timeline(
     const inspector::NativeRbsongTreeSummary& tree,
     const MidiFileSummary& midi);
@@ -45,6 +53,11 @@ struct VenueTimeline {
     const inspector::NativeRbsongTreeSummary& tree);
 [[nodiscard]] std::string format_venue_property_classification_json(
     const inspector::NativeRbsongTreeSummary& tree);
+[[nodiscard]] VenueSeekState reconstruct_venue_seek_state(
+    const VenueTimeline& timeline,
+    const std::vector<VenuePropertyClassification>& classifications,
+    double seconds);
+[[nodiscard]] std::string format_venue_seek_state_json(const VenueSeekState& state);
 
 class VenueEventScheduler {
 public:
