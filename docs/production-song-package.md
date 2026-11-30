@@ -27,3 +27,7 @@ This profile removes development-only records but does not yet prove original-ga
 ## Forge-layout alignment (v0.5480.0)
 
 Production records now follow ForgeTool native-family order, use sentinel flags, and publish the Forge-flat MurmurHash3 x86-32 table. The deterministic per-short-name GUID replaces the earlier global constant. Payload size remains 15,104,113 bytes, but order changes the ARK hash to `664f6b485ea6cfd95bc4e26c3d5d98741becb44182c42e90e4cec71ef6d41794`; the HDR is `b3c7132aad145fdd7b16ed2111e9260f4eec9421046a51fa2d1b184e8008ac04`. ForgeTool and the independent reader gate accept the rebuilt package.
+
+## Template-free core package
+
+Version 0.5720.0 confirms that the six-family Forge custom core is independently readable without either optional CSV. Use `--assemble-verified-native-song-with-generated-rbsong-no-csv` when no matching user-owned table exists; do not reuse a table from another song. See [optional CSV and template-free song package](optional-csv-song-package.md).
