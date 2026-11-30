@@ -19,6 +19,8 @@ struct SongAssemblyResult {
     std::filesystem::path native_moggsong_manifest;
     std::optional<std::filesystem::path> native_songdata;
     std::optional<std::filesystem::path> native_songdata_manifest;
+    std::optional<std::filesystem::path> native_rbsong;
+    std::string native_rbsong_sha256;
     SongSessionPlan session;
     std::uintmax_t copied_bytes = 0;
     std::string native_rbmid_sha256;
@@ -41,6 +43,16 @@ struct SongAssemblyResult {
     const std::filesystem::path& song_ini_path, const std::filesystem::path& midi_path,
     const std::filesystem::path& mogg_path, const std::filesystem::path& mix_metadata_path,
     const std::filesystem::path& output_root);
+[[nodiscard]] SongAssemblyResult assemble_native_song_directory_with_rbsong(
+    const std::filesystem::path& song_ini_path, const std::filesystem::path& midi_path,
+    const std::filesystem::path& mogg_path, const std::filesystem::path& mix_metadata_path,
+    const std::filesystem::path& rbsong_path, const std::filesystem::path& output_root);
+[[nodiscard]] SongAssemblyResult assemble_native_song_directory_with_rbsong_and_artwork(
+    const std::filesystem::path& song_ini_path, const std::filesystem::path& midi_path,
+    const std::filesystem::path& mogg_path, const std::filesystem::path& mix_metadata_path,
+    const std::filesystem::path& rbsong_path, const std::filesystem::path& artwork_path,
+    const std::filesystem::path& output_root);
+
 [[nodiscard]] SongAssemblyResult assemble_native_song_directory_with_artwork(
     const std::filesystem::path& song_ini_path, const std::filesystem::path& midi_path,
     const std::filesystem::path& mogg_path, const std::filesystem::path& mix_metadata_path,

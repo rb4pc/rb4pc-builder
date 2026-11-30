@@ -12,7 +12,7 @@ The report embeds the per-file structural census so every decision remains tied 
 
 ## Consequence
 
-RB4PC must not create or modify native `rbsong` files yet. Copying the original bytes would be lossless archival transport, not a writer. Reconstructing bytes from the current tree could erase unknown data or change version-specific envelopes.
+RB4PC may losslessly rewrite observed native `rbsong` families and transport a user-owned original/template through native-song assembly. It must not semantically create or modify venue graphs until independently verified authoring rules exist.
 
 ## Path to a writer
 
@@ -47,3 +47,9 @@ The serializer emits the complete resource recursively from the retained model: 
 Across the local corpus, 68/68 strict inputs produced 3,032,047 byte-identical output bytes with zero hash mismatches and zero staging residue; the same eight malformed inputs remained rejected. Independent `LibForge.RBSong.RBSongResource.Load(Stream)` accepted all 68 Builder outputs across resource versions 14/15/16/17 and entity versions 20/23/30. LibForge's own rewriter was not used as evidence because it raised a null-field exception after reading; independent read acceptance and Builder's exact hashes are the claimed evidence.
 
 `writerReady` means lossless rewriting of the observed families. It does not prove semantic authoring of a new venue graph from MIDI or arbitrary metadata. Whole-song assembly must preserve a user-owned original/template `rbsong` until independently verified authoring rules exist.
+
+## Transactional native-song integration (v0.4960.0)
+
+`--assemble-native-song-with-rbsong` and `--assemble-native-song-with-rbsong-and-art` stage the complete resource, require its output SHA-256 to equal the source SHA-256, strictly reparse it, and publish only as part of the atomic song directory. Schema 7/8 manifests bind both hashes. The runtime independently serializes the parsed tree and compares every byte with the stored file; tampering is rejected, restoration is accepted, and a late artwork failure leaves neither staging nor destination residue.
+
+A real ten-file transport transaction measured 14,922,797 bytes and retained SHA-256 `327ef39c607509ae64829be6752154175a884354b84b41aa7bc4776920e7d69a` across source, output, and manifest. This is transport evidence only: it does not establish that an arbitrary template has correct venue semantics for a different song. `nativeConversionComplete` therefore remains false.

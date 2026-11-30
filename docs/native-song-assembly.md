@@ -1,33 +1,38 @@
 # Transactional native song assembly
 
-Version 0.4640.0 integrates the verified `song.ini` to `songdta_pc` writer into the native song transaction introduced in v0.4600.0. This is a larger verified portion of whole-song conversion; it is not yet a claim that every native song asset is generated.
+Version 0.4960.0 integrates the verified lossless RBSong writer into the native-song transaction. It accepts a user-owned original or template and preserves it byte for byte; it does not claim semantic authoring of a new venue graph.
 
 ```text
 RB4PCBuilder.exe <song.ini> --assemble-native-song <notes.mid> <song.mogg> <song.mogg.dta> <output-root>
 RB4PCBuilder.exe <song.ini> --assemble-native-song-with-art <notes.mid> <song.mogg> <song.mogg.dta> <art.png_ps4> <output-root>
+RB4PCBuilder.exe <song.ini> --assemble-native-song-with-rbsong <notes.mid> <song.mogg> <song.mogg.dta> <input.rbsong> <output-root>
+RB4PCBuilder.exe <song.ini> --assemble-native-song-with-rbsong-and-art <notes.mid> <song.mogg> <song.mogg.dta> <input.rbsong> <art.png_ps4> <output-root>
 ```
 
 The earlier `--assemble-song` commands remain available for transactions without native songdata.
 
 ## Transaction and outputs
 
-The assembler validates `song.ini`, MIDI, MOGG, channel mix, chart/audio duration, and the safe short name before publication. It writes under `songs/<shortname>.rb4pc-part`, requires the metadata and assembly short names to agree, validates every generated native artifact, and renames that directory to `songs/<shortname>` only after success. A late artwork-conversion failure is covered by a rollback test proving that neither staging nor final output remains.
+The assembler validates `song.ini`, MIDI, MOGG, channel mix, chart/audio duration, the safe short name, and every selected native resource before publication. It writes under `songs/<shortname>.rb4pc-part`, requires the metadata and assembly short names to agree, validates every generated native artifact, and renames that directory to `songs/<shortname>` only after success. Any failure removes both staging and a partially published destination.
 
-A schema-5 directory without artwork contains nine files:
+A schema-7 directory contains ten files:
 
 - `notes.mid`, retained for the current independent runtime and provenance;
 - `<shortname>.mogg` and `<shortname>.mogg.dta`, validated source audio and mix;
 - `<shortname>.rbmid_pc`, generated deterministically and strictly reread through exact EOF;
 - `<shortname>.moggsong_dta_pc` plus its conversion manifest, round-trip checked;
 - `<shortname>.songdta_pc` plus its conversion manifest, semantically reread and field-compared;
-- `session.json`, containing hashes for every required artifact and the source `song.ini` hash.
+- `<shortname>.rbsong`, parsed, serialized, hash-compared to its source, strictly reparsed, and checked byte for byte by the runtime;
+- `session.json`, containing hashes for every required artifact and the source hashes.
 
-Schema 6 adds `<shortname>.png_pc` and its conversion manifest. Schemas 3/4 remain supported for older transactions without songdata. The runtime independently rehashes all declared artifacts, requires the songdata payload to be exactly 1202 bytes, and rejects altered songdata or manifests. The assembler additionally rereads the native record and compares its complete metadata model before publication.
+Schema 8 adds `<shortname>.png_pc` and its conversion manifest. Schemas 3/4 remain supported without songdata, and schemas 5/6 without RBSong. The runtime rejects a missing, renamed, altered, structurally non-lossless, or source-hash-divergent RBSong. Unit coverage changes its first byte, proves rejection, restores it, and proves acceptance. A deliberately late artwork failure proves rollback also removes the staged RBSong.
 
-## Independent evidence
+## Evidence
 
-A real local `abcdefu` MIDI/MOGG/mix set plus explicit metadata produced a nine-file, 14,890,532-byte song directory. The generated 312,465-byte RBMID reached exact EOF in the strict reader. ForgeTool 0.1.19 accepted it through `rbmid2mid`; the recovered MIDI SHA-256 was identical to the source (`7bda72ee22d12e861af3e220375572a470a8cc681c5ee0a9c21d6f88b16b3b88`). Independent `LibForge.SongDataReader` parsing of the generated 1202-byte songdata recovered type 11, song ID 464000, short name `abcdefu`, length 176865 ms, and preview 0–30000 ms.
+The complete RBSong writer previously round-tripped all 68 strict local inputs and 3,032,047 bytes exactly; LibForge independently accepted all 68 outputs across resource versions 14–17 and entity versions 20/23/30.
+
+For the integrated transaction, a real local `abcdefu` MIDI/MOGG/mix set plus explicit metadata and a preserved corpus RBSong produced a ten-file, 14,922,797-byte schema-7 directory. The source, output, and both manifest hashes were identical: `327ef39c607509ae64829be6752154175a884354b84b41aa7bc4776920e7d69a`. This is deliberately a transport test: the selected template is not asserted to be a semantically correct venue graph for `abcdefu`.
 
 ## Remaining boundary
 
-`nativeConversionComplete` remains `false`. `rbsong`, `csv_pc`, native audio transformation beyond the already valid embedded-Ogg family, remaining artwork/resource families, and final ARK/HDR installation assembly still require verified writers and whole-song consumer tests. Existing sources are never overwritten.
+`nativeConversionComplete` remains `false`. The required `csv_pc` relationship, semantic venue authoring, native audio transformation beyond the already valid embedded-Ogg family, remaining artwork/resource families, final ARK/HDR installation assembly, and whole-song independent consumer validation remain unresolved. Existing sources are never overwritten.
