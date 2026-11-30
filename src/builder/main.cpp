@@ -1,5 +1,6 @@
 #include "rb4pc/builder/build_plan.hpp"
 #include "rb4pc/builder/audio_conversion_plan.hpp"
+#include "rb4pc/builder/native_audio_audit.hpp"
 #include "rb4pc/builder/asset_conversion_pipeline.hpp"
 #include "rb4pc/builder/custom_song_catalog.hpp"
 #include "rb4pc/builder/install_plan.hpp"
@@ -308,6 +309,27 @@ int main(int argc, char* argv[]) {
             std::cout<<"Asset pipeline: "<<r.directory.string()<<"\nConverted textures: "<<r.converted_textures
                      <<"\nExtracted audio: "<<r.extracted_audio<<"\nSummary: "<<r.summary.string()<<'\n';return 0;
         }catch(const std::exception& error){std::cerr<<"rb4pc-builder: "<<error.what()<<'\n';return 1;}
+    }
+    if (argc == 5 && std::string(argv[2]) == "--audit-native-audio") {
+        const std::filesystem::path report_path = argv[4];
+        auto staging = report_path; staging += ".rb4pc-part";
+        try {
+            if (std::filesystem::exists(report_path) || std::filesystem::exists(staging))
+                throw std::runtime_error("native audio audit report or staging path already exists");
+            const auto audit = rb4pc::builder::audit_native_audio(argv[1], argv[3]);
+            std::ofstream output(staging, std::ios::binary);
+            output << rb4pc::builder::format_json(audit);
+            output.close();
+            if (!output) throw std::runtime_error("could not write native audio audit report");
+            std::filesystem::rename(staging, report_path);
+            std::cout << "Native audio audit: " << report_path.string()
+                      << "\nDecoded/declared frames: " << audit.decoded_frames << '/' << audit.declared_frames
+                      << "\nNative audio ready: " << (audit.native_audio_ready ? "yes" : "no") << '\n';
+            return audit.native_audio_ready ? 0 : 1;
+        } catch (const std::exception& error) {
+            std::error_code ignored; std::filesystem::remove(staging, ignored);
+            std::cerr << "rb4pc-builder: " << error.what() << '\n'; return 1;
+        }
     }
     if (argc == 4 && std::string(argv[2]) == "--extract-audio-batch") {
         try { const auto result=rb4pc::builder::extract_audio_batch(argv[1],argv[3]);
@@ -746,6 +768,7 @@ int main(int argc, char* argv[]) {
         std::cerr << "   or: " << argv[0] << " <texture-root> --texture-coverage <report.json>\n";
         std::cerr << "   or: " << argv[0] << " <audio-root> --plan-audio-conversion <report.json>\n";
         std::cerr << "   or: " << argv[0] << " <source.mogg> --extract-mogg-ogg <new-output.ogg>\n";
+        std::cerr << "   or: " << argv[0] << " <source.mogg> --audit-native-audio <source.mogg.dta> <report.json>\n";
         std::cerr << "   or: " << argv[0] << " <audio-root> --extract-audio-batch <new-output-directory>\n";
         std::cerr << "   or: " << argv[0] << " <asset-root> --convert-asset-pipeline <new-output-directory>\n";
         std::cerr << "   or: " << argv[0] << " <song.ini> --convert-song-metadata <new-metadata.json>\n";

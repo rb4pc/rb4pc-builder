@@ -4,6 +4,7 @@
 #include "rb4pc/inspector/archive_layout.hpp"
 #include "rb4pc/builder/build_plan.hpp"
 #include "rb4pc/builder/audio_conversion_plan.hpp"
+#include "rb4pc/builder/native_audio_audit.hpp"
 #include "rb4pc/builder/asset_conversion_pipeline.hpp"
 #include "rb4pc/builder/song_layout.hpp"
 #include "rb4pc/builder/custom_song_catalog.hpp"
@@ -1368,6 +1369,16 @@ int main() {
     reduced_guitar.stem_levels["guitar"] = 0.25F;
     const auto reduced_guitar_mix = rb4pc::runtime::mix_mogg_to_stereo(
         synthetic_multichannel, session_mix, reduced_guitar);
+    rb4pc::builder::NativeAudioAudit synthetic_audio_audit;
+    synthetic_audio_audit.mogg_sha256 = "mogg"; synthetic_audio_audit.mix_sha256 = "mix";
+    synthetic_audio_audit.version = 10; synthetic_audio_audit.embedded_ogg = true;
+    synthetic_audio_audit.channels = 2; synthetic_audio_audit.sample_rate = 48'000;
+    synthetic_audio_audit.declared_frames = 48'000; synthetic_audio_audit.decoded_frames = 48'000;
+    synthetic_audio_audit.finite_pcm = true; synthetic_audio_audit.finite_mix = true;
+    synthetic_audio_audit.transport_complete = true; synthetic_audio_audit.exact_declared_frame_count = true;
+    synthetic_audio_audit.seek_exact = true; synthetic_audio_audit.native_audio_ready = true;
+    synthetic_audio_audit.stems = {"guitar"};
+    const auto synthetic_audio_audit_json = rb4pc::builder::format_json(synthetic_audio_audit);
     const auto song_session_plan = rb4pc::builder::create_song_session_plan(
         midi_session_plan, mogg_header, vorbis_info, session_mix,
         "synthetic-mogg-sha256", "synthetic-mix-sha256");
@@ -1803,6 +1814,9 @@ int main() {
                          imported_five_fret.chart.chords[0].start_seconds == 0.0 &&
                          imported_five_fret.chart.chords[0].end_seconds == 0.5,
                      "five-fret MIDI import mismatch");
+    passed &= expect(synthetic_audio_audit_json.find("\"nativeAudioReady\": true") != std::string::npos &&
+                         synthetic_audio_audit_json.find("\"exactDeclaredFrameCount\": true") != std::string::npos,
+                     "native audio audit JSON mismatch");
     passed &= expect(mogg_header.version == 10 && mogg_header.ogg_offset == 12 && mogg_header.embedded_ogg &&
                          read_file(ogg_path).size() == synthetic_mogg.size() - 12 &&
                          vorbis_info.channels == 2 && vorbis_info.sample_rate == 48'000 &&

@@ -138,6 +138,8 @@ Extract one verified embedded stream with `RB4PCBuilder.exe <source.mogg>
 --extract-mogg-ogg <new-output.ogg>. The source remains unchanged and a SHA-256
 manifest accompanies the new Ogg file.
 
+Audit a complete native-audio candidate with `RB4PCBuilder.exe <source.mogg> --audit-native-audio <source.mogg.dta> <report.json>`. Version 0.5080.0 verifies complete decode, finite PCM and stereo mix, exact frame accounting, transport completion, and seek without rewriting the audio. Two distinct v10/embedded-Ogg production samples pass (15,296,738 frames total); NVorbis 0.10.5 independently decodes both, while exposing a documented 104-frame terminal difference on one sample. Protected/opaque MOGGs remain rejected. See [native audio compatibility](docs/formats/native-audio-compatibility.md).
+
 ### 10. Generate an audio catalog
 
 Open **Tools > PC Audio Catalog**, select a PC HDR or folder, and choose a JSON

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(RB4PC VERSION 0.5040.0 LANGUAGES CXX)
+project(RB4PC VERSION 0.5080.0 LANGUAGES CXX)
 
 option(RB4PC_BUILD_TESTS "Build RB4PC tests" ON)
 
@@ -27,6 +27,7 @@ add_library(rb4pc_inspection
     src/builder/texture_conversion_plan.cpp
     src/builder/texture_research.cpp
     src/builder/audio_conversion_plan.cpp
+    src/builder/native_audio_audit.cpp
     src/builder/asset_conversion_pipeline.cpp
     src/builder/song_assembler.cpp
     src/builder/pc_archive_builder.cpp
