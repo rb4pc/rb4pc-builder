@@ -1,4 +1,5 @@
 #include "rb4pc/inspector/file_inspector.hpp"
+#include "rb4pc/inspector/murmur_hash3.hpp"
 #include "rb4pc/inspector/native_csv.hpp"
 #include "rb4pc/inspector/native_rbsong.hpp"
 #include "rb4pc/inspector/archive_layout.hpp"
@@ -845,7 +846,10 @@ int main() {
     const auto production_report = rb4pc::inspector::inspect_header_set(production_archive.header);
     const auto production_verification = rb4pc::builder::verify_pc_song_archive(
         assembled_with_art.directory, production_archive.header, "synthart", production_options);
-    const auto production_catalog = rb4pc::builder::catalog_pc_assets(production_archive_output);
+    const auto production_catalog = rb4pc::builder::catalog_pc_assets(production_archive_output);    const auto production_repeat_output = directory / "pc-production-archive-repeat";
+    std::filesystem::create_directory(production_repeat_output);
+    const auto production_archive_repeat = rb4pc::builder::build_pc_song_archive(
+        assembled_with_art.directory, production_repeat_output, "synthart", production_options);
     const auto incomplete_production_output = directory / "pc-production-incomplete";
     std::filesystem::create_directory(incomplete_production_output);
     bool incomplete_production_rejected = false;
@@ -2425,7 +2429,8 @@ int main() {
                              rb4pc::inspector::inspect_texture_container(convertible_texture_path),
                              converted_texture).compatible,
                      "texture container compatibility mismatch");
-    passed &= expect(json.find("\"hashIndexValidated\": true") != std::string::npos,
+    passed &= expect(json.find("\"hashIndexValidated\": true") != std::string::npos &&
+                         json.find("\"hashIndexKind\": \"chained-x64-128\"") != std::string::npos,
                      "JSON path hash validation missing");
     passed &= expect(production_archive.record_count == 8 &&
                          production_archive.verification.content_verified &&
@@ -2434,7 +2439,27 @@ int main() {
                          production_verification.forge_custom_required_missing.empty() &&
                          production_verification.variable_observed_present ==
                              std::vector<std::string>({".csv_pc"}) &&
+                         production_report.metadata.hash_index_kind ==
+                             rb4pc::inspector::HdrHashIndexKind::forge_flat_x86_32 &&
+                         std::all_of(production_report.metadata.file_records.begin(),
+                                     production_report.metadata.file_records.end(),
+                                     [](const auto& record) {
+                                         return record.previous_hash_index == 0xffffffffU;
+                                     }) &&
+                         production_archive.header_sha256 == production_archive_repeat.header_sha256 &&
+                         production_archive.archive_sha256 == production_archive_repeat.archive_sha256 &&
+                         rb4pc::inspector::murmur_hash3_x86_32(
+                             "pc/songs_download/abcdefu/abcdefu.mogg", 0x9520e3c4U) == 0x4e7023f7U &&
                          production_report.metadata.file_records.size() == 8 &&
+                         production_report.metadata.file_records[0].path.ends_with(".mogg.dta_dta_pc") &&
+                         production_report.metadata.file_records[1].path.ends_with(".moggsong_dta_pc") &&
+                         production_report.metadata.file_records[2].path.ends_with(".rbmid_pc") &&
+                         production_report.metadata.file_records[3].path.ends_with(".rbsong") &&
+                         production_report.metadata.file_records[4].path.ends_with(".songdta_pc") &&
+                         production_report.metadata.file_records[5].path.ends_with(".png_pc") &&
+                         production_report.metadata.file_records[6].path.ends_with(".mogg") &&
+                         production_report.metadata.file_records[7].path.ends_with("gtrrhythm.csv_pc") &&
+                         production_report.metadata.unknown_08 != pc_archive_report.metadata.unknown_08 &&
                          std::none_of(production_report.metadata.file_records.begin(),
                                       production_report.metadata.file_records.end(),
                                       [](const auto& record) {

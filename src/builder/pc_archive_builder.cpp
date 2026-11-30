@@ -51,6 +51,20 @@ bool include_song_source(const std::filesystem::path& relative,
            name == prefix + ".png_pc";
 }
 
+int production_source_rank(const SourceRecord& record, std::string_view short_name) {
+    const auto name = record.source.filename().string();
+    const auto prefix = std::string(short_name);
+    if (name == prefix + ".mogg.dta_dta_pc") return 0;
+    if (name == prefix + ".moggsong_dta_pc") return 1;
+    if (name == prefix + ".rbmid_pc") return 2;
+    if (name == prefix + ".rbsong") return 3;
+    if (name == prefix + ".songdta_pc") return 4;
+    if (name == prefix + ".png_pc") return 5;
+    if (name == prefix + ".mogg") return 6;
+    if (name == "gtrrhythm.csv_pc") return 7;
+    if (name == "gtrrhythm_mutes.csv_pc") return 8;
+    return 9;
+}
 void append_u32(std::vector<unsigned char>& bytes, std::uint32_t value) {
     for (unsigned int shift = 0; shift < 32; shift += 8)
         bytes.push_back(static_cast<unsigned char>(value >> shift));
@@ -221,7 +235,12 @@ PcArchiveBuildResult build_pc_song_archive(const std::filesystem::path& song_dir
         records.push_back({entry.path(), prefix + relative_name, 0, static_cast<std::uint32_t>(size)});
     }
     if (records.empty()) throw std::runtime_error("song source contains no files");
-    std::sort(records.begin(), records.end(), [](const auto& left, const auto& right) {
+    std::sort(records.begin(), records.end(), [&](const auto& left, const auto& right) {
+        if (options.production_assets_only) {
+            const auto left_rank = production_source_rank(left, short_name);
+            const auto right_rank = production_source_rank(right, short_name);
+            if (left_rank != right_rank) return left_rank < right_rank;
+        }
         return left.internal_path < right.internal_path;
     });
     if (records.size() > std::numeric_limits<std::uint32_t>::max())
@@ -257,9 +276,13 @@ PcArchiveBuildResult build_pc_song_archive(const std::filesystem::path& song_dir
 
     std::vector<std::uint32_t> buckets(records.size(), sentinel);
     for (std::uint32_t index = 0; index < records.size(); ++index) {
-        const auto hash = inspector::murmur_hash3_x64_128(records[index].internal_path, path_hash_seed);
-        const auto bucket = static_cast<std::uint32_t>(hash.low % records.size());
-        records[index].previous_hash_index = buckets[bucket];
+        const auto bucket = options.production_assets_only
+            ? inspector::murmur_hash3_x86_32(records[index].internal_path, path_hash_seed) % records.size()
+            : static_cast<std::uint32_t>(
+                  inspector::murmur_hash3_x64_128(records[index].internal_path, path_hash_seed).low %
+                  records.size());
+        if (!options.production_assets_only)
+            records[index].previous_hash_index = buckets[bucket];
         buckets[bucket] = index;
     }
 
@@ -278,8 +301,17 @@ PcArchiveBuildResult build_pc_song_archive(const std::filesystem::path& song_dir
         std::vector<unsigned char> plain;
         append_u32(plain, hdr_version);
         append_u32(plain, 1);
-        const std::array<unsigned char, 16> deterministic_guid = {
+        std::array<unsigned char, 16> deterministic_guid = {
             'R','B','4','P','C','-','0','.','1','1','0','.','0',0,0,1};
+        if (options.production_assets_only) {
+            const auto package_hash = inspector::murmur_hash3_x64_128(short_name, path_hash_seed);
+            for (unsigned int index = 0; index < 8; ++index) {
+                deterministic_guid[index] = static_cast<unsigned char>(package_hash.low >> (index * 8));
+                deterministic_guid[index + 8] = static_cast<unsigned char>(package_hash.high >> (index * 8));
+            }
+            deterministic_guid[6] = static_cast<unsigned char>((deterministic_guid[6] & 0x0fU) | 0x50U);
+            deterministic_guid[8] = static_cast<unsigned char>((deterministic_guid[8] & 0x3fU) | 0x80U);
+        }
         plain.insert(plain.end(), deterministic_guid.begin(), deterministic_guid.end());
         append_u32(plain, static_cast<std::uint32_t>(archives.size()));
         append_u32(plain, static_cast<std::uint32_t>(archive_sizes.size()));

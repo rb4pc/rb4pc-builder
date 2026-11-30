@@ -151,23 +151,46 @@ HdrMetadata decode_hdr_prefix(const std::filesystem::path& path) {
         }
         metadata.hash_bucket_heads.push_back(head);
     }
+    bool links_reference_prior_records = true;
+    bool all_links_are_sentinel = true;
     for (std::uint32_t index = 0; index < record_count; ++index) {
         const auto previous = metadata.file_records[index].previous_hash_index;
-        if (previous != std::numeric_limits<std::uint32_t>::max() && previous >= index) {
-            throw std::runtime_error("HDR hash-chain link does not reference an earlier record");
+        if (previous != std::numeric_limits<std::uint32_t>::max()) {
+            all_links_are_sentinel = false;
+            if (previous >= index) links_reference_prior_records = false;
         }
     }
-    std::vector<std::uint32_t> reconstructed_heads(record_count, std::numeric_limits<std::uint32_t>::max());
-    for (std::uint32_t index = 0; index < record_count; ++index) {
-        const auto hash = murmur_hash3_x64_128(metadata.file_records[index].path, path_hash_seed);
-        const auto bucket = static_cast<std::uint32_t>(hash.low % record_count);
-        if (metadata.file_records[index].previous_hash_index != reconstructed_heads[bucket]) {
-            throw std::runtime_error("HDR path hash-chain link does not match the reconstructed index");
+    const auto chained_index_matches = [&](const bool use_x86) {
+        if (!links_reference_prior_records) return false;
+        std::vector<std::uint32_t> heads(record_count, std::numeric_limits<std::uint32_t>::max());
+        for (std::uint32_t index = 0; index < record_count; ++index) {
+            const auto& path = metadata.file_records[index].path;
+            const auto bucket = use_x86
+                ? murmur_hash3_x86_32(path, path_hash_seed) % record_count
+                : static_cast<std::uint32_t>(murmur_hash3_x64_128(path, path_hash_seed).low % record_count);
+            if (metadata.file_records[index].previous_hash_index != heads[bucket]) return false;
+            heads[bucket] = index;
         }
-        reconstructed_heads[bucket] = index;
-    }
-    if (reconstructed_heads != metadata.hash_bucket_heads) {
-        throw std::runtime_error("HDR path hash-bucket table does not match the reconstructed index");
+        return heads == metadata.hash_bucket_heads;
+    };
+    const auto forge_flat_index_matches = [&] {
+        if (!all_links_are_sentinel) return false;
+        std::vector<std::uint32_t> heads(record_count, std::numeric_limits<std::uint32_t>::max());
+        for (std::uint32_t index = 0; index < record_count; ++index) {
+            const auto bucket = murmur_hash3_x86_32(
+                metadata.file_records[index].path, path_hash_seed) % record_count;
+            heads[bucket] = index;
+        }
+        return heads == metadata.hash_bucket_heads;
+    };
+    if (chained_index_matches(false)) {
+        metadata.hash_index_kind = HdrHashIndexKind::chained_x64_128;
+    } else if (chained_index_matches(true)) {
+        metadata.hash_index_kind = HdrHashIndexKind::chained_x86_32;
+    } else if (forge_flat_index_matches()) {
+        metadata.hash_index_kind = HdrHashIndexKind::forge_flat_x86_32;
+    } else {
+        throw std::runtime_error("HDR path hash index does not match a supported chained or Forge-flat layout");
     }
     metadata.hash_index_validated = true;
     metadata.decoded_payload_size = reader.position();

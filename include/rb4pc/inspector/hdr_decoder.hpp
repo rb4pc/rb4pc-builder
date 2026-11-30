@@ -21,6 +21,13 @@ struct HdrFileRecord {
     std::uint32_t size = 0;
 };
 
+enum class HdrHashIndexKind {
+    unknown,
+    chained_x64_128,
+    chained_x86_32,
+    forge_flat_x86_32,
+};
+
 struct HdrMetadata {
     std::uint32_t raw_seed = 0;
     std::uint32_t version = 0;
@@ -30,6 +37,7 @@ struct HdrMetadata {
     std::vector<HdrFileRecord> file_records;
     std::vector<std::uint32_t> hash_bucket_heads;
     bool hash_index_validated = false;
+    HdrHashIndexKind hash_index_kind = HdrHashIndexKind::unknown;
     std::uint64_t decoded_payload_size = 0;
 };
 

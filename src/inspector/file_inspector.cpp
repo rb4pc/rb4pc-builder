@@ -43,6 +43,14 @@ RecordSummary summarize_records(const HeaderSetReport& report) {
     return summary;
 }
 
+std::string_view hash_index_kind_name(const HdrHashIndexKind kind) {
+    switch (kind) {
+    case HdrHashIndexKind::chained_x64_128: return "chained-x64-128";
+    case HdrHashIndexKind::chained_x86_32: return "chained-x86-32";
+    case HdrHashIndexKind::forge_flat_x86_32: return "forge-flat-x86-32";
+    default: return "unknown";
+    }
+}
 std::string platform_hint(const std::filesystem::path& path) {
     auto name = path.stem().string();
     std::transform(name.begin(), name.end(), name.begin(),
@@ -196,6 +204,7 @@ std::string format_report(const HeaderSetReport& report) {
            << report.analysis.block_size << " bytes\n";
     output << "Repeated full blocks: " << report.analysis.repeated_full_blocks << '\n';
     output << "Decoded HDR version: " << report.metadata.version << '\n';
+    output << "Hash index layout: " << hash_index_kind_name(report.metadata.hash_index_kind) << '\n';
     output << "Decoded unknown value at 0x04: " << report.metadata.unknown_04 << '\n';
     output << "Decoded 16-byte value at 0x08: "
            << hex_string(report.metadata.unknown_08.data(), report.metadata.unknown_08.size()) << '\n';
@@ -258,6 +267,8 @@ std::string format_json(const HeaderSetReport& report) {
     output << "    \"hashBucketCount\": " << report.metadata.hash_bucket_heads.size() << ",\n";
     output << "    \"hashIndexValidated\": "
            << (report.metadata.hash_index_validated ? "true" : "false") << ",\n";
+    output << "    \"hashIndexKind\": \"" << hash_index_kind_name(report.metadata.hash_index_kind)
+           << "\",\n";
     output << "    \"decodedPayloadSize\": " << report.metadata.decoded_payload_size << "\n";
     output << "  },\n";
     output << "  \"fileRecordSamples\": [";

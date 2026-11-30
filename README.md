@@ -251,6 +251,8 @@ Version 0.5400.0 adds `tools/verify-libforge-song-package.ps1`, a reproducible i
 
 Version 0.5440.0 adds `--build-pc-production-archive`. Unlike the 15-record development archive, the production profile includes only the six required native families, optional artwork, and the two recognized rhythm CSVs; source MIDI, plaintext mix, session data, audit reports, and conversion manifests remain outside the ARK. The real package is 8 records/15,104,113 payload bytes, verifies source-to-ARK hashes, installs as core-complete, and passes the independent LibForge gate at 6/6; ForgeTool emits exactly the same eight arkorder entries. Missing required assets abort with no HDR/ARK residue. See [production PC package profile](docs/production-song-package.md).
 
+Version 0.5480.0 aligns the production HDR index and record layout with a real ForgeTool 0.1.19 custom package. RB4PC now implements ForgeTool's MurmurHash3 x86-32 flat bucket table, sentinel `-1` record flags, and native-family order; production GUIDs are deterministic but unique per short name. The decoder distinguishes `forge-flat-x86-32`, official `chained-x64-128`, and chained x86 layouts, so both the seven-record Forge reference and 237-record official package validate. The rebuilt eight-record package is deterministic, independently accepted, and uses the same core ordering/flags as ForgeTool. See [Forge package layout compatibility](docs/forge-package-layout-compatibility.md).
+
 ### 13. Generate a metadata catalog
 
 Open **Tools > PC Metadata Catalog**, select a PC HDR or folder, and choose a

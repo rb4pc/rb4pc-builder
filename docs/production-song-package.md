@@ -23,3 +23,7 @@ The real schema-33 `abcdefu` source produces one 624-byte HDR and one 15,104,113
 ForgeTool 0.1.19 opens the minimized HDR and emits exactly eight arkorder lines. The independent LibForge gate reports all records bounded and all 6/6 required readers accepted. Transactional installation publishes 15,104,737 total HDR/ARK bytes and rescans the installed song as `ready=true`, `coreComplete=true`, with no JSON, plaintext DTA, or source MIDI record. Building production output from an incomplete native-only fixture is rejected and leaves the output directory empty.
 
 This profile removes development-only records but does not yet prove original-game acceptance. `nativeConversionComplete` remains `false`.
+
+## Forge-layout alignment (v0.5480.0)
+
+Production records now follow ForgeTool native-family order, use sentinel flags, and publish the Forge-flat MurmurHash3 x86-32 table. The deterministic per-short-name GUID replaces the earlier global constant. Payload size remains 15,104,113 bytes, but order changes the ARK hash to `664f6b485ea6cfd95bc4e26c3d5d98741becb44182c42e90e4cec71ef6d41794`; the HDR is `b3c7132aad145fdd7b16ed2111e9260f4eec9421046a51fa2d1b184e8008ac04`. ForgeTool and the independent reader gate accept the rebuilt package.
