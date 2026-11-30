@@ -57,6 +57,7 @@
 #include "rb4pc/builder/native_dta.hpp"
 #include "rb4pc/builder/song_assembler.hpp"
 #include "rb4pc/builder/pc_archive_builder.hpp"
+#include "rb4pc/builder/install_plan.hpp"
 #include "rb4pc/builder/pc_asset_catalog.hpp"
 #include "rb4pc/builder/pc_audio_catalog.hpp"
 #include "rb4pc/builder/pc_character_catalog.hpp"
@@ -835,6 +836,22 @@ int main() {
         assembled_with_art.directory, pc_archive_repeat_output, "synthart");
     const auto pc_archive_verification = rb4pc::builder::verify_pc_song_archive(
         assembled_with_art.directory, pc_archive.header, "synthart");
+    const auto install_source_catalog = rb4pc::builder::scan_custom_songs(pc_archive_output);
+    const auto install_target = directory / "installed-packages";
+    std::filesystem::create_directory(install_target);
+    const auto install_plan = rb4pc::builder::create_install_plan(install_source_catalog, install_target);
+    const auto install_plan_json = rb4pc::builder::format_json(install_plan);
+    const auto install_result = rb4pc::builder::install_song_packages(install_source_catalog, install_target);
+    const auto installed_catalog = rb4pc::builder::scan_custom_songs(install_target);
+    const auto installed_header_hash = rb4pc::inspector::sha256_file(install_target / "synthart_pc.hdr");
+    const auto installed_archive_hash = rb4pc::inspector::sha256_file(install_target / "synthart_pc_0.ark");
+    bool install_collision_rejected = false;
+    try { static_cast<void>(rb4pc::builder::install_song_packages(install_source_catalog, install_target)); }
+    catch (const std::runtime_error&) { install_collision_rejected = true; }
+    const auto install_collision_preserved =
+        installed_header_hash == rb4pc::inspector::sha256_file(install_target / "synthart_pc.hdr") &&
+        installed_archive_hash == rb4pc::inspector::sha256_file(install_target / "synthart_pc_0.ark") &&
+        !std::filesystem::exists(install_target / ".rb4pc-song-install-part");
     {
         std::fstream tamper(pc_archive_repeat.archives.front(), std::ios::binary | std::ios::in | std::ios::out);
         char first = 0;
@@ -2391,7 +2408,20 @@ int main() {
                      "texture container compatibility mismatch");
     passed &= expect(json.find("\"hashIndexValidated\": true") != std::string::npos,
                      "JSON path hash validation missing");
-    passed &= expect(pc_archive.record_count == 15 && pc_archive.payload_bytes != 0 &&
+    passed &= expect(install_plan.operations.size() == 2 && install_plan.collisions == 0 &&
+                         install_plan.operations[0].sha256.size() == 64 &&
+                         install_plan_json.find("\"schemaVersion\": 2") != std::string::npos &&
+                         install_plan_json.find("\"sha256\": \"") != std::string::npos &&
+                         install_result.installed_files.size() == 2 &&
+                         install_result.installed_sha256.size() == 2 &&
+                         install_result.installed_bytes == pc_archive.payload_bytes +
+                             std::filesystem::file_size(pc_archive.header) &&
+                         install_result.verified_songs == 1 && install_result.post_install_verified &&
+                         installed_catalog.ready_songs == 1 && installed_catalog.songs[0].core_content_complete &&
+                         installed_header_hash == pc_archive.header_sha256 &&
+                         installed_archive_hash == pc_archive.archive_sha256.at(0) &&
+                         install_collision_rejected && install_collision_preserved,
+                     "transactional song-package installation mismatch");    passed &= expect(pc_archive.record_count == 15 && pc_archive.payload_bytes != 0 &&
                          pc_archive_report.metadata.version == 10 &&
                          pc_archive_report.metadata.hash_index_validated &&
                          pc_archive_report.metadata.archives.size() == 1 &&

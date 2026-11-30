@@ -20,6 +20,10 @@ struct CustomSongEntry {
     std::size_t midi_song_records = 0;
     std::size_t rbmid_records = 0;
     std::size_t mogg_records = 0;
+    std::size_t compiled_mogg_dta_records = 0;
+    std::size_t moggsong_records = 0;
+    std::size_t rbsong_records = 0;
+    std::size_t songdata_records = 0;
     std::size_t song_metadata_records = 0;
     bool core_content_complete = false;
     std::size_t download_namespace_records = 0;

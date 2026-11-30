@@ -245,6 +245,8 @@ Version 0.5280.0 adds `--convert-native-dta` for the missing compiled MOGG DTA f
 
 Version 0.5320.0 integrates that writer into every new native-song transaction and runtime resolution. New schemas 19–26 and audio-audited schemas 33–34 bind the compiled mix and its conversion manifest, require semantic equality with the plaintext mix, canonical byte reserialization, hashes, tamper rejection, and rollback. The real `abcdefu` schema-33 directory contains 15 records; its generated HDR/ARK passes exact source-to-archive verification and the pinned Forge custom contract now reports 6/6 required families. `rb4pc-song-verify` still completes 1,905 blocks and 657/657 autoplay hits. `nativeConversionComplete` remains false pending final installation and independent target-consumer proof.
 
+Version 0.5360.0 adds transactional package installation with `RB4PCBuilder.exe <source-dir> --install-song-packages <target-dir>`. Only ready packages satisfying all six pinned Forge custom core families are eligible. The installer refuses collisions, copies HDR/ARK into isolated staging, verifies sizes and SHA-256, publishes without overwriting, remounts every installed record with bounded locations, and rolls back files on failure. The real 15-record package installed as 15,168,620 bytes with unchanged HDR/ARK hashes; a second install was rejected without changing either file. See [verified song-package installation](docs/verified-song-installation.md).
+
 ### 13. Generate a metadata catalog
 
 Open **Tools > PC Metadata Catalog**, select a PC HDR or folder, and choose a

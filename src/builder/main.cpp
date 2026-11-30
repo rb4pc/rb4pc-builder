@@ -783,7 +783,17 @@ int main(int argc, char* argv[]) {
             return plan.ready ? 0 : 1;
         } catch (const std::exception& error) { std::cerr << "rb4pc-builder: " << error.what() << '\n'; return 1; }
     }
-    if (argc == 4 && std::string(argv[2]) == "--plan-midi-session") {
+    if (argc == 4 && std::string(argv[2]) == "--install-song-packages") {
+        try {
+            const auto catalog = rb4pc::builder::scan_custom_songs(argv[1]);
+            const auto result = rb4pc::builder::install_song_packages(catalog, argv[3]);
+            std::cout << "Installed package files: " << result.installed_files.size() << '\n'
+                      << "Installed bytes: " << result.installed_bytes << '\n'
+                      << "Verified songs: " << result.verified_songs << '\n'
+                      << "Post-install verified: " << (result.post_install_verified ? "yes" : "no") << '\n';
+            return 0;
+        } catch (const std::exception& error) { std::cerr << "rb4pc-builder: " << error.what() << '\n'; return 1; }
+    }    if (argc == 4 && std::string(argv[2]) == "--plan-midi-session") {
         try {
             const std::filesystem::path output_path = argv[3];
             if (std::filesystem::exists(output_path)) throw std::runtime_error("plan destination already exists");
@@ -811,6 +821,7 @@ int main(int argc, char* argv[]) {
         std::cerr << "Usage: " << argv[0] << " <header.hdr> --plan <plan.json>\n"
                   << "   or: " << argv[0] << " <installation-dir> --scan-custom-songs <catalog.json>\n";
         std::cerr << "   or: " << argv[0] << " <source-dir> --plan-song-install <target-dir> <plan.json>\n";
+        std::cerr << "   or: " << argv[0] << " <source-dir> --install-song-packages <target-dir>\n";
         std::cerr << "   or: " << argv[0] << " <notes.mid> --plan-midi-session <session.json>\n";
         std::cerr << "   or: " << argv[0] << " <notes.mid> --plan-song-session <song.mogg> <song.mogg.dta> <session.json>\n";
         std::cerr << "   or: " << argv[0] << " <notes.mid> --assemble-song <song.mogg> <song.mogg.dta> <output-root> <shortname>\n";

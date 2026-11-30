@@ -43,12 +43,19 @@ CustomSongCatalog scan_custom_songs(const std::filesystem::path& installation) {
                 else if (record.path.ends_with(".midisong_pc")) ++entry.midi_song_records;
                 else if (record.path.ends_with(".rbmid_pc")) ++entry.rbmid_records;
                 else if (record.path.ends_with(".mogg")) ++entry.mogg_records;
-                else if (record.path.ends_with(".songdta_pc") || record.path.ends_with(".moggsong_dta_pc"))
+                else if (record.path.ends_with(".dta_dta_pc")) ++entry.compiled_mogg_dta_records;
+                else if (record.path.ends_with(".moggsong_dta_pc")) {
+                    ++entry.moggsong_records;
                     ++entry.song_metadata_records;
+                } else if (record.path.ends_with(".songdta_pc")) {
+                    ++entry.songdata_records;
+                    ++entry.song_metadata_records;
+                } else if (record.path.ends_with(".rbsong")) ++entry.rbsong_records;
             }
-            entry.core_content_complete = entry.midi_records != 0 && entry.midi_song_records != 0 &&
-                                          entry.rbmid_records == 1 && entry.mogg_records == 1 &&
-                                          entry.song_metadata_records >= 2;
+            entry.core_content_complete = entry.compiled_mogg_dta_records == 1 &&
+                                          entry.mogg_records == 1 && entry.moggsong_records == 1 &&
+                                          entry.rbmid_records == 1 && entry.rbsong_records == 1 &&
+                                          entry.songdata_records == 1;
             entry.header_valid = metadata.version == 10 && metadata.hash_index_validated &&
                                  metadata.archives.size() == 1 && metadata.archives[0].name == paths.archive.generic_string();
             entry.archive_present = std::filesystem::is_regular_file(entry.archive);
@@ -107,7 +114,9 @@ std::string format_json(const CustomSongCatalog& catalog) {
             << s.record_count << ", \"ready\": " << (s.ready ? "true" : "false")
             << ", \"content\": {\"mid\": " << s.midi_records
             << ", \"midiSong\": " << s.midi_song_records << ", \"rbmid\": " << s.rbmid_records
-            << ", \"mogg\": " << s.mogg_records << ", \"songMetadata\": " << s.song_metadata_records
+            << ", \"mogg\": " << s.mogg_records << ", \"compiledMoggDta\": " << s.compiled_mogg_dta_records
+            << ", \"moggsong\": " << s.moggsong_records << ", \"rbsong\": " << s.rbsong_records
+            << ", \"songdata\": " << s.songdata_records << ", \"songMetadata\": " << s.song_metadata_records
             << ", \"downloadNamespaceRecords\": " << s.download_namespace_records
             << ", \"coreComplete\": " << (s.core_content_complete ? "true" : "false")
             << ", \"extensionRecords\": {";
