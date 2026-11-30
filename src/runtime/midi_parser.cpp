@@ -56,6 +56,7 @@ MidiFileSummary parse_standard_midi(const std::filesystem::path& path) {
         struct ActiveNote { std::uint64_t start_tick; std::uint8_t velocity; std::uint64_t source_order; };
         std::array<std::array<std::deque<ActiveNote>, 128>, 16> active_notes;
         std::uint64_t note_source_order = 0;
+        std::uint64_t raw_source_order = 0;
         while (position < end) {
             const auto delta = vlq(data, position, end);
             tick += delta;
@@ -76,7 +77,10 @@ MidiFileSummary parse_standard_midi(const std::filesystem::path& path) {
                 if (size > end - position) throw std::runtime_error("MIDI meta event exceeds track");
                 if (type == 0x03 && track.name.empty()) track.name.assign(reinterpret_cast<const char*>(data.data() + position), size);
                 if (type >= 0x01 && type <= 0x09) {
-                    track.text_events.push_back({tick, type, std::string(reinterpret_cast<const char*>(data.data() + position), size)});
+                    const std::string text(reinterpret_cast<const char*>(data.data() + position), size);
+                    track.text_events.push_back({tick, type, text});
+                    track.raw_events.push_back({tick, raw_source_order++, 8,
+                        static_cast<std::uint8_t>(type == 3 ? 3 : type == 5 ? 5 : 1), 0, 0, text});
                 }
                 if (type == 0x51) {
                     if (size != 3) throw std::runtime_error("invalid MIDI tempo event length");
@@ -86,13 +90,18 @@ MidiFileSummary parse_standard_midi(const std::filesystem::path& path) {
                                        data[position + 2];
                     if (tempo == 0) throw std::runtime_error("MIDI tempo cannot be zero");
                     result.tempo_changes.push_back({tick, tempo});
+                    track.raw_events.push_back({tick, raw_source_order++, 2,
+                        static_cast<std::uint8_t>(tempo >> 16),
+                        static_cast<std::uint8_t>(tempo),
+                        static_cast<std::uint8_t>(tempo >> 8), {}});
                     if (track_index == 0) forge_track_tempo = tempo;
                 }                if (type == 0x58 && track_index == 0) {
                     if (size != 4) throw std::runtime_error("invalid MIDI time-signature event length");
                     if (data[position] == 0 || data[position + 1] > 7)
                         throw std::runtime_error("MIDI time signature is not representable");
-                    result.time_signature_changes.push_back({
-                        tick, data[position], static_cast<std::uint8_t>(1U << data[position + 1])});
+                    const auto denominator = static_cast<std::uint8_t>(1U << data[position + 1]);
+                    result.time_signature_changes.push_back({tick, data[position], denominator});
+                    track.raw_events.push_back({tick, raw_source_order++, 4, data[position], denominator, 0, {}});
                 }
                 if (track_index == 0 && (type == 0x51 || type == 0x58)) {
                     if (!result.forge_timing_anchors.empty() && result.forge_timing_anchors.back().tick == tick) {
@@ -112,6 +121,12 @@ MidiFileSummary parse_standard_midi(const std::filesystem::path& path) {
                 const auto first = data[position]; const auto second = bytes == 2 ? data[position + 1] : 0;
                 if (first >= 0x80 || second >= 0x80) throw std::runtime_error("invalid MIDI channel data byte");
                 const auto channel = status & 0x0f;
+                if (kind >= 0x80 && kind <= 0xe0) {
+                    const auto normalized_status = static_cast<std::uint8_t>(
+                        kind == 0x90 && second == 0 ? (0x80 | channel) : status);
+                    track.raw_events.push_back({tick, raw_source_order++, 1, normalized_status,
+                        first, static_cast<std::uint8_t>(bytes == 2 ? second : 0), {}});
+                }
                 if (kind == 0x90 && second != 0) {
                     ++track.note_on_count;
                     active_notes[channel][first].push_back({tick, static_cast<std::uint8_t>(second), note_source_order++});

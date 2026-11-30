@@ -1293,6 +1293,51 @@ RB4LyricPrefix build_rb4_markup_prefix(const MidiFileSummary& midi) {
     prefix.bytes = writer.take();
     return prefix;
 }
+RB4LyricPrefix build_rb4_embedded_midi_prefix(const MidiFileSummary& midi) {
+    auto prefix = build_rb4_markup_prefix(midi);
+    if (midi.tracks.empty()) throw std::runtime_error("RB4 embedded MIDI writer requires tracks");
+    if (midi.tracks.size() > std::numeric_limits<std::uint32_t>::max())
+        throw std::runtime_error("RB4 embedded MIDI track count exceeds 32-bit range");
+    if (midi.tracks.back().end_tick > 0xffffffffULL)
+        throw std::runtime_error("RB4 embedded MIDI last-track tick exceeds 32-bit range");
+    LittleEndianWriter writer(std::move(prefix.bytes));
+    writer.i32(2);
+    writer.u32(static_cast<std::uint32_t>(midi.tracks.back().end_tick));
+    writer.u32(static_cast<std::uint32_t>(midi.tracks.size()));
+    for (std::size_t track_index = 0; track_index < midi.tracks.size(); ++track_index) {
+        const auto& track = midi.tracks[track_index];
+        if (track.raw_events.size() > std::numeric_limits<std::uint32_t>::max())
+            throw std::runtime_error("RB4 embedded MIDI event count exceeds 32-bit range");
+        writer.byte(1);
+        writer.i32(track_index == 0 || track.name == "EVENTS" ? -1 : 0);
+        writer.u32(static_cast<std::uint32_t>(track.raw_events.size()));
+        std::vector<std::string_view> strings;
+        for (const auto& event : track.raw_events) {
+            if (event.tick > 0xffffffffULL)
+                throw std::runtime_error("RB4 embedded MIDI event tick exceeds 32-bit range");
+            writer.u32(static_cast<std::uint32_t>(event.tick));
+            writer.byte(event.kind);
+            writer.byte(event.payload_one);
+            if (event.kind == 8) {
+                if (strings.size() > 0xffffU)
+                    throw std::runtime_error("RB4 embedded MIDI text index exceeds 16-bit range");
+                const auto index = static_cast<std::uint16_t>(strings.size());
+                writer.byte(static_cast<std::uint8_t>(index));
+                writer.byte(static_cast<std::uint8_t>(index >> 8));
+                strings.push_back(event.text);
+            } else {
+                writer.byte(event.payload_two);
+                writer.byte(event.payload_three);
+            }
+            ++prefix.embedded_midi_event_count;
+        }
+        writer.u32(static_cast<std::uint32_t>(strings.size()));
+        for (const auto value : strings) { writer.string(value); ++prefix.embedded_midi_string_count; }
+        ++prefix.embedded_midi_track_count;
+    }
+    prefix.bytes = writer.take();
+    return prefix;
+}
 void write_rb4_lyric_prefix(const std::filesystem::path& output_path,
                             const RB4LyricPrefix& prefix) {
     if (std::filesystem::exists(output_path))

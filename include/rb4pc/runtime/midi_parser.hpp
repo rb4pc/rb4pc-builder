@@ -33,7 +33,15 @@ struct MidiForgeTimingAnchor {
     double time_seconds = 0.0;
     std::uint32_t microseconds_per_quarter = 500000;
 };
-struct MidiTrackSummary {
+struct MidiRawEvent {
+    std::uint64_t tick = 0;
+    std::uint64_t source_order = 0;
+    std::uint8_t kind = 0;
+    std::uint8_t payload_one = 0;
+    std::uint8_t payload_two = 0;
+    std::uint8_t payload_three = 0;
+    std::string text;
+};struct MidiTrackSummary {
     std::string name;
     std::size_t event_count = 0;
     std::size_t note_on_count = 0;
@@ -45,6 +53,7 @@ struct MidiTrackSummary {
     std::vector<MidiNote> notes;
     std::vector<std::uint64_t> event_ticks;
     std::vector<MidiTextEvent> text_events;
+    std::vector<MidiRawEvent> raw_events;
 };
 struct MidiFileSummary {
     MidiHeader header;

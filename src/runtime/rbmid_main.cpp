@@ -21,10 +21,13 @@ int main(int argc, char* argv[]) {
                           std::string(argv[2]) == "--write-rb4-vocal-prefix" ||
                           std::string(argv[2]) == "--write-rb4-global-prefix" ||
                           std::string(argv[2]) == "--write-rb4-map-prefix" ||
-                          std::string(argv[2]) == "--write-rb4-markup-prefix")) {
+                          std::string(argv[2]) == "--write-rb4-markup-prefix" ||
+                          std::string(argv[2]) == "--write-rb4-embedded-midi-prefix")) {
             const auto midi = rb4pc::runtime::parse_standard_midi(argv[1]);
             const std::string command = argv[2];
-            const auto prefix = command == "--write-rb4-markup-prefix"
+            const auto prefix = command == "--write-rb4-embedded-midi-prefix"
+                ? rb4pc::runtime::build_rb4_embedded_midi_prefix(midi)
+                : command == "--write-rb4-markup-prefix"
                 ? rb4pc::runtime::build_rb4_markup_prefix(midi)
                 : command == "--write-rb4-map-prefix"
                 ? rb4pc::runtime::build_rb4_map_prefix(midi)
@@ -50,7 +53,8 @@ int main(int argc, char* argv[]) {
                     ? rb4pc::runtime::build_rb4_drum_fill_prefix(midi)
                     : rb4pc::runtime::build_rb4_lyric_prefix(midi);
             rb4pc::runtime::write_rb4_lyric_prefix(argv[3], prefix);
-            const char* label = command == "--write-rb4-markup-prefix" ? "RB4 markup prefix: "
+            const char* label = command == "--write-rb4-embedded-midi-prefix" ? "RB4 embedded MIDI prefix: "
+                : command == "--write-rb4-markup-prefix" ? "RB4 markup prefix: "
                 : command == "--write-rb4-map-prefix" ? "RB4 map prefix: "
                 : command == "--write-rb4-global-prefix" ? "RB4 global prefix: "
                 : command == "--write-rb4-vocal-prefix" ? "RB4 vocal prefix: "
@@ -85,6 +89,9 @@ int main(int argc, char* argv[]) {
                       << "\nStrum-map events: " << prefix.strum_map_event_count
                       << "\nMarkup records: " << prefix.markup_record_count
                       << "\nMarkup pitches: " << prefix.markup_pitch_count
+                      << "\nEmbedded MIDI tracks: " << prefix.embedded_midi_track_count
+                      << "\nEmbedded MIDI events: " << prefix.embedded_midi_event_count
+                      << "\nEmbedded MIDI strings: " << prefix.embedded_midi_string_count
                       << "\nBytes: " << prefix.bytes.size() << '\n';
             return 0;
         }
@@ -184,6 +191,7 @@ int main(int argc, char* argv[]) {
                   << "   or: " << argv[0] << " <input.mid> --write-rb4-global-prefix <output.bin>\n"
                   << "   or: " << argv[0] << " <input.mid> --write-rb4-map-prefix <output.bin>\n"
                   << "   or: " << argv[0] << " <input.mid> --write-rb4-markup-prefix <output.bin>\n"
+                  << "   or: " << argv[0] << " <input.mid> --write-rb4-embedded-midi-prefix <output.bin>\n"
                   << "   or: " << argv[0] << " <input.rbmid_pc>\n"
                   << "   or: " << argv[0] << " <input.rbmid_pc> --inspect-structure <report.json>\n"
                   << "   or: " << argv[0] << " <input.rbmid_pc> --inspect-semantics <report.json>\n"
