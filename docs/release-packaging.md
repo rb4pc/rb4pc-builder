@@ -4,7 +4,7 @@ Version 0.4560.0 makes the public Windows package focused and self-contained.
 It contains exactly two project executables:
 
 - `RB4PCBuilderGUI.exe`, the graphical Builder with its dedicated icon;
-- `RB4PCBuilder.exe`, the command-line Builder.
+- `RB4PCBuilder.exe`, the command-line Builder without a custom icon resource.
 
 Both link the internal `rb4pc_inspection` static library directly. Neither
 requires a project DLL or launches the diagnostic probes. Development builds

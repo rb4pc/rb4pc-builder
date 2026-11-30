@@ -24,7 +24,7 @@ Run `RB4PCBuilderGUI.exe`. The main window provides buttons for opening PC
 files and folders and a **Tools** menu containing the available catalogs and
 audits.
 
-The Windows release package contains only `RB4PCBuilderGUI.exe` and `RB4PCBuilder.exe`; the other executables produced by development builds are optional diagnostic tools and are excluded from the package.
+The Windows release package contains only `RB4PCBuilderGUI.exe` and the iconless CLI `RB4PCBuilder.exe`; the other executables produced by development builds are optional diagnostic tools and are excluded from the package.
 
 Current GUI inspection workflows accept PC-named ForgeTool output, validated
 `*_pc.hdr` files, and folders containing PC HDR/ARK sets. Inputs named `_ps4`

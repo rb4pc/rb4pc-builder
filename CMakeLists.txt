@@ -180,7 +180,7 @@ target_link_libraries(rb4pc-runtime PRIVATE rb4pc_inspection)
 
 if(WIN32)
     foreach(target IN ITEMS
-        rb4pc-forge-inspector rb4pc-texture-probe rb4pc-builder-cli
+        rb4pc-forge-inspector rb4pc-texture-probe
         rb4pc-runtime-probe rb4pc-audio-probe rb4pc-audio-play
         rb4pc-input-probe rb4pc-window rb4pc-prealpha rb4pc-midi-probe
         rb4pc-rbmid-probe rb4pc-session-probe rb4pc-mogg-probe
