@@ -32,11 +32,22 @@ struct NativeRbsongTypeDescription {
     std::vector<NativeRbsongTypeDescription> children;
 };
 
+struct NativeRbsongValue {
+    std::int32_t type_code = 0;
+    std::string kind;
+    std::vector<std::int64_t> signed_fields;
+    std::vector<std::uint64_t> unsigned_fields;
+    std::vector<std::uint32_t> float_bits;
+    std::vector<std::string> strings;
+    std::vector<NativeRbsongValue> children;
+};
+
 struct NativeRbsongPropertySummary {
     std::string name;
     std::string type;
     NativeRbsongTypeDescription type_descriptor;
     std::vector<std::uint8_t> encoded_value;
+    NativeRbsongValue typed_value;
     std::string value_json;
     std::vector<NativeRbsongSymbolKey> symbol_keys;
     std::optional<std::string> driven_class_name;

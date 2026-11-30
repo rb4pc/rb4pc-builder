@@ -237,6 +237,118 @@ std::string read_value_json(std::istream& input, const TypeDescription& type,
     default: throw std::runtime_error("unsupported rbsong value type " + std::to_string(type.code));
     }
 }
+NativeRbsongValue read_typed_value(std::istream& input, const TypeDescription& type) {
+    NativeRbsongValue value;
+    value.type_code = type.code;
+    if ((type.code & 256) == 256) {
+        value.kind = "array";
+        const auto count = read_u32(input, "typed array count");
+        if (count > 1000000) throw std::runtime_error("typed rbsong array count is unreasonably large");
+        value.children.reserve(count);
+        for (std::uint32_t index = 0; index < count; ++index)
+            value.children.push_back(read_typed_value(input, type.children.at(0)));
+        return value;
+    }
+    if ((type.code & 15) == 15) {
+        value.kind = "struct";
+        value.children.reserve(type.children.size());
+        for (const auto& child : type.children) value.children.push_back(read_typed_value(input, child));
+        return value;
+    }
+    switch (type.code) {
+    case 0: value.kind = "float"; value.float_bits.push_back(read_u32(input, "typed float")); break;
+    case 3: value.kind = "signed"; value.signed_fields.push_back(read_i32(input, "typed int32")); break;
+    case 5: value.kind = "unsigned"; value.unsigned_fields.push_back(read_byte(input, "typed uint8")); break;
+    case 7: value.kind = "unsigned"; value.unsigned_fields.push_back(read_u32(input, "typed uint32")); break;
+    case 8: value.kind = "unsigned"; value.unsigned_fields.push_back(read_u64(input, "typed uint64")); break;
+    case 9: value.kind = "boolean"; value.unsigned_fields.push_back(read_byte(input, "typed boolean")); break;
+    case 10:
+        value.kind = "game_object_id";
+        for (int index = 0; index < 6; ++index) value.signed_fields.push_back(read_i32(input, "typed game object id"));
+        break;
+    case 11: value.kind = "string"; value.strings.push_back(read_string(input)); break;
+    case 12:
+        value.kind = "resource_path";
+        value.unsigned_fields.push_back(read_byte(input, "typed resource path prefix"));
+        value.strings.push_back(read_string(input));
+        break;
+    case 13:
+        value.kind = "color";
+        for (int index = 0; index < 4; ++index) value.float_bits.push_back(read_u32(input, "typed color float"));
+        for (int index = 0; index < 4; ++index) value.signed_fields.push_back(read_i32(input, "typed color field"));
+        break;
+    case 16: {
+        value.kind = "driven_prop";
+        value.signed_fields.push_back(read_i32(input, "typed driven field"));
+        const auto mode = read_i32(input, "typed driven mode");
+        value.signed_fields.push_back(mode);
+        if (mode == 0) value.strings.push_back(read_string(input));
+        value.signed_fields.push_back(read_i32(input, "typed driven field"));
+        value.signed_fields.push_back(read_i64(input, "typed driven field"));
+        if (mode == 0) value.strings.push_back(read_string(input));
+        break;
+    }
+    default: throw std::runtime_error("unsupported typed rbsong value " + std::to_string(type.code));
+    }
+    return value;
+}
+
+void append_u32_value(std::vector<std::uint8_t>& bytes, std::uint32_t value) {
+    for (int shift = 0; shift < 32; shift += 8) bytes.push_back(static_cast<std::uint8_t>(value >> shift));
+}
+void append_u64_value(std::vector<std::uint8_t>& bytes, std::uint64_t value) {
+    append_u32_value(bytes, static_cast<std::uint32_t>(value));
+    append_u32_value(bytes, static_cast<std::uint32_t>(value >> 32));
+}
+void append_string_value(std::vector<std::uint8_t>& bytes, const std::string& value) {
+    append_u32_value(bytes, static_cast<std::uint32_t>(value.size()));
+    bytes.insert(bytes.end(), value.begin(), value.end());
+}
+
+void encode_typed_value(const NativeRbsongValue& value, const TypeDescription& type,
+                        std::vector<std::uint8_t>& bytes) {
+    if ((type.code & 256) == 256) {
+        append_u32_value(bytes, static_cast<std::uint32_t>(value.children.size()));
+        for (const auto& child : value.children) encode_typed_value(child, type.children.at(0), bytes);
+        return;
+    }
+    if ((type.code & 15) == 15) {
+        if (value.children.size() != type.children.size()) throw std::runtime_error("typed struct shape mismatch");
+        for (std::size_t index = 0; index < value.children.size(); ++index)
+            encode_typed_value(value.children[index], type.children[index], bytes);
+        return;
+    }
+    switch (type.code) {
+    case 0: append_u32_value(bytes, value.float_bits.at(0)); break;
+    case 3: append_u32_value(bytes, static_cast<std::uint32_t>(value.signed_fields.at(0))); break;
+    case 5: bytes.push_back(static_cast<std::uint8_t>(value.unsigned_fields.at(0))); break;
+    case 7: append_u32_value(bytes, static_cast<std::uint32_t>(value.unsigned_fields.at(0))); break;
+    case 8: append_u64_value(bytes, value.unsigned_fields.at(0)); break;
+    case 9: bytes.push_back(static_cast<std::uint8_t>(value.unsigned_fields.at(0))); break;
+    case 10:
+        for (const auto field : value.signed_fields) append_u32_value(bytes, static_cast<std::uint32_t>(field));
+        break;
+    case 11: append_string_value(bytes, value.strings.at(0)); break;
+    case 12:
+        bytes.push_back(static_cast<std::uint8_t>(value.unsigned_fields.at(0)));
+        append_string_value(bytes, value.strings.at(0));
+        break;
+    case 13:
+        for (const auto bits : value.float_bits) append_u32_value(bytes, bits);
+        for (const auto field : value.signed_fields) append_u32_value(bytes, static_cast<std::uint32_t>(field));
+        break;
+    case 16:
+        append_u32_value(bytes, static_cast<std::uint32_t>(value.signed_fields.at(0)));
+        append_u32_value(bytes, static_cast<std::uint32_t>(value.signed_fields.at(1)));
+        if (value.signed_fields.at(1) == 0) append_string_value(bytes, value.strings.at(0));
+        append_u32_value(bytes, static_cast<std::uint32_t>(value.signed_fields.at(2)));
+        append_u64_value(bytes, static_cast<std::uint64_t>(value.signed_fields.at(3)));
+        if (value.signed_fields.at(1) == 0) append_string_value(bytes, value.strings.at(1));
+        break;
+    default: throw std::runtime_error("unsupported typed rbsong encoder " + std::to_string(type.code));
+    }
+}
+
 NativeRbsongComponentSummary read_component(std::istream& input, std::int32_t object_revision,
                                              std::int32_t layer_version) {
     NativeRbsongComponentSummary component;
@@ -264,6 +376,16 @@ NativeRbsongComponentSummary read_component(std::istream& input, std::int32_t ob
             input.clear();
             input.seekg(value_end);
             if (!input) throw std::runtime_error("could not restore rbsong property cursor");
+            std::istringstream typed_input(std::string(
+                component.properties[index].encoded_value.begin(),
+                component.properties[index].encoded_value.end()), std::ios::in | std::ios::binary);
+            component.properties[index].typed_value = read_typed_value(typed_input, types[index]);
+            if (typed_input.peek() != std::char_traits<char>::eof())
+                throw std::runtime_error("typed rbsong value has trailing bytes");
+            std::vector<std::uint8_t> reconstructed;
+            encode_typed_value(component.properties[index].typed_value, types[index], reconstructed);
+            if (reconstructed != component.properties[index].encoded_value)
+                throw std::runtime_error("typed rbsong value failed byte-exact reconstruction");
         }
     }
     return component;
@@ -386,6 +508,28 @@ std::string bytes_hex(const std::vector<std::uint8_t>& bytes) {
     return result;
 }
 
+void write_typed_value_json(std::ostringstream& output, const NativeRbsongValue& value) {
+    output << "{\"typeCode\":" << value.type_code << ",\"kind\":" << quote_json(value.kind)
+           << ",\"signedFields\":[";
+    for (std::size_t index = 0; index < value.signed_fields.size(); ++index)
+        output << (index == 0 ? "" : ",") << value.signed_fields[index];
+    output << "],\"unsignedFields\":[";
+    for (std::size_t index = 0; index < value.unsigned_fields.size(); ++index)
+        output << (index == 0 ? "" : ",") << value.unsigned_fields[index];
+    output << "],\"floatBits\":[";
+    for (std::size_t index = 0; index < value.float_bits.size(); ++index)
+        output << (index == 0 ? "" : ",") << value.float_bits[index];
+    output << "],\"strings\":[";
+    for (std::size_t index = 0; index < value.strings.size(); ++index)
+        output << (index == 0 ? "" : ",") << quote_json(value.strings[index]);
+    output << "],\"children\":[";
+    for (std::size_t index = 0; index < value.children.size(); ++index) {
+        if (index != 0) output << ',';
+        write_typed_value_json(output, value.children[index]);
+    }
+    output << "]}";
+}
+
 void write_type_json(std::ostringstream& output, const NativeRbsongTypeDescription& type) {
     output << "{\"code\":" << type.code << ",\"name\":" << quote_json(type.name)
            << ",\"structReferenceCount\":";
@@ -445,7 +589,9 @@ void write_layers_json(std::ostringstream& output, const std::vector<NativeRbson
                            << ",\"type\":" << quote_json(property.type) << ",\"typeDescriptor\":";
                     write_type_json(output, property.type_descriptor);
                     output << ",\"encodedValueHex\":" << quote_json(bytes_hex(property.encoded_value))
-                           << ",\"value\":" << property.value_json << '}';
+                           << ",\"typedValue\":";
+                    write_typed_value_json(output, property.typed_value);
+                    output << ",\"value\":" << property.value_json << '}';
                 }
                 output << "]}";
             }
@@ -725,12 +871,11 @@ std::string format_native_rbsong_census_json(const NativeRbsongTreeSummary& tree
 
 std::string format_native_rbsong_writer_readiness_json(const NativeRbsongTreeSummary& tree) {
     const auto census_json = format_native_rbsong_census_json(tree);
-    const std::array<std::pair<std::string_view, std::string_view>, 2> blockers{{
-        {"general-property-values", "most decoded values are retained as JSON text rather than typed writable values"},
+    const std::array<std::pair<std::string_view, std::string_view>, 1> blockers{{
         {"consumer-validation", "no independently validated native RBSong writer/consumer round-trip exists"}
     }};
     std::ostringstream output;
-    output << "{\n  \"schemaVersion\":1,\n  \"strictReadable\":true,\n  \"losslessModel\":false,"
+    output << "{\n  \"schemaVersion\":1,\n  \"strictReadable\":true,\n  \"losslessModel\":true,"
            << "\n  \"writerReady\":false,\n  \"blockerCount\":" << blockers.size()
            << ",\n  \"blockers\":[";
     for (std::size_t index = 0; index < blockers.size(); ++index) {
