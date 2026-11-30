@@ -441,13 +441,23 @@ int main() {
         0, 0xff, 0x2f, 0};
     write_file(track_midi_path, std::string(track_midi.begin(), track_midi.end()));
     const auto assembly_midi_path = directory / "assembly.mid";
-    const std::array<unsigned char, 57> assembly_midi = {
-        'M', 'T', 'h', 'd', 0, 0, 0, 6, 0, 0, 0, 1, 1, 0xe0,
-        'M', 'T', 'r', 'k', 0, 0, 0, 35,
+    const std::vector<unsigned char> assembly_midi = {
+        'M', 'T', 'h', 'd', 0, 0, 0, 6, 0, 1, 0, 3, 1, 0xe0,
+        'M', 'T', 'r', 'k', 0, 0, 0, 43,
         0, 0xff, 3, 11, 'P', 'A', 'R', 'T', ' ', 'G', 'U', 'I', 'T', 'A', 'R',
-        0, 0xff, 0x51, 3, 7, 0xa1, 0x20,
+        0, 0xff, 0x58, 4, 4, 2, 24, 8,
+        0, 0xff, 0x51, 3, 0, 0xf4, 0x24,
         0, 0x90, 96, 100,
-        0x83, 0x60, 0x80, 96, 0,
+        0x9e, 0x00, 0x80, 96, 0,
+        0, 0xff, 0x2f, 0,
+        'M', 'T', 'r', 'k', 0, 0, 0, 21,
+        0, 0xff, 3, 4, 'B', 'E', 'A', 'T',
+        0, 0x90, 12, 100,
+        0x9e, 0x00, 0x80, 12, 0,
+        0, 0xff, 0x2f, 0,
+        'M', 'T', 'r', 'k', 0, 0, 0, 24,
+        0, 0xff, 3, 6, 'E', 'V', 'E', 'N', 'T', 'S',
+        0x9e, 0x00, 0xff, 1, 5, '[', 'e', 'n', 'd', ']',
         0, 0xff, 0x2f, 0};
     write_file(assembly_midi_path, std::string(assembly_midi.begin(), assembly_midi.end()));
     write_file(rbmid_path, std::string("\x10\0\0\0synthetic-rbmid", 19));
@@ -758,6 +768,23 @@ int main() {
     const auto assembled_with_art = rb4pc::builder::assemble_song_directory_with_artwork(
         assembly_midi_path, mogg_path, assembly_mix_path, convertible_texture_path,
         directory / "assembly-output", "synthart");
+    const auto assembled_native_only = rb4pc::builder::assemble_song_directory(
+        assembly_midi_path, mogg_path, assembly_mix_path,
+        directory / "native-only-assembly-output", "synthnative");
+    const auto resolved_native_only =
+        rb4pc::runtime::resolve_song_directory(assembled_native_only.directory);
+    const auto failed_assembly_root = directory / "failed-assembly-output";
+    bool failed_assembly_rejected = false;
+    try {
+        static_cast<void>(rb4pc::builder::assemble_song_directory_with_artwork(
+            assembly_midi_path, mogg_path, assembly_mix_path, opaque_texture_path,
+            failed_assembly_root, "failedart"));
+    } catch (const std::runtime_error&) { failed_assembly_rejected = true; }
+    const auto failed_assembly_destination = failed_assembly_root / "songs" / "failedart";
+    auto failed_assembly_staging = failed_assembly_destination;
+    failed_assembly_staging += ".rb4pc-part";
+    const auto failed_assembly_clean = !std::filesystem::exists(failed_assembly_destination) &&
+                                       !std::filesystem::exists(failed_assembly_staging);
     const auto pc_archive_output = directory / "pc-archive";
     std::filesystem::create_directory(pc_archive_output);
     const auto pc_archive = rb4pc::builder::build_pc_song_archive(
@@ -1337,7 +1364,14 @@ int main() {
                      "custom-song installation scan mismatch");
     passed &= expect(assembled_with_art.artwork_conversion.has_value() &&
                          assembled_with_art.artwork_conversion->bits_per_pixel == 4 &&
-                         resolved_with_art.integrity_verified && resolved_with_art.artwork_integrity_verified &&
+                         assembled_with_art.native_rbmid_strictly_valid &&
+                         assembled_with_art.native_moggsong.has_value() &&
+                         assembled_with_art.native_moggsong->metadata.midi_path == "synthart.rbmid" &&
+                         failed_assembly_rejected && failed_assembly_clean &&
+                         resolved_native_only.native_integrity_verified &&
+                         !resolved_native_only.artwork.has_value() &&
+                         resolved_with_art.integrity_verified && resolved_with_art.native_integrity_verified &&
+                         resolved_with_art.artwork_integrity_verified &&
                          resolved_with_art.artwork.has_value() &&
                          resolved_with_art.artwork_conversion_manifest.has_value() &&
                          artwork_library.valid_entries == 1 &&
@@ -2185,7 +2219,7 @@ int main() {
                      "texture container compatibility mismatch");
     passed &= expect(json.find("\"hashIndexValidated\": true") != std::string::npos,
                      "JSON path hash validation missing");
-    passed &= expect(pc_archive.record_count == 6 && pc_archive.payload_bytes != 0 &&
+    passed &= expect(pc_archive.record_count == 9 && pc_archive.payload_bytes != 0 &&
                          pc_archive_report.metadata.version == 10 &&
                          pc_archive_report.metadata.hash_index_validated &&
                          pc_archive_report.metadata.archives.size() == 1 &&
@@ -2198,7 +2232,7 @@ int main() {
                          pc_archive_split.archives.size() > 1 &&
                          pc_archive_split_report.archives.size() == pc_archive_split.archives.size() &&
                          pc_asset_catalog.valid_headers == 1 && pc_asset_catalog.invalid_headers == 0 &&
-                         pc_asset_catalog.records == 6 && pc_asset_catalog.intermediate_path_records >= 3 &&
+                         pc_asset_catalog.records == 9 && pc_asset_catalog.intermediate_path_records >= 3 &&
                          pc_asset_catalog.categories.at("audio") == 1 &&
                          pc_asset_catalog.categories.at("texture") == 1 &&
                          pc_asset_catalog.unknown_extensions.at(".json") == 2 &&

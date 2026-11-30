@@ -1,6 +1,7 @@
 #include "rb4pc/runtime/song_directory.hpp"
 
 #include "rb4pc/inspector/sha256.hpp"
+#include "rb4pc/runtime/rbmid_parser.hpp"
 
 #include <fstream>
 #include <iterator>
@@ -47,8 +48,42 @@ SongDirectoryFiles resolve_song_directory(const std::filesystem::path& directory
     if (has_schema_key && !has_valid_schema)
         throw std::runtime_error("song session manifest has a malformed schema version");
     const auto schema_version = has_valid_schema ? std::stoi(schema[1].str()) : 0;
-    if (schema_version != 0 && schema_version != 1 && schema_version != 2)
+    if (schema_version < 0 || schema_version > 4)
         throw std::runtime_error("song session manifest uses an unsupported schema version");
+    const auto expects_native = schema_version == 3 || schema_version == 4;
+    const std::regex native_key_pattern(R"regex("native"\s*:)regex");
+    const auto has_native_key = std::regex_search(manifest, native_key_pattern);
+    const std::regex native_pattern(
+        R"regex("native"\s*:\s*\{\s*"rbmid"\s*:\s*"([^"]+)"\s*,\s*"rbmidSha256"\s*:\s*"([0-9a-f]{64})"\s*,\s*"moggsongMetadata"\s*:\s*"([^"]+)"\s*,\s*"moggsongMetadataSha256"\s*:\s*"([0-9a-f]{64})"\s*,\s*"moggsongManifest"\s*:\s*"([^"]+)"\s*,\s*"moggsongManifestSha256"\s*:\s*"([0-9a-f]{64})"\s*\})regex");
+    std::smatch native;
+    const auto has_valid_native = std::regex_search(manifest, native, native_pattern);
+    if (has_native_key && !has_valid_native)
+        throw std::runtime_error("song native-conversion manifest is malformed");
+    if (expects_native != has_native_key)
+        throw std::runtime_error("song native conversion does not match the session manifest schema");
+    if (has_valid_native) {
+        const auto expected_rbmid = short_name + ".rbmid_pc";
+        const auto expected_moggsong = short_name + ".moggsong_dta_pc";
+        const auto expected_moggsong_manifest = expected_moggsong + ".rb4pc-conversion.json";
+        if (native[1].str() != expected_rbmid || native[3].str() != expected_moggsong ||
+            native[5].str() != expected_moggsong_manifest)
+            throw std::runtime_error("song native-conversion manifest uses unexpected filenames");
+        result.native_rbmid = normalized / expected_rbmid;
+        result.native_moggsong_metadata = normalized / expected_moggsong;
+        result.native_moggsong_manifest = normalized / expected_moggsong_manifest;
+        if (!std::filesystem::is_regular_file(*result.native_rbmid) ||
+            !std::filesystem::is_regular_file(*result.native_moggsong_metadata) ||
+            !std::filesystem::is_regular_file(*result.native_moggsong_manifest) ||
+            inspector::sha256_file(*result.native_rbmid) != native[2].str() ||
+            inspector::sha256_file(*result.native_moggsong_metadata) != native[4].str() ||
+            inspector::sha256_file(*result.native_moggsong_manifest) != native[6].str())
+            throw std::runtime_error("song native-conversion content does not match session.json hashes");
+        const auto rbmid = parse_rbmid_structural_prefix(*result.native_rbmid);
+        if (rbmid.header.format != RBMidFormat::rb4 || rbmid.remaining_bytes != 0 ||
+            rbmid.file_end_offset != rbmid.header.file_size)
+            throw std::runtime_error("song native RBMID fails strict exact-EOF validation");
+        result.native_integrity_verified = true;
+    }
     const std::regex artwork_key_pattern(R"regex("artwork"\s*:)regex");
     const auto has_artwork_key = std::regex_search(manifest, artwork_key_pattern);
     const std::regex artwork_pattern(
@@ -57,7 +92,7 @@ SongDirectoryFiles resolve_song_directory(const std::filesystem::path& directory
     const auto has_valid_artwork = std::regex_search(manifest, artwork, artwork_pattern);
     if (has_artwork_key && !has_valid_artwork)
         throw std::runtime_error("song artwork manifest is malformed");
-    if ((schema_version == 2) != has_artwork_key)
+    if ((schema_version == 2 || schema_version == 4) != has_artwork_key)
         throw std::runtime_error("song artwork does not match the session manifest schema");
     if (has_valid_artwork) {
         const auto expected_artwork_name = short_name + ".png_pc";

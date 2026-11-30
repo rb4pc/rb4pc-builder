@@ -11,9 +11,13 @@ struct SongDirectoryFiles {
     std::filesystem::path mogg;
     std::filesystem::path mix_metadata;
     std::filesystem::path manifest;
+    std::optional<std::filesystem::path> native_rbmid;
+    std::optional<std::filesystem::path> native_moggsong_metadata;
+    std::optional<std::filesystem::path> native_moggsong_manifest;
     std::optional<std::filesystem::path> artwork;
     std::optional<std::filesystem::path> artwork_conversion_manifest;
     bool integrity_verified = false;
+    bool native_integrity_verified = false;
     bool artwork_integrity_verified = false;
 };
 

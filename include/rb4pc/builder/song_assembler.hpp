@@ -1,5 +1,6 @@
 #pragma once
 
+#include "rb4pc/builder/song_metadata_writer.hpp"
 #include "rb4pc/builder/song_session_plan.hpp"
 #include "rb4pc/inspector/texture_container.hpp"
 
@@ -12,8 +13,14 @@ namespace rb4pc::builder {
 struct SongAssemblyResult {
     std::filesystem::path directory;
     std::filesystem::path manifest;
+    std::filesystem::path native_rbmid;
+    std::filesystem::path native_moggsong_metadata;
+    std::filesystem::path native_moggsong_manifest;
     SongSessionPlan session;
     std::uintmax_t copied_bytes = 0;
+    std::string native_rbmid_sha256;
+    bool native_rbmid_strictly_valid = false;
+    std::optional<NativeMoggsongWriteResult> native_moggsong;
     std::optional<inspector::TextureConversionResult> artwork_conversion;
 };
 
