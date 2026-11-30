@@ -263,6 +263,8 @@ int main() {
     append_u32(native_csv_bytes, 2); append_u32(native_csv_bytes, 0); append_u32(native_csv_bytes, 2);
     append_u32(native_csv_bytes, 1); append_u32(native_csv_bytes, 2); append_u32(native_csv_bytes, 4); append_u32(native_csv_bytes, 6);
     write_file(native_csv_path, std::string(native_csv_bytes.begin(), native_csv_bytes.end()));
+    const auto song_native_csv_path = directory / "gtrrhythm.csv_pc";
+    write_file(song_native_csv_path, std::string(native_csv_bytes.begin(), native_csv_bytes.end()));
     const auto native_csv = rb4pc::inspector::read_native_csv(native_csv_path);
     const auto native_csv_json = rb4pc::inspector::format_native_csv_summary_json(native_csv);
     const auto native_csv_serialized = rb4pc::inspector::serialize_native_csv(native_csv);
@@ -787,9 +789,9 @@ int main() {
     write_file(failed_assembly_song_ini,
                "[song]\nname = Failed Native Song\nartist = RB4PC\nshortname = failedart\n"
                "song_id = 460001\nsong_length = 1000\npreview_start_time = 0\npreview_end_time = 1000\n");
-    const auto assembled_with_art = rb4pc::builder::assemble_native_song_directory_with_rbsong_and_artwork(
+    const auto assembled_with_art = rb4pc::builder::assemble_native_song_directory_with_resources_and_artwork(
         assembly_song_ini, assembly_midi_path, mogg_path, assembly_mix_path, native_rbsong_path,
-        convertible_texture_path, directory / "assembly-output");
+        {song_native_csv_path}, convertible_texture_path, directory / "assembly-output");
     const auto assembled_native_only = rb4pc::builder::assemble_song_directory(
         assembly_midi_path, mogg_path, assembly_mix_path,
         directory / "native-only-assembly-output", "synthnative");
@@ -798,9 +800,9 @@ int main() {
     const auto failed_assembly_root = directory / "failed-assembly-output";
     bool failed_assembly_rejected = false;
     try {
-        static_cast<void>(rb4pc::builder::assemble_native_song_directory_with_rbsong_and_artwork(
+        static_cast<void>(rb4pc::builder::assemble_native_song_directory_with_resources_and_artwork(
             failed_assembly_song_ini, assembly_midi_path, mogg_path, assembly_mix_path,
-            native_rbsong_path, opaque_texture_path, failed_assembly_root));
+            native_rbsong_path, {song_native_csv_path}, opaque_texture_path, failed_assembly_root));
     } catch (const std::runtime_error&) { failed_assembly_rejected = true; }
     const auto failed_assembly_destination = failed_assembly_root / "songs" / "failedart";
     auto failed_assembly_staging = failed_assembly_destination;
@@ -876,6 +878,17 @@ int main() {
     catch (const std::runtime_error&) { tampered_rbsong_rejected = true; }
     write_file(*resolved_with_art.native_rbsong, valid_rbsong_bytes);
     const auto restored_rbsong = rb4pc::runtime::resolve_song_directory(assembled_with_art.directory);
+    const auto valid_csv_bytes = read_file(resolved_with_art.native_csv.at(0));
+    {
+        std::fstream tamper(resolved_with_art.native_csv.at(0),
+                            std::ios::binary | std::ios::in | std::ios::out);
+        tamper.seekp(0); tamper.put(static_cast<char>(0xff));
+    }
+    bool tampered_csv_rejected = false;
+    try { static_cast<void>(rb4pc::runtime::resolve_song_directory(assembled_with_art.directory)); }
+    catch (const std::runtime_error&) { tampered_csv_rejected = true; }
+    write_file(resolved_with_art.native_csv.at(0), valid_csv_bytes);
+    const auto restored_csv = rb4pc::runtime::resolve_song_directory(assembled_with_art.directory);
     const auto valid_songdata_bytes = read_file(*resolved_with_art.native_songdata);
     {
         std::fstream tamper(*resolved_with_art.native_songdata,
@@ -1424,6 +1437,10 @@ int main() {
                          tampered_rbsong_rejected && restored_rbsong.rbsong_integrity_verified &&
                          assembled_with_art.native_rbsong.has_value() &&
                          assembled_with_art.native_rbsong_sha256 == rb4pc::inspector::sha256_file(native_rbsong_path) &&
+                         resolved_with_art.csv_integrity_verified && resolved_with_art.native_csv.size() == 1 &&
+                         tampered_csv_rejected && restored_csv.csv_integrity_verified &&
+                         assembled_with_art.native_csv.size() == 1 && assembled_with_art.native_csv_sha256.size() == 1 &&
+                         assembled_with_art.native_csv_sha256[0] == rb4pc::inspector::sha256_file(song_native_csv_path) &&
                          resolved_with_art.native_songdata.has_value() &&
                          tampered_songdata_rejected && restored_songdata.songdata_integrity_verified &&
                          resolved_with_art.artwork_integrity_verified &&
@@ -2307,7 +2324,7 @@ int main() {
                      "texture container compatibility mismatch");
     passed &= expect(json.find("\"hashIndexValidated\": true") != std::string::npos,
                      "JSON path hash validation missing");
-    passed &= expect(pc_archive.record_count == 12 && pc_archive.payload_bytes != 0 &&
+    passed &= expect(pc_archive.record_count == 13 && pc_archive.payload_bytes != 0 &&
                          pc_archive_report.metadata.version == 10 &&
                          pc_archive_report.metadata.hash_index_validated &&
                          pc_archive_report.metadata.archives.size() == 1 &&
@@ -2320,7 +2337,7 @@ int main() {
                          pc_archive_split.archives.size() > 1 &&
                          pc_archive_split_report.archives.size() == pc_archive_split.archives.size() &&
                          pc_asset_catalog.valid_headers == 1 && pc_asset_catalog.invalid_headers == 0 &&
-                         pc_asset_catalog.records == 12 && pc_asset_catalog.intermediate_path_records >= 3 &&
+                         pc_asset_catalog.records == 13 && pc_asset_catalog.intermediate_path_records >= 3 &&
                          pc_asset_catalog.categories.at("audio") == 1 &&
                          pc_asset_catalog.categories.at("texture") == 1 &&
                          pc_asset_catalog.unknown_extensions.at(".json") == 3 &&

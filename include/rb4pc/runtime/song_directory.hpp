@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <optional>
+#include <vector>
 
 namespace rb4pc::runtime {
 
@@ -17,12 +18,14 @@ struct SongDirectoryFiles {
     std::optional<std::filesystem::path> native_songdata;
     std::optional<std::filesystem::path> native_songdata_manifest;
     std::optional<std::filesystem::path> native_rbsong;
+    std::vector<std::filesystem::path> native_csv;
     std::optional<std::filesystem::path> artwork;
     std::optional<std::filesystem::path> artwork_conversion_manifest;
     bool integrity_verified = false;
     bool native_integrity_verified = false;
     bool songdata_integrity_verified = false;
     bool rbsong_integrity_verified = false;
+    bool csv_integrity_verified = false;
     bool artwork_integrity_verified = false;
 };
 

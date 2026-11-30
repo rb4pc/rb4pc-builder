@@ -2,6 +2,7 @@
 
 #include "rb4pc/inspector/sha256.hpp"
 #include "rb4pc/inspector/native_rbsong.hpp"
+#include "rb4pc/inspector/native_csv.hpp"
 #include "rb4pc/runtime/rbmid_parser.hpp"
 
 #include <algorithm>
@@ -9,6 +10,7 @@
 #include <iterator>
 #include <regex>
 #include <stdexcept>
+#include <set>
 #include <vector>
 
 namespace rb4pc::runtime {
@@ -51,9 +53,9 @@ SongDirectoryFiles resolve_song_directory(const std::filesystem::path& directory
     if (has_schema_key && !has_valid_schema)
         throw std::runtime_error("song session manifest has a malformed schema version");
     const auto schema_version = has_valid_schema ? std::stoi(schema[1].str()) : 0;
-    if (schema_version < 0 || schema_version > 8)
+    if (schema_version < 0 || schema_version > 10)
         throw std::runtime_error("song session manifest uses an unsupported schema version");
-    const auto expects_native = schema_version >= 3 && schema_version <= 8;
+    const auto expects_native = schema_version >= 3 && schema_version <= 10;
     const std::regex native_key_pattern(R"regex("native"\s*:)regex");
     const auto has_native_key = std::regex_search(manifest, native_key_pattern);
     const std::regex native_pattern(
@@ -87,7 +89,7 @@ SongDirectoryFiles resolve_song_directory(const std::filesystem::path& directory
             throw std::runtime_error("song native RBMID fails strict exact-EOF validation");
         result.native_integrity_verified = true;
     }
-    const auto expects_songdata = schema_version >= 5 && schema_version <= 8;
+    const auto expects_songdata = schema_version >= 5 && schema_version <= 10;
     const std::regex songdata_key_pattern(R"regex("songData"\s*:)regex");
     const auto has_songdata_key = std::regex_search(manifest, songdata_key_pattern);
     const std::regex songdata_pattern(
@@ -113,7 +115,7 @@ SongDirectoryFiles resolve_song_directory(const std::filesystem::path& directory
             throw std::runtime_error("songdata content does not match session.json hashes");
         result.songdata_integrity_verified = true;
     }
-    const auto expects_rbsong = schema_version == 7 || schema_version == 8;
+    const auto expects_rbsong = schema_version >= 7 && schema_version <= 10;
     const std::regex rbsong_key_pattern(R"regex("rbsong"\s*:)regex");
     const auto has_rbsong_key = std::regex_search(manifest, rbsong_key_pattern);
     const std::regex rbsong_pattern(
@@ -146,6 +148,50 @@ SongDirectoryFiles resolve_song_directory(const std::filesystem::path& directory
             throw std::runtime_error("rbsong fails lossless byte-for-byte structural validation");
         result.rbsong_integrity_verified = true;
     }
+    const auto expects_csv = schema_version == 9 || schema_version == 10;
+    const std::regex csv_key_pattern(R"regex("nativeCsv"\s*:)regex");
+    const auto has_csv_key = std::regex_search(manifest, csv_key_pattern);
+    const std::regex csv_section_pattern(
+        R"regex("nativeCsv"\s*:\s*\{\s*"files"\s*:\s*\[([^\]]*)\]\s*\})regex");
+    std::smatch csv_section;
+    const auto has_valid_csv_section = std::regex_search(manifest, csv_section, csv_section_pattern);
+    if (has_csv_key && !has_valid_csv_section)
+        throw std::runtime_error("song native CSV manifest is malformed");
+    if (expects_csv != has_csv_key)
+        throw std::runtime_error("native CSV resources do not match the session manifest schema");
+    if (has_valid_csv_section) {
+        const std::string body = csv_section[1].str();
+        const std::regex entry_pattern(
+            R"regex(\{\s*"file"\s*:\s*"([^"]+)"\s*,\s*"sha256"\s*:\s*"([0-9a-f]{64})"\s*,\s*"sourceSha256"\s*:\s*"([0-9a-f]{64})"\s*\})regex");
+        std::set<std::string> names;
+        for (std::sregex_iterator it(body.begin(), body.end(), entry_pattern), end; it != end; ++it) {
+            const auto name = (*it)[1].str();
+            if ((name != "gtrrhythm.csv_pc" && name != "gtrrhythm_mutes.csv_pc") ||
+                !names.insert(name).second || (*it)[2].str() != (*it)[3].str())
+                throw std::runtime_error("native CSV manifest has an invalid name, duplicate, or divergent source hash");
+            const auto path = normalized / name;
+            if (!std::filesystem::is_regular_file(path) || inspector::sha256_file(path) != (*it)[2].str())
+                throw std::runtime_error("native CSV content does not match session.json hashes");
+            const auto csv = inspector::read_native_csv(path);
+            const auto serialized = inspector::serialize_native_csv(csv);
+            std::ifstream input(path, std::ios::binary);
+            const std::vector<char> stored{std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+            const auto bytes_match = serialized.size() == stored.size() &&
+                std::equal(serialized.begin(), serialized.end(), stored.begin(),
+                           [](const std::uint8_t left, const char right) {
+                               return left == static_cast<std::uint8_t>(static_cast<unsigned char>(right));
+                           });
+            if (input.bad() || !bytes_match)
+                throw std::runtime_error("native CSV fails lossless byte-for-byte structural validation");
+            result.native_csv.push_back(path);
+        }
+        auto residue = std::regex_replace(body, entry_pattern, "");
+        residue = std::regex_replace(residue, std::regex(R"regex([\s,]+)regex"), "");
+        if (!residue.empty() || names.empty() || names.size() > 2)
+            throw std::runtime_error("native CSV manifest file list is malformed or empty");
+        result.csv_integrity_verified = true;
+    }
+
     const std::regex artwork_key_pattern(R"regex("artwork"\s*:)regex");
     const auto has_artwork_key = std::regex_search(manifest, artwork_key_pattern);
     const std::regex artwork_pattern(
@@ -154,7 +200,7 @@ SongDirectoryFiles resolve_song_directory(const std::filesystem::path& directory
     const auto has_valid_artwork = std::regex_search(manifest, artwork, artwork_pattern);
     if (has_artwork_key && !has_valid_artwork)
         throw std::runtime_error("song artwork manifest is malformed");
-    if ((schema_version == 2 || schema_version == 4 || schema_version == 6 || schema_version == 8) != has_artwork_key)
+    if ((schema_version == 2 || schema_version == 4 || schema_version == 6 || schema_version == 8 || schema_version == 10) != has_artwork_key)
         throw std::runtime_error("song artwork does not match the session manifest schema");
     if (has_valid_artwork) {
         const auto expected_artwork_name = short_name + ".png_pc";

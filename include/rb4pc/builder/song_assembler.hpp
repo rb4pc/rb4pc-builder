@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace rb4pc::builder {
 
@@ -21,6 +22,8 @@ struct SongAssemblyResult {
     std::optional<std::filesystem::path> native_songdata_manifest;
     std::optional<std::filesystem::path> native_rbsong;
     std::string native_rbsong_sha256;
+    std::vector<std::filesystem::path> native_csv;
+    std::vector<std::string> native_csv_sha256;
     SongSessionPlan session;
     std::uintmax_t copied_bytes = 0;
     std::string native_rbmid_sha256;
@@ -51,6 +54,17 @@ struct SongAssemblyResult {
     const std::filesystem::path& song_ini_path, const std::filesystem::path& midi_path,
     const std::filesystem::path& mogg_path, const std::filesystem::path& mix_metadata_path,
     const std::filesystem::path& rbsong_path, const std::filesystem::path& artwork_path,
+    const std::filesystem::path& output_root);
+[[nodiscard]] SongAssemblyResult assemble_native_song_directory_with_resources(
+    const std::filesystem::path& song_ini_path, const std::filesystem::path& midi_path,
+    const std::filesystem::path& mogg_path, const std::filesystem::path& mix_metadata_path,
+    const std::filesystem::path& rbsong_path,
+    const std::vector<std::filesystem::path>& csv_paths, const std::filesystem::path& output_root);
+[[nodiscard]] SongAssemblyResult assemble_native_song_directory_with_resources_and_artwork(
+    const std::filesystem::path& song_ini_path, const std::filesystem::path& midi_path,
+    const std::filesystem::path& mogg_path, const std::filesystem::path& mix_metadata_path,
+    const std::filesystem::path& rbsong_path,
+    const std::vector<std::filesystem::path>& csv_paths, const std::filesystem::path& artwork_path,
     const std::filesystem::path& output_root);
 
 [[nodiscard]] SongAssemblyResult assemble_native_song_directory_with_artwork(
