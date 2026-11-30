@@ -4,7 +4,7 @@ Version 0.2000.0 combines the verified texture writer and embedded-Ogg extractor
 without expanding either compatibility boundary.
 
 ```text
-rb4pc-builder <asset-root> --convert-asset-pipeline <new-output-directory>
+RB4PCBuilder.exe <asset-root> --convert-asset-pipeline <new-output-directory>
 ```
 
 The destination must not exist. RB4PC plans both asset families, converts only

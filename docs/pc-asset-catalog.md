@@ -3,7 +3,7 @@
 Version 0.130.0 turns the PC archive research into a reproducible inventory.
 
 ```text
-rb4pc-builder <hdr-or-directory> --catalog-pc-assets <catalog.json>
+RB4PCBuilder.exe <hdr-or-directory> --catalog-pc-assets <catalog.json>
 ```
 
 The source may be one HDR or a directory recursively containing HDR files. The

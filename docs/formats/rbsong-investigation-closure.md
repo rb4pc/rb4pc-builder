@@ -3,7 +3,7 @@
 Version 0.2720.0 consolidates the RBSong investigation into a machine-readable boundary report:
 
 ```text
-rb4pc-builder <input.rbsong> --audit-rbsong-investigation <report.json>
+RB4PCBuilder.exe <input.rbsong> --audit-rbsong-investigation <report.json>
 ```
 
 The audit does not use “complete” to mean that every original game behavior is known. It makes two separate claims:

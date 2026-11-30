@@ -14,7 +14,7 @@ A `PropKeysSymCom` component contains:
 Across all 68 strictly valid installed records, every decoded track targets class `RBVenueAuthoring`, every key array is ordered by a non-decreasing stored `frame`, and every driven-property record uses the observed mode `0` and reference field `1`. The word `frame` is retained from the native schema; RB4PC does not yet claim a conversion from this number to seconds, beats, or MIDI ticks.
 
 ```text
-rb4pc-builder <input.rbsong> --inspect-rbsong-venue <report.json>
+RB4PCBuilder.exe <input.rbsong> --inspect-rbsong-venue <report.json>
 ```
 
 The report contains track/property/key totals and one summary per track: target class/property, key count, first and last stored frame, monotonicity, and the exact distinct symbols. Whitespace and spelling are preserved because the corpus includes meaningful-looking variants such as `crowd_normal` and `crowd_normal `.

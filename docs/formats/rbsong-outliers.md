@@ -3,7 +3,7 @@
 Version 0.2560.0 adds strict diagnostic reports without weakening the parser:
 
 ```text
-rb4pc-builder <input.rbsong> --diagnose-native-rbsong <report.json>
+RB4PCBuilder.exe <input.rbsong> --diagnose-native-rbsong <report.json>
 ```
 
 The report records file/header versions, strict validity, failure category/message, failure offset, declared value, and bytes remaining after the offending field.

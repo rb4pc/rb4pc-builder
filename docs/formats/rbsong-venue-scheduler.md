@@ -9,7 +9,7 @@ Version 0.2480.0 turns the verified `PropKeysSymCom` timing data into a determin
 - native track and key indices for reproducible ordering.
 
 ```text
-rb4pc-builder <input.rbsong> --build-rbsong-venue-timeline <input.mid> <report.json>
+RB4PCBuilder.exe <input.rbsong> --build-rbsong-venue-timeline <input.mid> <report.json>
 ```
 
 The JSON output is an inspection artifact. It does not execute camera, lighting, crowd, post-processing, or stage effects.

@@ -3,7 +3,7 @@
 Version 0.840.0 extends a read-only catalog for native PC metadata records:
 
 ```text
-rb4pc-builder <hdr-or-directory> --catalog-pc-metadata <catalog.json>
+RB4PCBuilder.exe <hdr-or-directory> --catalog-pc-metadata <catalog.json>
 ```
 
 Recognized families are `.rbsong`, `.songdta_pc`, `.moggsong_dta_pc`, `.csv_pc`,

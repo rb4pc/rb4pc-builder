@@ -5,7 +5,7 @@
 Version 0.110.0 accepts an optional maximum volume size:
 
 ```text
-rb4pc-builder <song-directory> --build-pc-archive <output-dir> <shortname> [max-ark-bytes]
+RB4PCBuilder.exe <song-directory> --build-pc-archive <output-dir> <shortname> [max-ark-bytes]
 ```
 
 The default is the maximum unsigned 32-bit size supported by each HDR archive
@@ -27,7 +27,7 @@ bytes) containing six records and reopened all of them successfully.
 Version 0.101.0 introduces the first write path for PC-style archive pairs.
 
 ```text
-rb4pc-builder <song-directory> --build-pc-archive <output-dir> <shortname>
+RB4PCBuilder.exe <song-directory> --build-pc-archive <output-dir> <shortname>
 ```
 
 The source directory must already contain a song assembled and validated by

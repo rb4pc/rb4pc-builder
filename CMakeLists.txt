@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(RB4PC VERSION 0.4520.0 LANGUAGES CXX)
+project(RB4PC VERSION 0.4560.0 LANGUAGES CXX)
 
 option(RB4PC_BUILD_TESTS "Build RB4PC tests" ON)
 
@@ -111,14 +111,19 @@ target_link_libraries(rb4pc-forge-inspector PRIVATE rb4pc_inspection)
 add_executable(rb4pc-texture-probe src/inspector/texture_main.cpp)
 target_link_libraries(rb4pc-texture-probe PRIVATE rb4pc_inspection)
 
-add_executable(rb4pc-builder src/builder/main.cpp)
-target_link_libraries(rb4pc-builder PRIVATE rb4pc_inspection)
-
+add_executable(rb4pc-builder-cli src/builder/main.cpp)
+target_link_libraries(rb4pc-builder-cli PRIVATE rb4pc_inspection)
+if(WIN32)
+    set_target_properties(rb4pc-builder-cli PROPERTIES OUTPUT_NAME "RB4PCBuilder")
+else()
+    set_target_properties(rb4pc-builder-cli PROPERTIES OUTPUT_NAME "rb4pc-builder")
+endif()
 if(WIN32)
     add_executable(rb4pc-builder-gui WIN32 src/builder/gui_main.cpp)
     target_compile_definitions(rb4pc-builder-gui PRIVATE
         RB4PC_VERSION_W=L"${PROJECT_VERSION}")
     target_link_libraries(rb4pc-builder-gui PRIVATE rb4pc_inspection gdiplus ole32 shell32 comdlg32)
+    set_target_properties(rb4pc-builder-gui PROPERTIES OUTPUT_NAME "RB4PCBuilderGUI")
 endif()
 
 add_executable(rb4pc-runtime-probe src/runtime/main.cpp)
@@ -175,7 +180,7 @@ target_link_libraries(rb4pc-runtime PRIVATE rb4pc_inspection)
 
 if(WIN32)
     foreach(target IN ITEMS
-        rb4pc-forge-inspector rb4pc-texture-probe rb4pc-builder
+        rb4pc-forge-inspector rb4pc-texture-probe rb4pc-builder-cli
         rb4pc-runtime-probe rb4pc-audio-probe rb4pc-audio-play
         rb4pc-input-probe rb4pc-window rb4pc-prealpha rb4pc-midi-probe
         rb4pc-rbmid-probe rb4pc-session-probe rb4pc-mogg-probe
@@ -183,7 +188,7 @@ if(WIN32)
         rb4pc-song-library rb4pc-launcher rb4pc-runtime)
         target_sources(${target} PRIVATE assets/windows/rb4pc.rc)
     endforeach()
-    target_sources(rb4pc-builder-gui PRIVATE assets/windows/rb4pc.rc)
+    target_sources(rb4pc-builder-gui PRIVATE assets/windows/rb4pc-builder-gui.rc)
 endif()
 
 if(RB4PC_BUILD_TESTS)
@@ -193,12 +198,12 @@ if(RB4PC_BUILD_TESTS)
     add_test(NAME rb4pc-inspector-tests COMMAND rb4pc-inspector-tests)
 endif()
 
-install(TARGETS
-    rb4pc-launcher rb4pc-builder rb4pc-song-verify rb4pc-song-play
-    rb4pc-song-library rb4pc-texture-probe
-    RUNTIME DESTINATION .)
 if(WIN32)
-    install(TARGETS rb4pc-builder-gui RUNTIME DESTINATION .)
+    # The public Windows package contains only the self-contained GUI and CLI.
+    # Probes, runtime experiments, and tests remain build targets but are not installed.
+    install(TARGETS rb4pc-builder-gui rb4pc-builder-cli RUNTIME DESTINATION .)
+else()
+    install(TARGETS rb4pc-builder-cli RUNTIME DESTINATION .)
 endif()
 install(FILES README.md THIRD_PARTY_NOTICES.md DESTINATION .)
 install(FILES config/rb4pc.ini DESTINATION .)
@@ -220,10 +225,10 @@ else()
     string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" RB4PC_PACKAGE_ARCH)
 endif()
 set(CPACK_GENERATOR "ZIP")
-set(CPACK_PACKAGE_NAME "RB4PC")
+set(CPACK_PACKAGE_NAME "RB4PC Builder")
 set(CPACK_PACKAGE_VENDOR "RB4PC contributors")
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
-set(CPACK_PACKAGE_FILE_NAME "rb4pc-${PROJECT_VERSION}-${RB4PC_PACKAGE_PLATFORM}-${RB4PC_PACKAGE_ARCH}")
+set(CPACK_PACKAGE_FILE_NAME "rb4pc-builder-${PROJECT_VERSION}-${RB4PC_PACKAGE_PLATFORM}-${RB4PC_PACKAGE_ARCH}")
 set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY OFF)
 include(CPack)
 

@@ -3,7 +3,7 @@
 Version 0.200.0 exposes the bounded character/animation structural profile through both the CLI and the Windows Builder GUI:
 
 ```text
-rb4pc-builder <hdr-or-directory> --catalog-pc-characters <catalog.json>
+RB4PCBuilder.exe <hdr-or-directory> --catalog-pc-characters <catalog.json>
 ```
 
 The command is read-only and performs bounded 64-byte reads from matching

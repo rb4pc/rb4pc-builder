@@ -3,7 +3,7 @@
 Version 0.2600.0 adds a recursive structural census:
 
 ```text
-rb4pc-builder <input.rbsong> --census-native-rbsong <report.json>
+RB4PCBuilder.exe <input.rbsong> --census-native-rbsong <report.json>
 ```
 
 It counts resource/header shapes, layer shapes, object revisions, component revision/unknown/property-count combinations, property types, inline types, and nesting depth.

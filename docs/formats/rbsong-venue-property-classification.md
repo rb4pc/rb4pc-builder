@@ -3,7 +3,7 @@
 Version 0.2520.0 adds evidence-labelled behavior candidates for the 25 observed `RBVenueAuthoring` symbol properties.
 
 ```text
-rb4pc-builder <input.rbsong> --classify-rbsong-venue <report.json>
+RB4PCBuilder.exe <input.rbsong> --classify-rbsong-venue <report.json>
 ```
 
 Every report declares `candidate-not-renderer-contract`. These labels guide further investigation; they are not permission to apply effects.

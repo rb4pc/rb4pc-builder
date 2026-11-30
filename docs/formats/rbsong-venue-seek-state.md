@@ -3,7 +3,7 @@
 Version 0.2680.0 adds an evidence-bounded, read-only reconstruction of venue state at a requested time:
 
 ```text
-rb4pc-builder <input.rbsong> --reconstruct-rbsong-venue-state <input.mid> <seconds> <report.json>
+RB4PCBuilder.exe <input.rbsong> --reconstruct-rbsong-venue-state <input.mid> <seconds> <report.json>
 ```
 
 The reconstruction walks the stable venue timeline through the requested time and retains only the latest literal key for each property classified as `persistent-step-state`. Simultaneous keys retain source order, so a later key for the same property replaces an earlier key at the same timestamp.

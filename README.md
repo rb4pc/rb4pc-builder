@@ -20,9 +20,11 @@ game content. RB4PC Builder is not yet a complete Rock Band 4 PC port.
 
 ### 1. Open the Builder
 
-Run `rb4pc-builder-gui.exe`. The main window provides buttons for opening PC
+Run `RB4PCBuilderGUI.exe`. The main window provides buttons for opening PC
 files and folders and a **Tools** menu containing the available catalogs and
 audits.
+
+The Windows release package contains only `RB4PCBuilderGUI.exe` and `RB4PCBuilder.exe`; the other executables produced by development builds are optional diagnostic tools and are excluded from the package.
 
 Current GUI inspection workflows accept PC-named ForgeTool output, validated
 `*_pc.hdr` files, and folders containing PC HDR/ARK sets. Inputs named `_ps4`
@@ -62,13 +64,13 @@ rejected without creating an output.
 Generate a reproducible JSON comparison without modifying either input:
 
 ```text
-rb4pc-builder <source-texture> --compare-texture-pair <reference-texture> <new-report.json>
+RB4PCBuilder.exe <source-texture> --compare-texture-pair <reference-texture> <new-report.json>
 ```
 
 The report records container versions, mipmap counts, payload hashes, and the
 exact compatibility result.
 
-Compare complete extracted source/reference trees with `rb4pc-builder <source-root>
+Compare complete extracted source/reference trees with `RB4PCBuilder.exe <source-root>
 --compare-texture-directories <reference-root> <new-report.json>`. Matching,
 incompatible, and unmatched files are recorded separately.
 
@@ -80,14 +82,14 @@ each as `convertible`, `readOnly`, or `invalid`, including its measured binary
 family and a reason. No asset is modified. The same operation is available as:
 
 ```text
-rb4pc-builder <texture-directory> --plan-texture-conversion <new-plan.json>
+RB4PCBuilder.exe <texture-directory> --plan-texture-conversion <new-plan.json>
 ```
 
 After reviewing the plan, the CLI can transactionally convert only supported
 entries into a new output directory:
 
 ```text
-rb4pc-builder <texture-directory> --convert-texture-batch <new-output-directory>
+RB4PCBuilder.exe <texture-directory> --convert-texture-batch <new-output-directory>
 ```
 
 The output is first built under a temporary sibling directory. Any failure
@@ -95,7 +97,7 @@ removes that temporary tree; success publishes it atomically with per-texture
 manifests and `batch-summary.json`. Verify a published batch independently with:
 
 ```text
-rb4pc-builder <texture-directory> --verify-texture-batch <batch-directory> <new-report.json>
+RB4PCBuilder.exe <texture-directory> --verify-texture-batch <batch-directory> <new-report.json>
 ```
 
 Verification reopens source and destination containers, recomputes hashes,
@@ -110,7 +112,7 @@ final destination before conversion begins.
 Choose **Tools > Build Verified Asset Pipeline…** or run:
 
 ```text
-rb4pc-builder <asset-root> --convert-asset-pipeline <new-output-directory>
+RB4PCBuilder.exe <asset-root> --convert-asset-pipeline <new-output-directory>
 ```
 
 The transactional output contains `textures/`, `audio/`, individual manifests,
@@ -128,11 +130,11 @@ known native, intermediate, or unknown path families without extracting assets.
 ### 9. Plan extracted audio conversion
 
 Choose **Tools > Analyze Audio Conversion Folder…** or run
-`rb4pc-builder <audio-root> --plan-audio-conversion <new-report.json>`. The
+`RB4PCBuilder.exe <audio-root> --plan-audio-conversion <new-report.json>`. The
 read-only report separates runtime-ready Ogg/WAVE, extraction-ready embedded-Ogg
 MOGG, research-only signatures, and invalid files. It performs no conversion.
 
-Extract one verified embedded stream with `rb4pc-builder <source.mogg>
+Extract one verified embedded stream with `RB4PCBuilder.exe <source.mogg>
 --extract-mogg-ogg <new-output.ogg>. The source remains unchanged and a SHA-256
 manifest accompanies the new Ogg file.
 
@@ -159,42 +161,42 @@ measurements, not confirmed semantic definitions.
 Choose **Tools > Convert song.ini Metadata…** or run:
 
 ```text
-rb4pc-builder <song.ini> --convert-song-metadata <new-metadata.json>
+RB4PCBuilder.exe <song.ini> --convert-song-metadata <new-metadata.json>
 ```
 
 RB4PC writes canonical JSON to a temporary file, rereads and compares every supported field, hashes both files, and publishes a conversion manifest. Existing destinations are never overwritten. A transactional batch is also available:
 
 ```text
-rb4pc-builder <song-root> --convert-song-metadata-batch <new-output-directory>
+RB4PCBuilder.exe <song-root> --convert-song-metadata-batch <new-output-directory>
 ```
 
 The first limited native writer encodes the independently reproduced `mogg_path`/`midi_path` structure:
 
 ```text
-rb4pc-builder <file.mogg> --write-native-moggsong <file.rbmid> <new-output.moggsong_dta_pc>
+RB4PCBuilder.exe <file.mogg> --write-native-moggsong <file.rbmid> <new-output.moggsong_dta_pc>
 ```
 
 The installed RBVR fixture, ForgeTool output, and RB4PC output were byte-identical. The observed fixed-size `songdta_pc` layout can also be inspected and reproduced byte for byte:
 
 ```text
-rb4pc-builder <input.songdta_pc> --inspect-native-songdata <report.json>
-rb4pc-builder <input.songdta_pc> --roundtrip-native-songdata <new-output.songdta_pc>
+RB4PCBuilder.exe <input.songdta_pc> --inspect-native-songdata <report.json>
+RB4PCBuilder.exe <input.songdta_pc> --roundtrip-native-songdata <new-output.songdta_pc>
 ```
 
 New native records can be created from `song.ini` with explicit `song_id` and `song_length` using `--convert-native-songdata`; optional defaults are deterministic and listed in the manifest. Versions 0.2280.0–0.2320.0 decode the verified protected PC ARK storage layer during extraction, read logical `csv_pc` tables, and inspect the verified single-layer entity tree of entity-resource `rbsong` versions 12–17:
 
 ```text
-rb4pc-builder <input.csv_pc> --inspect-native-csv <report.json>
-rb4pc-builder <input.rbsong> --inspect-native-rbsong <report.json>
-rb4pc-builder <input.rbsong> --diagnose-native-rbsong <report.json>
-rb4pc-builder <input.rbsong> --census-native-rbsong <report.json>
-rb4pc-builder <input.rbsong> --audit-rbsong-writer-readiness <report.json>
-rb4pc-builder <input.rbsong> --audit-rbsong-investigation <report.json>
-rb4pc-builder <input.rbsong> --inspect-rbsong-venue <report.json>
-rb4pc-builder <input.rbsong> --classify-rbsong-venue <report.json>
-rb4pc-builder <input.rbsong> --correlate-rbsong-midi <input.mid> <report.json>
-rb4pc-builder <input.rbsong> --build-rbsong-venue-timeline <input.mid> <report.json>
-rb4pc-builder <input.rbsong> --reconstruct-rbsong-venue-state <input.mid> <seconds> <report.json>
+RB4PCBuilder.exe <input.csv_pc> --inspect-native-csv <report.json>
+RB4PCBuilder.exe <input.rbsong> --inspect-native-rbsong <report.json>
+RB4PCBuilder.exe <input.rbsong> --diagnose-native-rbsong <report.json>
+RB4PCBuilder.exe <input.rbsong> --census-native-rbsong <report.json>
+RB4PCBuilder.exe <input.rbsong> --audit-rbsong-writer-readiness <report.json>
+RB4PCBuilder.exe <input.rbsong> --audit-rbsong-investigation <report.json>
+RB4PCBuilder.exe <input.rbsong> --inspect-rbsong-venue <report.json>
+RB4PCBuilder.exe <input.rbsong> --classify-rbsong-venue <report.json>
+RB4PCBuilder.exe <input.rbsong> --correlate-rbsong-midi <input.mid> <report.json>
+RB4PCBuilder.exe <input.rbsong> --build-rbsong-venue-timeline <input.mid> <report.json>
+RB4PCBuilder.exe <input.rbsong> --reconstruct-rbsong-venue-state <input.mid> <seconds> <report.json>
 ```
 
 These two formats remain read-only research targets. The general `rbsong` report includes layers, objects, components, recursively typed property values, and inline `EntityResource` trees. Venue tools preserve every stored symbol, map verified quarter-note positions through the MIDI tempo map, schedule literal events, and label property behavior only as evidence-backed candidates. RB4PC does not yet provide logical writers or rendering semantics. See [`csv_pc`/`rbsong` evidence](docs/formats/csv-rbsong-research.md), [venue-track evidence](docs/formats/rbsong-venue-tracks.md), [venue timing evidence](docs/formats/rbsong-venue-timing.md), the [read-only venue scheduler](docs/formats/rbsong-venue-scheduler.md), [venue property classification](docs/formats/rbsong-venue-property-classification.md), [malformed-outlier evidence](docs/formats/rbsong-outliers.md), the [structural census](docs/formats/rbsong-structural-census.md), the [writer-readiness audit](docs/formats/rbsong-writer-readiness.md), [venue seek-state reconstruction](docs/formats/rbsong-venue-seek-state.md), and the [investigation closure audit](docs/formats/rbsong-investigation-closure.md).

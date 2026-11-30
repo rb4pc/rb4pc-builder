@@ -4,7 +4,7 @@ Version 0.800.0 consolidates the read-only PC asset, audio,
 character/animation, and metadata inspectors into one reproducible audit.
 
 ```text
-rb4pc-builder <hdr-or-directory> --audit-pc-corpus <new-output-directory>
+RB4PCBuilder.exe <hdr-or-directory> --audit-pc-corpus <new-output-directory>
 ```
 
 The destination must not already exist. RB4PC computes all four catalogs,

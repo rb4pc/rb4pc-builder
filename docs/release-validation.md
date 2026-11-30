@@ -36,7 +36,7 @@ Create a local validation directory and assemble a song. All four source paths
 must point to files obtained or created by the user:
 
 ```powershell
-rb4pc-builder.exe <notes.mid> --assemble-song-with-art `
+RB4PCBuilder.exe <notes.mid> --assemble-song-with-art `
   <song.mogg> <song.mogg.dta> <art.png_ps4> <output-root> <shortname>
 
 rb4pc-song-verify.exe <output-root>/songs/<shortname>

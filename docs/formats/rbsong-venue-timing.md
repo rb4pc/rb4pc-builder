@@ -9,7 +9,7 @@ midi_tick = stored_frame * MIDI_PPQ_division
 A stored frame is therefore a musical quarter-note position, not a video frame, second count, or already-rounded MIDI tick. It may lie between integer MIDI ticks. RB4PC retains the original float, reports the nearest tick and residual for evidence, and converts the original position to seconds by integrating the MIDI tempo map.
 
 ```text
-rb4pc-builder <input.rbsong> --correlate-rbsong-midi <input.mid> <report.json>
+RB4PCBuilder.exe <input.rbsong> --correlate-rbsong-midi <input.mid> <report.json>
 ```
 
 The command requires standard MIDI because installed `rbmid_pc` payloads are a separate container. For the validation corpus, RB4PC's protected-ARK decoder extracted each user-owned `rbmid_pc`; ForgeTool 0.1.19 produced the standard MIDI evidence input. ForgeTool is not embedded or required by the RB4PC parser itself.

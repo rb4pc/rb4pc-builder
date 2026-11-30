@@ -5,7 +5,7 @@ RB4PC v0.2160.0 supports verified canonical conversion and one narrowly verified
 ## Canonical single-file conversion
 
 ```text
-rb4pc-builder <song.ini> --convert-song-metadata <new-metadata.json>
+RB4PCBuilder.exe <song.ini> --convert-song-metadata <new-metadata.json>
 ```
 
 The converter requires `name` (or `title`) and `artist`. It also understands `shortname`, `album`, `genre`, `year`, and `preview_start_time` in milliseconds. If `shortname` is absent, it is derived from the song directory name. Output is written temporarily, reread field by field, hashed, and published with a conversion manifest. Existing files are never overwritten.
@@ -13,7 +13,7 @@ The converter requires `name` (or `title`) and `artist`. It also understands `sh
 ## Transactional batch conversion
 
 ```text
-rb4pc-builder <song-root> --convert-song-metadata-batch <new-output-directory>
+RB4PCBuilder.exe <song-root> --convert-song-metadata-batch <new-output-directory>
 ```
 
 The batch preflights every recursive `song.ini` before writing anything. Invalid fields and case-insensitive duplicate short names reject the entire operation. Each result is reread and hash-checked before the temporary output tree is renamed into place. `batch-summary.json` records paths, fields, and hashes.
@@ -21,7 +21,7 @@ The batch preflights every recursive `song.ini` before writing anything. Invalid
 ## Native `moggsong_dta_pc`
 
 ```text
-rb4pc-builder <file.mogg> --write-native-moggsong <file.rbmid> <new-output.moggsong_dta_pc>
+RB4PCBuilder.exe <file.mogg> --write-native-moggsong <file.rbmid> <new-output.moggsong_dta_pc>
 ```
 
 This writer encodes exactly the verified `mogg_path` and `midi_path` binary-DTA structure. It rereads both fields and verifies the output hash before publication. The reference fixture produced identical bytes and SHA-256 (`beacd4d195d286473d0cd3601834be9339d1ab8074b4d19aa1aabf0be0f5771f`) in three independent paths: the installed Rock Band VR file, ForgeTool `dta2b`, and RB4PC.

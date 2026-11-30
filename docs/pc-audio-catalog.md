@@ -3,7 +3,7 @@
 Version 0.150.0 validates audio structures in place inside PC HDR/ARK sets.
 
 ```text
-rb4pc-builder <hdr-or-directory> --catalog-pc-audio <catalog.json>
+RB4PCBuilder.exe <hdr-or-directory> --catalog-pc-audio <catalog.json>
 ```
 
 The operation reads bounded headers and signatures only. It does not extract,

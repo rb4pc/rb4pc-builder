@@ -28,7 +28,7 @@ The verified logical layout is:
 The strict reader rejects unsupported header values, out-of-range offsets, missing NUL terminators, impossible counts, truncated data, and trailing bytes. All 65 corpus records parse successfully. The corpus contains 12 measured table shapes: six 54-header song-table row-count variants and six localization shapes with 5–7 headers. The protected validation sample produces 54 headers and 377 rows, matching LibForge. Inspect a logical file with:
 
 ```text
-rb4pc-builder <input.csv_pc> --inspect-native-csv <report.json>
+RB4PCBuilder.exe <input.csv_pc> --inspect-native-csv <report.json>
 ```
 
 This is read-only support; no `csv_pc` writer is claimed yet.
@@ -43,7 +43,7 @@ The structural reader currently accepts observed entity-resource versions 12–1
 The loose version-14 sample also round-trips byte for byte through LibForge: 9491 bytes, SHA-256 `8477196eced23483a91c29f16000d14ce80716fa25a5cdc68e87d453842b97f`.
 
 ```text
-rb4pc-builder <input.rbsong> --inspect-native-rbsong <report.json>
+RB4PCBuilder.exe <input.rbsong> --inspect-native-rbsong <report.json>
 ```
 
 Version 0.2320.0 added the independent structural tree reader. Version 0.2360.0 now preserves values as typed JSON and recursively reads inline entity resources. Supported observed value encodings include floats, signed and unsigned integers, booleans, symbols, resource paths, colors, game-object identifiers, `DrivenProp`, structs, and arrays. Values are reported exactly as stored; their names are not treated as proof of gameplay semantics.

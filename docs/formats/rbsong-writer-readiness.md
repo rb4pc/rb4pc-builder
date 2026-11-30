@@ -3,7 +3,7 @@
 Version 0.2640.0 makes the native-writer boundary machine-readable:
 
 ```text
-rb4pc-builder <input.rbsong> --audit-rbsong-writer-readiness <report.json>
+RB4PCBuilder.exe <input.rbsong> --audit-rbsong-writer-readiness <report.json>
 ```
 
 A strictly readable file is not automatically writable. The current report intentionally returns `losslessModel: false` and `writerReady: false` with six blockers:

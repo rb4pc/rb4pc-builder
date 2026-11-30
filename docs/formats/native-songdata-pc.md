@@ -9,8 +9,8 @@ The payload is exactly 1202 bytes. The implemented fields are type, song ID, ver
 ## Commands
 
 ```text
-rb4pc-builder <input.songdta_pc> --inspect-native-songdata <report.json>
-rb4pc-builder <input.songdta_pc> --roundtrip-native-songdata <new-output.songdta_pc>
+RB4PCBuilder.exe <input.songdta_pc> --inspect-native-songdata <report.json>
+RB4PCBuilder.exe <input.songdta_pc> --roundtrip-native-songdata <new-output.songdta_pc>
 ```
 
 Round-trip output is written temporarily, parsed again, compared field by field, hashed, and published only when its SHA-256 equals the source. Existing destinations are never overwritten.
@@ -25,7 +25,7 @@ This proves reading and writing for the observed fixed-size layout. Version 0.22
 ## New-record conversion rules (v0.2240.0)
 
 ```text
-rb4pc-builder <song.ini> --convert-native-songdata <new-output.songdta_pc>
+RB4PCBuilder.exe <song.ini> --convert-native-songdata <new-output.songdta_pc>
 ```
 
 Required keys are `name`/`title`, `artist`, `song_id`, and `song_length` (milliseconds). `shortname` may be supplied or is derived from the directory. Supported optional keys include `album`, `genre`, `year`, `original_year`, `preview_start_time`, `preview_end_time`, `album_track_number`, `type`, `version`, `game_origin`, `diff_guitar`, `diff_bass`, `diff_vocals`, `diff_drums`, `diff_band`, `diff_keys`, `diff_real_keys`, `tutorial`, `album_art`, `cover`, `vocal_gender`, `medium`, `freestyle_vocals`, `vocal_parts`, `flags`, and `fake`.
