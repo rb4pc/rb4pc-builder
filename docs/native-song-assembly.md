@@ -46,3 +46,6 @@ Version 0.5600.0 moves new assembly to RBVR format `0x2f`: schemas 35–42 map f
 ## Remaining boundary
 
 `nativeConversionComplete` remains `false`. Song CSVs are optional in the measured corpus (58 of 76 song directories) and are preserved only when supplied. Semantic rhythm/venue authoring, native audio validation beyond the already recognized embedded-Ogg family, remaining artwork/resource families, final ARK/HDR installation assembly, and whole-song independent consumer validation remain unresolved. Existing sources are never overwritten.
+
+
+Version 0.5680.0 adds generated-RBSong schemas 51–54 and verified-audio schemas 59–62. They map back to feature schemas 7–10, bind the v14/20 output to the assembled MIDI hash, and keep preserved-resource provenance distinct. See [integrated generated RBSong assembly](integrated-generated-rbsong-assembly.md).

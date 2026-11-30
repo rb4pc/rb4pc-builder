@@ -62,16 +62,22 @@ SongDirectoryFiles resolve_song_directory(const std::filesystem::path& directory
     const auto native_mix_audio_schema = schema_version >= 33 && schema_version <= 34;
     const auto rbvr_native_mix_schema = schema_version >= 35 && schema_version <= 42;
     const auto rbvr_native_mix_audio_schema = schema_version >= 49 && schema_version <= 50;
-    const auto rbvr_schema = rbvr_native_mix_schema || rbvr_native_mix_audio_schema;
+    const auto generated_rbsong_schema = schema_version >= 51 && schema_version <= 54;
+    const auto generated_rbsong_audio_schema = schema_version >= 59 && schema_version <= 62;
+    const auto rbvr_schema = rbvr_native_mix_schema || rbvr_native_mix_audio_schema ||
+                             generated_rbsong_schema || generated_rbsong_audio_schema;
     if (!legacy_schema && !native_mix_schema && !native_mix_audio_schema && !rbvr_schema)
         throw std::runtime_error("song session manifest uses an unsupported schema version");
-    const auto feature_schema_version = rbvr_native_mix_audio_schema ? schema_version - 40 :
+    const auto feature_schema_version = generated_rbsong_audio_schema ? schema_version - 52 :
+                                        generated_rbsong_schema ? schema_version - 44 :
+                                        rbvr_native_mix_audio_schema ? schema_version - 40 :
                                         rbvr_native_mix_schema ? schema_version - 32 :
                                         native_mix_audio_schema ? schema_version - 24 :
                                         native_mix_schema ? schema_version - 16 :
                                         schema_version >= 11 ? schema_version - 8 : schema_version;
     const auto expects_audio = (schema_version >= 11 && schema_version <= 18) ||
-                               native_mix_audio_schema || rbvr_native_mix_audio_schema;
+                               native_mix_audio_schema || rbvr_native_mix_audio_schema ||
+                               generated_rbsong_audio_schema;
     const auto expects_native_mix = native_mix_schema || native_mix_audio_schema || rbvr_schema;
     const auto expects_native = feature_schema_version >= 3 && feature_schema_version <= 10;
     const std::regex native_key_pattern(R"regex("native"\s*:)regex");
@@ -181,25 +187,46 @@ SongDirectoryFiles resolve_song_directory(const std::filesystem::path& directory
         result.songdata_integrity_verified = true;
     }
     const auto expects_rbsong = feature_schema_version >= 7 && feature_schema_version <= 10;
+    const auto expects_generated_rbsong = generated_rbsong_schema || generated_rbsong_audio_schema;
     const std::regex rbsong_key_pattern(R"regex("rbsong"\s*:)regex");
     const auto has_rbsong_key = std::regex_search(manifest, rbsong_key_pattern);
-    const std::regex rbsong_pattern(
+    const std::regex preserved_rbsong_pattern(
         R"regex("rbsong"\s*:\s*\{\s*"file"\s*:\s*"([^"]+)"\s*,\s*"sha256"\s*:\s*"([0-9a-f]{64})"\s*,\s*"sourceSha256"\s*:\s*"([0-9a-f]{64})"\s*\})regex");
-    std::smatch rbsong;
-    const auto has_valid_rbsong = std::regex_search(manifest, rbsong, rbsong_pattern);
-    if (has_rbsong_key && !has_valid_rbsong)
-        throw std::runtime_error("song native rbsong manifest is malformed");
-    if (expects_rbsong != has_rbsong_key)
-        throw std::runtime_error("rbsong does not match the session manifest schema");
-    if (has_valid_rbsong) {
+    const std::regex generated_rbsong_pattern(
+        R"regex("rbsong"\s*:\s*\{\s*"file"\s*:\s*"([^"]+)"\s*,\s*"sha256"\s*:\s*"([0-9a-f]{64})"\s*,\s*"contract"\s*:\s*"forge-custom-v14-20"\s*,\s*"generatedFromMidi"\s*:\s*true\s*,\s*"midiSha256"\s*:\s*"([0-9a-f]{64})"\s*\})regex");
+    std::smatch preserved_rbsong;
+    std::smatch generated_rbsong;
+    const auto has_preserved_rbsong = std::regex_search(manifest, preserved_rbsong, preserved_rbsong_pattern);
+    const auto has_generated_rbsong = std::regex_search(manifest, generated_rbsong, generated_rbsong_pattern);
+    if (has_rbsong_key && has_preserved_rbsong == has_generated_rbsong)
+        throw std::runtime_error("song native rbsong manifest is malformed or has ambiguous provenance");
+    if (expects_rbsong != has_rbsong_key || expects_generated_rbsong != has_generated_rbsong)
+        throw std::runtime_error("rbsong provenance does not match the session manifest schema");
+    if (has_rbsong_key) {
         const auto expected_rbsong = short_name + ".rbsong";
-        if (rbsong[1].str() != expected_rbsong || rbsong[2].str() != rbsong[3].str())
-            throw std::runtime_error("rbsong manifest uses an unexpected filename or non-identical source hash");
+        const auto& match = has_generated_rbsong ? generated_rbsong : preserved_rbsong;
+        if (match[1].str() != expected_rbsong)
+            throw std::runtime_error("rbsong manifest uses an unexpected filename");
+        if (has_generated_rbsong) {
+            if (match[3].str() != hashes[1].str())
+                throw std::runtime_error("generated rbsong is not bound to the assembled MIDI hash");
+        } else if (match[2].str() != match[3].str()) {
+            throw std::runtime_error("preserved rbsong output/source hashes differ");
+        }
         result.native_rbsong = normalized / expected_rbsong;
         if (!std::filesystem::is_regular_file(*result.native_rbsong) ||
-            inspector::sha256_file(*result.native_rbsong) != rbsong[2].str())
+            inspector::sha256_file(*result.native_rbsong) != match[2].str())
             throw std::runtime_error("rbsong content does not match session.json hashes");
         const auto tree = inspector::read_native_rbsong_tree(*result.native_rbsong);
+        if (has_generated_rbsong) {
+            const auto venue = inspector::summarize_native_rbsong_venue(tree);
+            const auto intensity_count = std::count_if(venue.begin(), venue.end(), [](const auto& track) {
+                return track.property_name.ends_with("_intensity");
+            });
+            if (tree.header.resource_version != 14 || tree.header.entity_version != 20 ||
+                venue.size() < 18 || intensity_count == 0)
+                throw std::runtime_error("generated rbsong does not satisfy the Forge custom v14/20 contract");
+        }
         const auto serialized = inspector::serialize_native_rbsong_tree(tree);
         std::ifstream rbsong_input(*result.native_rbsong, std::ios::binary);
         const std::vector<char> stored{std::istreambuf_iterator<char>(rbsong_input),

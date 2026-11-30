@@ -54,6 +54,20 @@ struct SongAssemblyResult {
     const std::filesystem::path& song_ini_path, const std::filesystem::path& midi_path,
     const std::filesystem::path& mogg_path, const std::filesystem::path& mix_metadata_path,
     const std::filesystem::path& output_root);
+[[nodiscard]] SongAssemblyResult assemble_native_song_directory_with_generated_rbsong(
+    const std::filesystem::path& song_ini_path, const std::filesystem::path& midi_path,
+    const std::filesystem::path& mogg_path, const std::filesystem::path& mix_metadata_path,
+    const std::filesystem::path& output_root);
+[[nodiscard]] SongAssemblyResult assemble_verified_native_song_directory_with_generated_rbsong(
+    const std::filesystem::path& song_ini_path, const std::filesystem::path& midi_path,
+    const std::filesystem::path& mogg_path, const std::filesystem::path& mix_metadata_path,
+    const std::vector<std::filesystem::path>& csv_paths,
+    const std::filesystem::path& output_root);
+[[nodiscard]] SongAssemblyResult assemble_verified_native_song_directory_with_generated_rbsong_and_artwork(
+    const std::filesystem::path& song_ini_path, const std::filesystem::path& midi_path,
+    const std::filesystem::path& mogg_path, const std::filesystem::path& mix_metadata_path,
+    const std::vector<std::filesystem::path>& csv_paths, const std::filesystem::path& artwork_path,
+    const std::filesystem::path& output_root);
 [[nodiscard]] SongAssemblyResult assemble_native_song_directory_with_rbsong(
     const std::filesystem::path& song_ini_path, const std::filesystem::path& midi_path,
     const std::filesystem::path& mogg_path, const std::filesystem::path& mix_metadata_path,

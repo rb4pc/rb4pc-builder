@@ -1,6 +1,7 @@
 #include "rb4pc/builder/song_assembler.hpp"
 
 #include "rb4pc/builder/song_layout.hpp"
+#include "rb4pc/builder/rbsong_writer.hpp"
 #include "rb4pc/inspector/sha256.hpp"
 #include "rb4pc/inspector/native_csv.hpp"
 #include "rb4pc/inspector/native_rbsong.hpp"
@@ -22,13 +23,16 @@ SongAssemblyResult assemble_song_directory_impl(
     const std::filesystem::path& mix_metadata_path,
     const std::optional<std::filesystem::path>& song_ini_path,
     const std::optional<std::filesystem::path>& rbsong_path,
+    bool generate_forge_rbsong,
     std::vector<std::filesystem::path> csv_paths,
     bool require_audio_audit,
     const std::optional<std::filesystem::path>& artwork_path,
     const std::filesystem::path& output_root, std::string short_name) {
     static_cast<void>(custom_song_package_paths(short_name));
-    if (!csv_paths.empty() && !rbsong_path)
-        throw std::runtime_error("native CSV resources require a preserved rbsong");
+    if (rbsong_path && generate_forge_rbsong)
+        throw std::runtime_error("song assembly cannot preserve and generate rbsong simultaneously");
+    if (!csv_paths.empty() && !rbsong_path && !generate_forge_rbsong)
+        throw std::runtime_error("native CSV resources require a preserved or generated rbsong");
     std::sort(csv_paths.begin(), csv_paths.end(), [](const auto& left, const auto& right) {
         return left.filename().string() < right.filename().string();
     });
@@ -104,7 +108,12 @@ SongAssemblyResult assemble_song_directory_impl(
                 throw std::runtime_error("generated native songdata failed round-trip validation");
         }
 
-        if (rbsong_path) {
+        if (generate_forge_rbsong) {
+            const auto generated = write_forge_rbsong(midi, staging_rbsong);
+            rbsong_sha256 = generated.sha256;
+            if (generated.intensity_track_count == 0 || generated.venue_track_count < 18)
+                throw std::runtime_error("generated Forge rbsong has no instrument intensity or complete venue defaults");
+        } else if (rbsong_path) {
             const auto tree = inspector::read_native_rbsong_tree(*rbsong_path);
             inspector::write_native_rbsong_tree(tree, staging_rbsong);
             rbsong_sha256 = inspector::sha256_file(staging_rbsong);
@@ -140,10 +149,12 @@ SongAssemblyResult assemble_song_directory_impl(
 
         std::ofstream output(staging_manifest, std::ios::binary);
         const auto base_schema_version = !csv_paths.empty() ? (artwork_conversion ? 10 : 9) :
-                                         rbsong_path ? (artwork_conversion ? 8 : 7) :
+                                         (rbsong_path || generate_forge_rbsong) ? (artwork_conversion ? 8 : 7) :
                                          native_songdata ? (artwork_conversion ? 6 : 5) :
                                                            (artwork_conversion ? 4 : 3);
-        const auto schema_version = base_schema_version + (require_audio_audit ? 40 : 32);
+        const auto schema_version = base_schema_version +
+            (generate_forge_rbsong ? (require_audio_audit ? 52 : 44) :
+                                     (require_audio_audit ? 40 : 32));
         output << "{\n  \"schemaVersion\": " << schema_version
                << ",\n  \"shortName\": \"" << short_name
                << "\",\n  \"files\": {\"midi\": \"notes.mid\", \"mogg\": \""
@@ -172,7 +183,12 @@ SongAssemblyResult assemble_song_directory_impl(
                    << inspector::sha256_file(native_songdata->write.manifest)
                    << "\", \"sourceSha256\": \"" << native_songdata->source_sha256 << "\"}";
         }
-        if (rbsong_path) {
+        if (generate_forge_rbsong) {
+            output << ",\n  \"rbsong\": {\"file\": \"" << staging_rbsong.filename().string()
+                   << "\", \"sha256\": \"" << rbsong_sha256
+                   << "\", \"contract\": \"forge-custom-v14-20\", \"generatedFromMidi\": true"
+                   << ", \"midiSha256\": \"" << session.midi.source_sha256 << "\"}";
+        } else if (rbsong_path) {
             output << ",\n  \"rbsong\": {\"file\": \"" << staging_rbsong.filename().string()
                    << "\", \"sha256\": \"" << rbsong_sha256
                    << "\", \"sourceSha256\": \"" << inspector::sha256_file(*rbsong_path) << "\"}";
@@ -214,7 +230,7 @@ SongAssemblyResult assemble_song_directory_impl(
         if (!published.integrity_verified || !published.native_integrity_verified ||
             !published.native_mix_integrity_verified ||
             (song_ini_path.has_value() && !published.songdata_integrity_verified) ||
-            (rbsong_path.has_value() && !published.rbsong_integrity_verified) ||
+            ((rbsong_path.has_value() || generate_forge_rbsong) && !published.rbsong_integrity_verified) ||
             (!csv_paths.empty() && !published.csv_integrity_verified) ||
             (require_audio_audit && !published.audio_integrity_verified) ||
             (artwork_path.has_value() && !published.artwork_integrity_verified))
@@ -244,7 +260,7 @@ SongAssemblyResult assemble_song_directory_impl(
         native_songdata->write.manifest = *result.native_songdata_manifest;
         result.native_songdata_conversion = std::move(native_songdata);
     }
-    if (rbsong_path) {
+    if (rbsong_path || generate_forge_rbsong) {
         result.native_rbsong = destination / staging_rbsong.filename();
         result.native_rbsong_sha256 = rbsong_sha256;
     }
@@ -279,7 +295,7 @@ SongAssemblyResult assemble_song_directory(const std::filesystem::path& midi_pat
                                             const std::filesystem::path& output_root,
                                             std::string short_name) {
     return assemble_song_directory_impl(
-        midi_path, mogg_path, mix_metadata_path, std::nullopt, std::nullopt, {}, false, std::nullopt, output_root, std::move(short_name));
+        midi_path, mogg_path, mix_metadata_path, std::nullopt, std::nullopt, false, {}, false, std::nullopt, output_root, std::move(short_name));
 }
 
 SongAssemblyResult assemble_song_directory_with_artwork(
@@ -287,7 +303,7 @@ SongAssemblyResult assemble_song_directory_with_artwork(
     const std::filesystem::path& mix_metadata_path, const std::filesystem::path& artwork_path,
     const std::filesystem::path& output_root, std::string short_name) {
     return assemble_song_directory_impl(
-        midi_path, mogg_path, mix_metadata_path, std::nullopt, std::nullopt, {}, false, artwork_path, output_root, std::move(short_name));
+        midi_path, mogg_path, mix_metadata_path, std::nullopt, std::nullopt, false, {}, false, artwork_path, output_root, std::move(short_name));
 }
 
 SongAssemblyResult assemble_native_song_directory(
@@ -296,16 +312,47 @@ SongAssemblyResult assemble_native_song_directory(
     const std::filesystem::path& output_root) {
     const auto metadata = parse_song_ini(song_ini_path);
     return assemble_song_directory_impl(midi_path, mogg_path, mix_metadata_path, song_ini_path,
-                                        std::nullopt, {}, false, std::nullopt, output_root, metadata.short_name);
+                                        std::nullopt, false, {}, false, std::nullopt, output_root, metadata.short_name);
 }
 
+SongAssemblyResult assemble_native_song_directory_with_generated_rbsong(
+    const std::filesystem::path& song_ini_path, const std::filesystem::path& midi_path,
+    const std::filesystem::path& mogg_path, const std::filesystem::path& mix_metadata_path,
+    const std::filesystem::path& output_root) {
+    const auto metadata = parse_song_ini(song_ini_path);
+    return assemble_song_directory_impl(midi_path, mogg_path, mix_metadata_path, song_ini_path,
+                                        std::nullopt, true, {}, false, std::nullopt,
+                                        output_root, metadata.short_name);
+}
+
+SongAssemblyResult assemble_verified_native_song_directory_with_generated_rbsong(
+    const std::filesystem::path& song_ini_path, const std::filesystem::path& midi_path,
+    const std::filesystem::path& mogg_path, const std::filesystem::path& mix_metadata_path,
+    const std::vector<std::filesystem::path>& csv_paths,
+    const std::filesystem::path& output_root) {
+    const auto metadata = parse_song_ini(song_ini_path);
+    return assemble_song_directory_impl(midi_path, mogg_path, mix_metadata_path, song_ini_path,
+                                        std::nullopt, true, csv_paths, true, std::nullopt,
+                                        output_root, metadata.short_name);
+}
+
+SongAssemblyResult assemble_verified_native_song_directory_with_generated_rbsong_and_artwork(
+    const std::filesystem::path& song_ini_path, const std::filesystem::path& midi_path,
+    const std::filesystem::path& mogg_path, const std::filesystem::path& mix_metadata_path,
+    const std::vector<std::filesystem::path>& csv_paths, const std::filesystem::path& artwork_path,
+    const std::filesystem::path& output_root) {
+    const auto metadata = parse_song_ini(song_ini_path);
+    return assemble_song_directory_impl(midi_path, mogg_path, mix_metadata_path, song_ini_path,
+                                        std::nullopt, true, csv_paths, true, artwork_path,
+                                        output_root, metadata.short_name);
+}
 SongAssemblyResult assemble_native_song_directory_with_rbsong(
     const std::filesystem::path& song_ini_path, const std::filesystem::path& midi_path,
     const std::filesystem::path& mogg_path, const std::filesystem::path& mix_metadata_path,
     const std::filesystem::path& rbsong_path, const std::filesystem::path& output_root) {
     const auto metadata = parse_song_ini(song_ini_path);
     return assemble_song_directory_impl(midi_path, mogg_path, mix_metadata_path, song_ini_path,
-                                        rbsong_path, {}, false, std::nullopt, output_root, metadata.short_name);
+                                        rbsong_path, false, {}, false, std::nullopt, output_root, metadata.short_name);
 }
 
 SongAssemblyResult assemble_native_song_directory_with_rbsong_and_artwork(
@@ -315,7 +362,7 @@ SongAssemblyResult assemble_native_song_directory_with_rbsong_and_artwork(
     const std::filesystem::path& output_root) {
     const auto metadata = parse_song_ini(song_ini_path);
     return assemble_song_directory_impl(midi_path, mogg_path, mix_metadata_path, song_ini_path,
-                                        rbsong_path, {}, false, artwork_path, output_root, metadata.short_name);
+                                        rbsong_path, false, {}, false, artwork_path, output_root, metadata.short_name);
 }
 
 SongAssemblyResult assemble_native_song_directory_with_resources(
@@ -325,7 +372,7 @@ SongAssemblyResult assemble_native_song_directory_with_resources(
     const std::vector<std::filesystem::path>& csv_paths, const std::filesystem::path& output_root) {
     const auto metadata = parse_song_ini(song_ini_path);
     return assemble_song_directory_impl(midi_path, mogg_path, mix_metadata_path, song_ini_path,
-                                        rbsong_path, csv_paths, false, std::nullopt, output_root, metadata.short_name);
+                                        rbsong_path, false, csv_paths, false, std::nullopt, output_root, metadata.short_name);
 }
 
 SongAssemblyResult assemble_native_song_directory_with_resources_and_artwork(
@@ -336,7 +383,7 @@ SongAssemblyResult assemble_native_song_directory_with_resources_and_artwork(
     const std::filesystem::path& output_root) {
     const auto metadata = parse_song_ini(song_ini_path);
     return assemble_song_directory_impl(midi_path, mogg_path, mix_metadata_path, song_ini_path,
-                                        rbsong_path, csv_paths, false, artwork_path, output_root, metadata.short_name);
+                                        rbsong_path, false, csv_paths, false, artwork_path, output_root, metadata.short_name);
 }
 
 SongAssemblyResult assemble_verified_native_song_directory_with_resources(
@@ -346,7 +393,7 @@ SongAssemblyResult assemble_verified_native_song_directory_with_resources(
     const std::vector<std::filesystem::path>& csv_paths, const std::filesystem::path& output_root) {
     const auto metadata = parse_song_ini(song_ini_path);
     return assemble_song_directory_impl(midi_path, mogg_path, mix_metadata_path, song_ini_path,
-                                        rbsong_path, csv_paths, true, std::nullopt, output_root, metadata.short_name);
+                                        rbsong_path, false, csv_paths, true, std::nullopt, output_root, metadata.short_name);
 }
 
 SongAssemblyResult assemble_verified_native_song_directory_with_resources_and_artwork(
@@ -357,7 +404,7 @@ SongAssemblyResult assemble_verified_native_song_directory_with_resources_and_ar
     const std::filesystem::path& output_root) {
     const auto metadata = parse_song_ini(song_ini_path);
     return assemble_song_directory_impl(midi_path, mogg_path, mix_metadata_path, song_ini_path,
-                                        rbsong_path, csv_paths, true, artwork_path, output_root, metadata.short_name);
+                                        rbsong_path, false, csv_paths, true, artwork_path, output_root, metadata.short_name);
 }
 
 SongAssemblyResult assemble_native_song_directory_with_artwork(
@@ -366,6 +413,6 @@ SongAssemblyResult assemble_native_song_directory_with_artwork(
     const std::filesystem::path& artwork_path, const std::filesystem::path& output_root) {
     const auto metadata = parse_song_ini(song_ini_path);
     return assemble_song_directory_impl(midi_path, mogg_path, mix_metadata_path, song_ini_path,
-                                        std::nullopt, {}, false, artwork_path, output_root, metadata.short_name);
+                                        std::nullopt, false, {}, false, artwork_path, output_root, metadata.short_name);
 }
 } // namespace rb4pc::builder

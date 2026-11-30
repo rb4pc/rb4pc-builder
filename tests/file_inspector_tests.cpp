@@ -826,7 +826,33 @@ int main() {
     const auto assembled_with_art = rb4pc::builder::assemble_native_song_directory_with_resources_and_artwork(
         assembly_song_ini, assembly_midi_path, mogg_path, assembly_mix_path, native_rbsong_path,
         {song_native_csv_path}, convertible_texture_path, directory / "assembly-output");
-    const auto assembled_native_only = rb4pc::builder::assemble_song_directory(
+    const auto assembled_with_generated_rbsong =
+        rb4pc::builder::assemble_native_song_directory_with_generated_rbsong(
+            assembly_song_ini, assembly_midi_path, mogg_path, assembly_mix_path,
+            directory / "generated-rbsong-assembly-output");
+    const auto resolved_generated_rbsong =
+        rb4pc::runtime::resolve_song_directory(assembled_with_generated_rbsong.directory);
+    const auto generated_rbsong_tree = rb4pc::inspector::read_native_rbsong_tree(
+        *resolved_generated_rbsong.native_rbsong);
+    const auto generated_rbsong_venue =
+        rb4pc::inspector::summarize_native_rbsong_venue(generated_rbsong_tree);
+    const auto generated_manifest_bytes = read_file(assembled_with_generated_rbsong.manifest);
+    auto tampered_generated_manifest = generated_manifest_bytes;
+    const auto generated_contract_offset = tampered_generated_manifest.find("forge-custom-v14-20");
+    bool tampered_generated_rbsong_provenance_rejected = false;
+    if (generated_contract_offset != std::string::npos) {
+        tampered_generated_manifest.replace(generated_contract_offset, 20, "forge-custom-v14-21");
+        write_file(assembled_with_generated_rbsong.manifest, tampered_generated_manifest);
+        try {
+            static_cast<void>(rb4pc::runtime::resolve_song_directory(
+                assembled_with_generated_rbsong.directory));
+        } catch (const std::runtime_error&) {
+            tampered_generated_rbsong_provenance_rejected = true;
+        }
+        write_file(assembled_with_generated_rbsong.manifest, generated_manifest_bytes);
+    }
+    const auto restored_generated_rbsong =
+        rb4pc::runtime::resolve_song_directory(assembled_with_generated_rbsong.directory);    const auto assembled_native_only = rb4pc::builder::assemble_song_directory(
         assembly_midi_path, mogg_path, assembly_mix_path,
         directory / "native-only-assembly-output", "synthnative");
     const auto resolved_native_only =
@@ -1620,7 +1646,20 @@ int main() {
                          malformed_artwork_rejected &&
                          tampered_artwork_rejected,
                      "artwork song assembly or integrity validation mismatch");
-    passed &= expect(midi_header.format == 1 && midi_header.track_count == 2 && midi_header.division == 480,
+    passed &= expect(assembled_with_generated_rbsong.native_rbsong.has_value() &&
+                         assembled_with_generated_rbsong.native_rbsong_sha256 ==
+                             rb4pc::inspector::sha256_file(*assembled_with_generated_rbsong.native_rbsong) &&
+                         resolved_generated_rbsong.rbsong_integrity_verified &&
+                         restored_generated_rbsong.rbsong_integrity_verified &&
+                         generated_rbsong_tree.header.resource_version == 14 &&
+                         generated_rbsong_tree.header.entity_version == 20 &&
+                         generated_rbsong_venue.size() >= 18 &&
+                         generated_manifest_bytes.find("\"schemaVersion\": 51") != std::string::npos &&
+                         generated_manifest_bytes.find("\"generatedFromMidi\": true") != std::string::npos &&
+                         generated_manifest_bytes.find(rb4pc::inspector::sha256_file(assembly_midi_path)) !=
+                             std::string::npos &&
+                         tampered_generated_rbsong_provenance_rejected,
+                     "generated Forge RBSong transactional assembly mismatch");    passed &= expect(midi_header.format == 1 && midi_header.track_count == 2 && midi_header.division == 480,
                      "standard MIDI header parse mismatch");
     passed &= expect(track_midi_summary.tracks.size() == 1 && track_midi_summary.tracks[0].name == "Test" &&
                          track_midi_summary.tracks[0].note_on_count == 1 &&
