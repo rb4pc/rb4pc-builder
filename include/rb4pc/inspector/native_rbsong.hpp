@@ -36,6 +36,7 @@ struct NativeRbsongPropertySummary {
     std::string name;
     std::string type;
     NativeRbsongTypeDescription type_descriptor;
+    std::vector<std::uint8_t> encoded_value;
     std::string value_json;
     std::vector<NativeRbsongSymbolKey> symbol_keys;
     std::optional<std::string> driven_class_name;

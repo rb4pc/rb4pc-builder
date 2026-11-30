@@ -248,7 +248,22 @@ NativeRbsongComponentSummary read_component(std::istream& input, std::int32_t ob
         std::vector<TypeDescription> types;
         component.properties = read_property_definitions(input, types);
         for (std::size_t index = 0; index < types.size(); ++index) {
-            component.properties[index].value_json = read_value_json(input, types[index], &component.properties[index]);
+            const auto value_start = input.tellg();
+            if (value_start < 0) throw std::runtime_error("could not locate rbsong property value");
+            component.properties[index].value_json =
+                read_value_json(input, types[index], &component.properties[index]);
+            const auto value_end = input.tellg();
+            if (value_end < value_start) throw std::runtime_error("rbsong property value bounds are invalid");
+            const auto byte_count = static_cast<std::size_t>(value_end - value_start);
+            component.properties[index].encoded_value.resize(byte_count);
+            input.seekg(value_start);
+            input.read(reinterpret_cast<char*>(component.properties[index].encoded_value.data()),
+                       static_cast<std::streamsize>(byte_count));
+            if (static_cast<std::size_t>(input.gcount()) != byte_count)
+                throw std::runtime_error("rbsong ended while retaining property value bytes");
+            input.clear();
+            input.seekg(value_end);
+            if (!input) throw std::runtime_error("could not restore rbsong property cursor");
         }
     }
     return component;
@@ -360,6 +375,17 @@ ParsedResource read_resource(std::istream& input, int depth) {
     return result;
 }
 
+std::string bytes_hex(const std::vector<std::uint8_t>& bytes) {
+    static constexpr char hex[] = "0123456789abcdef";
+    std::string result;
+    result.reserve(bytes.size() * 2);
+    for (const auto byte : bytes) {
+        result.push_back(hex[byte >> 4]);
+        result.push_back(hex[byte & 15]);
+    }
+    return result;
+}
+
 void write_type_json(std::ostringstream& output, const NativeRbsongTypeDescription& type) {
     output << "{\"code\":" << type.code << ",\"name\":" << quote_json(type.name)
            << ",\"structReferenceCount\":";
@@ -418,7 +444,8 @@ void write_layers_json(std::ostringstream& output, const std::vector<NativeRbson
                     output << (property_index == 0 ? "" : ",") << "{\"name\":" << quote_json(property.name)
                            << ",\"type\":" << quote_json(property.type) << ",\"typeDescriptor\":";
                     write_type_json(output, property.type_descriptor);
-                    output << ",\"value\":" << property.value_json << '}';
+                    output << ",\"encodedValueHex\":" << quote_json(bytes_hex(property.encoded_value))
+                           << ",\"value\":" << property.value_json << '}';
                 }
                 output << "]}";
             }
