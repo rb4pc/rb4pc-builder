@@ -268,9 +268,10 @@ NativeRbsongObjectSummary read_object(std::istream& input, std::int32_t layer_ve
     if (object.revision < 0) object.name.assign(1, static_cast<char>(read_byte(input, "legacy object name")));
     else object.name = read_string(input);
     if (object.revision >= 3 && object.name.empty()) {
-        static_cast<void>(read_i32(input, "empty object field"));
-        static_cast<void>(read_i32(input, "empty object field"));
-        if (object.revision >= 4) static_cast<void>(read_i32(input, "empty object field"));
+        object.tombstone_payload.push_back(read_i32(input, "empty object field"));
+        object.tombstone_payload.push_back(read_i32(input, "empty object field"));
+        if (object.revision >= 4)
+            object.tombstone_payload.push_back(read_i32(input, "empty object field"));
         return object;
     }
     const auto component_count_offset = input.tellg();
@@ -299,8 +300,10 @@ NativeRbsongLayerSummary read_layer(std::istream& input) {
     layer.objects.reserve(object_count);
     while (layer.objects.size() < object_count) {
         auto object = read_object(input, layer.version);
+        object.source_ordinal = static_cast<std::uint32_t>(layer.source_records.size());
+        layer.source_records.push_back(object);
         // Revision-3+ empty records are tombstones. The reference loader consumes
-        // them but retries the same array slot, so they are not part of the tree.
+        // them but retries the same array slot, so they are not part of the logical tree.
         if (object.revision >= 3 && object.name.empty() && !object.sentinel) continue;
         layer.objects.push_back(std::move(object));
     }
@@ -365,7 +368,19 @@ void write_layers_json(std::ostringstream& output, const std::vector<NativeRbson
                << ",\"version23Field\":";
         if (layer.version_23_field) output << *layer.version_23_field; else output << "null";
         output << ",\"fileSlotIndex\":" << layer.file_slot_index << ",\"totalObjectLayers\":"
-               << layer.total_object_layers << ",\"objects\":[";
+               << layer.total_object_layers << ",\"sourceRecordCount\":" << layer.source_records.size()
+               << ",\"tombstones\":[";
+        std::size_t tombstone_index = 0;
+        for (const auto& record : layer.source_records) {
+            if (record.tombstone_payload.empty()) continue;
+            output << (tombstone_index++ == 0 ? "" : ",") << "{\"sourceOrdinal\":"
+                   << record.source_ordinal << ",\"layer\":" << record.layer << ",\"index\":"
+                   << record.index << ",\"revision\":" << record.revision << ",\"payload\":[";
+            for (std::size_t field = 0; field < record.tombstone_payload.size(); ++field)
+                output << (field == 0 ? "" : ",") << record.tombstone_payload[field];
+            output << "]}";
+        }
+        output << "],\"objects\":[";
         for (std::size_t object_index = 0; object_index < layer.objects.size(); ++object_index) {
             const auto& object = layer.objects[object_index];
             output << (object_index == 0 ? "\n" : ",\n") << pad << "  {\"sentinel\":"
@@ -660,8 +675,7 @@ std::string format_native_rbsong_census_json(const NativeRbsongTreeSummary& tree
 
 std::string format_native_rbsong_writer_readiness_json(const NativeRbsongTreeSummary& tree) {
     const auto census_json = format_native_rbsong_census_json(tree);
-    const std::array<std::pair<std::string_view, std::string_view>, 5> blockers{{
-        {"tombstone-payload", "revision-3+ empty-object payload fields are consumed but not preserved"},
+    const std::array<std::pair<std::string_view, std::string_view>, 4> blockers{{
         {"inline-envelope", "inline marker and marker fields are consumed but not preserved"},
         {"type-descriptor", "raw recursive type codes are rendered canonically but not retained as a writable model"},
         {"general-property-values", "most decoded values are retained as JSON text rather than typed writable values"},

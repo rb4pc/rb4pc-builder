@@ -222,8 +222,10 @@ int main() {
     append_u32(native_rbsong_bytes, 0); append_u32(native_rbsong_bytes, 20);
     append_u32(native_rbsong_bytes, 1); append_u32(native_rbsong_bytes, 23); append_u32(native_rbsong_bytes, 0x12345678U); append_u32(native_rbsong_bytes, 0);
     native_rbsong_bytes.push_back(1); native_rbsong_bytes.push_back(0);
-    append_u32(native_rbsong_bytes, 1); append_u32(native_rbsong_bytes, 0);
-    append_u32(native_rbsong_bytes, 2); append_string(native_rbsong_bytes, "root"); append_u32(native_rbsong_bytes, 1);
+    append_u32(native_rbsong_bytes, 1);
+    append_u32(native_rbsong_bytes, 7); append_u32(native_rbsong_bytes, 3); append_u32(native_rbsong_bytes, 0);
+    append_u32(native_rbsong_bytes, 0x11111111U); append_u32(native_rbsong_bytes, 0x22222222U);
+    append_u32(native_rbsong_bytes, 0); append_u32(native_rbsong_bytes, 2); append_string(native_rbsong_bytes, "root"); append_u32(native_rbsong_bytes, 1);
     append_string(native_rbsong_bytes, "PropKeysSymCom"); append_string(native_rbsong_bytes, "PropKeys");
     append_u32(native_rbsong_bytes, 3); append_u64(native_rbsong_bytes, 1); append_u32(native_rbsong_bytes, 2);
     append_string(native_rbsong_bytes, "keys"); append_u32(native_rbsong_bytes, 256); append_u32(native_rbsong_bytes, 15);
@@ -1997,12 +1999,17 @@ int main() {
                          native_rbsong_diagnostic_json.find("\"strictValid\":true" ) != std::string::npos &&
                          native_rbsong_tree.inline_resources.size() == 1 && native_rbsong_tree.inline_resources[0].empty() &&
                          native_rbsong_tree.layers[0].version_23_field == 0x12345678 &&
+                         native_rbsong_tree.layers[0].source_records.size() == 2 &&
+                         native_rbsong_tree.layers[0].source_records[0].source_ordinal == 0 &&
+                         native_rbsong_tree.layers[0].source_records[0].tombstone_payload ==
+                             std::vector<std::int32_t>({0x11111111, 0x22222222}) &&
                          native_rbsong_json.find("\"entityVersion\":20" ) != std::string::npos &&
                          native_rbsong_json.find("\"version23Field\":305419896") != std::string::npos &&
+                         native_rbsong_json.find("\"sourceOrdinal\":0") != std::string::npos &&
                          native_rbsong_census_json.find("version=23|v23=305419896") != std::string::npos &&
                          native_rbsong_census_json.find("PropKeysSymCom|revision=3|unknown=1|properties=2" ) != std::string::npos &&
                          native_rbsong_writer_readiness_json.find("\"writerReady\":false") != std::string::npos &&
-                         native_rbsong_writer_readiness_json.find("\"blockerCount\":5") != std::string::npos &&
+                         native_rbsong_writer_readiness_json.find("\"blockerCount\":4") != std::string::npos &&
                          native_rbsong_investigation_json.find("\"currentLocalEvidenceExhausted\":true") != std::string::npos &&
                          native_rbsong_investigation_json.find("\"fullySemanticallyResolved\":false") != std::string::npos &&
                          native_rbsong_investigation_json.find("\"resolvedAreaCount\":6") != std::string::npos &&

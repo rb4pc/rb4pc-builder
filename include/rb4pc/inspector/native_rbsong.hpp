@@ -47,6 +47,8 @@ struct NativeRbsongObjectSummary {
     std::int32_t index = 0;
     std::int32_t revision = 0;
     std::string name;
+    std::uint32_t source_ordinal = 0;
+    std::vector<std::int32_t> tombstone_payload;
     std::vector<NativeRbsongComponentSummary> components;
 };
 
@@ -55,6 +57,7 @@ struct NativeRbsongLayerSummary {
     std::optional<std::int32_t> version_23_field;
     std::int32_t file_slot_index = 0;
     std::int16_t total_object_layers = 0;
+    std::vector<NativeRbsongObjectSummary> source_records;
     std::vector<NativeRbsongObjectSummary> objects;
 };
 
