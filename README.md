@@ -243,6 +243,8 @@ Version 0.5240.0 separates that official/DLC prevalence baseline from the pinned
 
 Version 0.5280.0 adds `--convert-native-dta` for the missing compiled MOGG DTA family. A two-channel 205-byte fixture and a ten-channel 543-byte real mix match ForgeTool 0.1.19 byte for byte; independent DtxCS reads and rewrites both outputs exactly. Publication is transactional with semantic and byte round-trips, hashes, malformed-input rejection, and cleanup. See [native MOGG DTA PC writer](docs/formats/native-mogg-dta-pc.md).
 
+Version 0.5320.0 integrates that writer into every new native-song transaction and runtime resolution. New schemas 19–26 and audio-audited schemas 33–34 bind the compiled mix and its conversion manifest, require semantic equality with the plaintext mix, canonical byte reserialization, hashes, tamper rejection, and rollback. The real `abcdefu` schema-33 directory contains 15 records; its generated HDR/ARK passes exact source-to-archive verification and the pinned Forge custom contract now reports 6/6 required families. `rb4pc-song-verify` still completes 1,905 blocks and 657/657 autoplay hits. `nativeConversionComplete` remains false pending final installation and independent target-consumer proof.
+
 ### 13. Generate a metadata catalog
 
 Open **Tools > PC Metadata Catalog**, select a PC HDR or folder, and choose a

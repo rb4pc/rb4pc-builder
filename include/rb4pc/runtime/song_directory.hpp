@@ -19,6 +19,8 @@ struct SongDirectoryFiles {
     std::optional<std::filesystem::path> native_songdata_manifest;
     std::optional<std::filesystem::path> native_rbsong;
     std::vector<std::filesystem::path> native_csv;
+    std::optional<std::filesystem::path> native_mix_metadata;
+    std::optional<std::filesystem::path> native_mix_manifest;
     std::optional<std::filesystem::path> native_audio_report;
     std::optional<std::filesystem::path> artwork;
     std::optional<std::filesystem::path> artwork_conversion_manifest;
@@ -27,6 +29,7 @@ struct SongDirectoryFiles {
     bool songdata_integrity_verified = false;
     bool rbsong_integrity_verified = false;
     bool csv_integrity_verified = false;
+    bool native_mix_integrity_verified = false;
     bool audio_integrity_verified = false;
     bool artwork_integrity_verified = false;
 };

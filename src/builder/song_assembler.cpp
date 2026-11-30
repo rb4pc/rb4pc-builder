@@ -55,6 +55,7 @@ SongAssemblyResult assemble_song_directory_impl(
     const auto staging_midi = staging / "notes.mid";
     const auto staging_mogg = staging / (short_name + ".mogg");
     const auto staging_mix = staging / (short_name + ".mogg.dta");
+    const auto staging_native_mix = staging / (short_name + ".mogg.dta_dta_pc");
     const auto staging_rbmid = staging / (short_name + ".rbmid_pc");
     const auto staging_moggsong = staging / (short_name + ".moggsong_dta_pc");
     const auto staging_songdata = staging / (short_name + ".songdta_pc");
@@ -65,6 +66,7 @@ SongAssemblyResult assemble_song_directory_impl(
 
     std::optional<inspector::TextureConversionResult> artwork_conversion;
     std::optional<NativeMoggsongWriteResult> native_moggsong;
+    std::optional<NativeDtaWriteResult> native_mix;
     std::optional<NativeSongDataConversionResult> native_songdata;
     std::string rbsong_sha256;
     std::vector<std::string> csv_sha256;
@@ -77,6 +79,9 @@ SongAssemblyResult assemble_song_directory_impl(
         std::filesystem::copy_file(midi_path, staging_midi);
         std::filesystem::copy_file(mogg_path, staging_mogg);
         std::filesystem::copy_file(mix_metadata_path, staging_mix);
+        native_mix = write_native_dta_v3(staging_mix, staging_native_mix);
+        if (parse_native_dta_v3(staging_native_mix) != parse_plaintext_dta(staging_mix))
+            throw std::runtime_error("generated native mix metadata failed semantic round-trip validation");
 
         const auto midi = runtime::parse_standard_midi(midi_path);
         const auto native = runtime::build_rb4_native(midi);
@@ -138,7 +143,7 @@ SongAssemblyResult assemble_song_directory_impl(
                                          rbsong_path ? (artwork_conversion ? 8 : 7) :
                                          native_songdata ? (artwork_conversion ? 6 : 5) :
                                                            (artwork_conversion ? 4 : 3);
-        const auto schema_version = base_schema_version + (require_audio_audit ? 8 : 0);
+        const auto schema_version = base_schema_version + (require_audio_audit ? 24 : 16);
         output << "{\n  \"schemaVersion\": " << schema_version
                << ",\n  \"shortName\": \"" << short_name
                << "\",\n  \"files\": {\"midi\": \"notes.mid\", \"mogg\": \""
@@ -153,6 +158,11 @@ SongAssemblyResult assemble_song_directory_impl(
                << "\", \"moggsongManifest\": \"" << native_moggsong->manifest.filename().string()
                << "\", \"moggsongManifestSha256\": \""
                << inspector::sha256_file(native_moggsong->manifest) << "\"}";
+        output << ",\n  \"nativeMix\": {\"file\": \"" << staging_native_mix.filename().string()
+               << "\", \"sha256\": \"" << native_mix->destination_sha256
+               << "\", \"manifest\": \"" << native_mix->manifest.filename().string()
+               << "\", \"manifestSha256\": \"" << inspector::sha256_file(native_mix->manifest)
+               << "\", \"sourceSha256\": \"" << native_mix->source_sha256 << "\"}";
         if (native_songdata) {
             output << ",\n  \"songData\": {\"file\": \"" << staging_songdata.filename().string()
                    << "\", \"sha256\": \"" << native_songdata->write.destination_sha256
@@ -201,6 +211,7 @@ SongAssemblyResult assemble_song_directory_impl(
         std::filesystem::rename(staging, destination);
         const auto published = runtime::resolve_song_directory(destination);
         if (!published.integrity_verified || !published.native_integrity_verified ||
+            !published.native_mix_integrity_verified ||
             (song_ini_path.has_value() && !published.songdata_integrity_verified) ||
             (rbsong_path.has_value() && !published.rbsong_integrity_verified) ||
             (!csv_paths.empty() && !published.csv_integrity_verified) ||
@@ -220,6 +231,11 @@ SongAssemblyResult assemble_song_directory_impl(
     result.native_rbmid = destination / staging_rbmid.filename();
     result.native_moggsong_metadata = destination / staging_moggsong.filename();
     result.native_moggsong_manifest = destination / native_moggsong->manifest.filename();
+    result.native_mix_metadata = destination / staging_native_mix.filename();
+    result.native_mix_manifest = destination / native_mix->manifest.filename();
+    native_mix->destination = *result.native_mix_metadata;
+    native_mix->manifest = *result.native_mix_manifest;
+    result.native_mix_conversion = std::move(native_mix);
     if (native_songdata) {
         result.native_songdata = destination / staging_songdata.filename();
         result.native_songdata_manifest = destination / native_songdata->write.manifest.filename();

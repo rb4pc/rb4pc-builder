@@ -1,5 +1,7 @@
 #include "rb4pc/runtime/song_directory.hpp"
 
+#include "rb4pc/builder/native_dta.hpp"
+
 #include "rb4pc/inspector/sha256.hpp"
 #include "rb4pc/inspector/native_rbsong.hpp"
 #include "rb4pc/inspector/native_csv.hpp"
@@ -55,10 +57,16 @@ SongDirectoryFiles resolve_song_directory(const std::filesystem::path& directory
     if (has_schema_key && !has_valid_schema)
         throw std::runtime_error("song session manifest has a malformed schema version");
     const auto schema_version = has_valid_schema ? std::stoi(schema[1].str()) : 0;
-    if (schema_version < 0 || schema_version > 18)
+    const auto legacy_schema = schema_version >= 0 && schema_version <= 18;
+    const auto native_mix_schema = schema_version >= 19 && schema_version <= 26;
+    const auto native_mix_audio_schema = schema_version >= 33 && schema_version <= 34;
+    if (!legacy_schema && !native_mix_schema && !native_mix_audio_schema)
         throw std::runtime_error("song session manifest uses an unsupported schema version");
-    const auto feature_schema_version = schema_version >= 11 ? schema_version - 8 : schema_version;
-    const auto expects_audio = schema_version >= 11;
+    const auto feature_schema_version = native_mix_audio_schema ? schema_version - 24 :
+                                        native_mix_schema ? schema_version - 16 :
+                                        schema_version >= 11 ? schema_version - 8 : schema_version;
+    const auto expects_audio = (schema_version >= 11 && schema_version <= 18) || native_mix_audio_schema;
+    const auto expects_native_mix = native_mix_schema || native_mix_audio_schema;
     const auto expects_native = feature_schema_version >= 3 && feature_schema_version <= 10;
     const std::regex native_key_pattern(R"regex("native"\s*:)regex");
     const auto has_native_key = std::regex_search(manifest, native_key_pattern);
@@ -92,6 +100,46 @@ SongDirectoryFiles resolve_song_directory(const std::filesystem::path& directory
             rbmid.file_end_offset != rbmid.header.file_size)
             throw std::runtime_error("song native RBMID fails strict exact-EOF validation");
         result.native_integrity_verified = true;
+    }
+    const std::regex native_mix_key_pattern(R"regex("nativeMix"\s*:)regex");
+    const auto has_native_mix_key = std::regex_search(manifest, native_mix_key_pattern);
+    const std::regex native_mix_pattern(
+        R"regex("nativeMix"\s*:\s*\{\s*"file"\s*:\s*"([^"]+)"\s*,\s*"sha256"\s*:\s*"([0-9a-f]{64})"\s*,\s*"manifest"\s*:\s*"([^"]+)"\s*,\s*"manifestSha256"\s*:\s*"([0-9a-f]{64})"\s*,\s*"sourceSha256"\s*:\s*"([0-9a-f]{64})"\s*\})regex");
+    std::smatch native_mix;
+    const auto has_valid_native_mix = std::regex_search(manifest, native_mix, native_mix_pattern);
+    if (has_native_mix_key && !has_valid_native_mix)
+        throw std::runtime_error("song native mix manifest is malformed");
+    if (expects_native_mix != has_native_mix_key)
+        throw std::runtime_error("native mix metadata does not match the session manifest schema");
+    if (has_valid_native_mix) {
+        const auto expected_native_mix = short_name + ".mogg.dta_dta_pc";
+        const auto expected_native_mix_manifest = expected_native_mix + ".rb4pc-conversion.json";
+        if (native_mix[1].str() != expected_native_mix ||
+            native_mix[3].str() != expected_native_mix_manifest ||
+            native_mix[5].str() != hashes[3].str())
+            throw std::runtime_error("native mix manifest uses unexpected filenames or source hash");
+        result.native_mix_metadata = normalized / expected_native_mix;
+        result.native_mix_manifest = normalized / expected_native_mix_manifest;
+        if (!std::filesystem::is_regular_file(*result.native_mix_metadata) ||
+            !std::filesystem::is_regular_file(*result.native_mix_manifest) ||
+            inspector::sha256_file(*result.native_mix_metadata) != native_mix[2].str() ||
+            inspector::sha256_file(*result.native_mix_manifest) != native_mix[4].str())
+            throw std::runtime_error("native mix content does not match session.json hashes");
+        const auto native_document = builder::parse_native_dta_v3(*result.native_mix_metadata);
+        if (native_document != builder::parse_plaintext_dta(result.mix_metadata))
+            throw std::runtime_error("native mix metadata is not semantically equal to its plaintext source");
+        const auto serialized = builder::serialize_native_dta_v3(native_document);
+        std::ifstream native_mix_input(*result.native_mix_metadata, std::ios::binary);
+        const std::vector<char> stored{std::istreambuf_iterator<char>(native_mix_input),
+                                       std::istreambuf_iterator<char>()};
+        const auto bytes_match = serialized.size() == stored.size() &&
+            std::equal(serialized.begin(), serialized.end(), stored.begin(),
+                       [](const unsigned char left, const char right) {
+                           return left == static_cast<unsigned char>(right);
+                       });
+        if (native_mix_input.bad() || !bytes_match)
+            throw std::runtime_error("native mix metadata fails canonical byte-for-byte validation");
+        result.native_mix_integrity_verified = true;
     }
     const auto expects_songdata = feature_schema_version >= 5 && feature_schema_version <= 10;
     const std::regex songdata_key_pattern(R"regex("songData"\s*:)regex");

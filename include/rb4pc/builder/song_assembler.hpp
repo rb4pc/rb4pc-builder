@@ -2,6 +2,7 @@
 
 #include "rb4pc/builder/native_songdata.hpp"
 #include "rb4pc/builder/native_audio_audit.hpp"
+#include "rb4pc/builder/native_dta.hpp"
 #include "rb4pc/builder/song_metadata_writer.hpp"
 #include "rb4pc/builder/song_session_plan.hpp"
 #include "rb4pc/inspector/texture_container.hpp"
@@ -25,6 +26,9 @@ struct SongAssemblyResult {
     std::string native_rbsong_sha256;
     std::vector<std::filesystem::path> native_csv;
     std::vector<std::string> native_csv_sha256;
+    std::optional<std::filesystem::path> native_mix_metadata;
+    std::optional<std::filesystem::path> native_mix_manifest;
+    std::optional<NativeDtaWriteResult> native_mix_conversion;
     std::optional<std::filesystem::path> native_audio_report;
     std::string native_audio_report_sha256;
     std::optional<NativeAudioAudit> native_audio_audit;

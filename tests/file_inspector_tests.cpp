@@ -931,6 +931,18 @@ int main() {
     catch (const std::runtime_error&) { tampered_songdata_rejected = true; }
     write_file(*resolved_with_art.native_songdata, valid_songdata_bytes);
     const auto restored_songdata = rb4pc::runtime::resolve_song_directory(assembled_with_art.directory);
+    const auto valid_native_mix_bytes = read_file(*resolved_with_art.native_mix_metadata);
+    {
+        std::fstream tamper(*resolved_with_art.native_mix_metadata,
+                            std::ios::binary | std::ios::in | std::ios::out);
+        tamper.seekp(0);
+        tamper.put(static_cast<char>(0xff));
+    }
+    bool tampered_native_mix_rejected = false;
+    try { static_cast<void>(rb4pc::runtime::resolve_song_directory(assembled_with_art.directory)); }
+    catch (const std::runtime_error&) { tampered_native_mix_rejected = true; }
+    write_file(*resolved_with_art.native_mix_metadata, valid_native_mix_bytes);
+    const auto restored_native_mix = rb4pc::runtime::resolve_song_directory(assembled_with_art.directory);
     const auto valid_artwork_manifest = read_file(assembled_with_art.manifest);
     write_file(assembled_with_art.manifest,
                "{\"schemaVersion\":2,\"hashes\":{\"midi\":\"" +
@@ -1472,11 +1484,17 @@ int main() {
                          assembled_with_art.native_moggsong.has_value() &&
                          assembled_with_art.native_moggsong->metadata.midi_path == "synthart.rbmid" &&
                          assembled_with_art.native_songdata_conversion.has_value() &&
+                         assembled_with_art.native_mix_conversion.has_value() &&
+                         assembled_with_art.native_mix_metadata.has_value() &&
+                         assembled_with_art.native_mix_manifest.has_value() &&
                          assembled_with_art.native_songdata_conversion->write.metadata.song_id == 460000 &&
                          failed_assembly_rejected && failed_assembly_clean &&
                          resolved_native_only.native_integrity_verified &&
+                         resolved_native_only.native_mix_integrity_verified &&
                          !resolved_native_only.artwork.has_value() &&
                          resolved_with_art.integrity_verified && resolved_with_art.native_integrity_verified &&
+                         resolved_with_art.native_mix_integrity_verified &&
+                         tampered_native_mix_rejected && restored_native_mix.native_mix_integrity_verified &&
                          resolved_with_art.songdata_integrity_verified &&
                          resolved_with_art.rbsong_integrity_verified &&
                          resolved_with_art.native_rbsong.has_value() &&
@@ -2373,7 +2391,7 @@ int main() {
                      "texture container compatibility mismatch");
     passed &= expect(json.find("\"hashIndexValidated\": true") != std::string::npos,
                      "JSON path hash validation missing");
-    passed &= expect(pc_archive.record_count == 13 && pc_archive.payload_bytes != 0 &&
+    passed &= expect(pc_archive.record_count == 15 && pc_archive.payload_bytes != 0 &&
                          pc_archive_report.metadata.version == 10 &&
                          pc_archive_report.metadata.hash_index_validated &&
                          pc_archive_report.metadata.archives.size() == 1 &&
@@ -2388,14 +2406,13 @@ int main() {
                          pc_archive.verification.verified_payload_bytes == pc_archive.payload_bytes &&
                          pc_archive_verification.content_verified &&
                          pc_archive_verification.universal_observed_present ==
-                             std::vector<std::string>({".mogg", ".moggsong_dta_pc", ".png_pc", ".rbmid_pc", ".rbsong", ".songdta_pc"}) &&
+                             std::vector<std::string>({".dta_dta_pc", ".mogg", ".moggsong_dta_pc", ".png_pc", ".rbmid_pc", ".rbsong", ".songdta_pc"}) &&
                          pc_archive_verification.universal_observed_missing ==
-                             std::vector<std::string>({".dta_dta_pc", ".fusion_dta_pc", ".licks_pc", ".mid_pc", ".midisong_dta_pc", ".midisong_pc", ".multifusion_pc"}) &&
+                             std::vector<std::string>({".fusion_dta_pc", ".licks_pc", ".mid_pc", ".midisong_dta_pc", ".midisong_pc", ".multifusion_pc"}) &&
                          pc_archive_verification.variable_observed_present == std::vector<std::string>({".csv_pc"}) &&
                          pc_archive_verification.forge_custom_required_present ==
-                             std::vector<std::string>({".mogg", ".moggsong_dta_pc", ".rbmid_pc", ".rbsong", ".songdta_pc"}) &&
-                         pc_archive_verification.forge_custom_required_missing ==
-                             std::vector<std::string>({".dta_dta_pc"}) &&
+                             std::vector<std::string>({".dta_dta_pc", ".mogg", ".moggsong_dta_pc", ".rbmid_pc", ".rbsong", ".songdta_pc"}) &&
+                         pc_archive_verification.forge_custom_required_missing.empty() &&
                          pc_archive_verification.forge_custom_conditional_present ==
                              std::vector<std::string>({".png_pc"}) &&
                          pc_archive_verification.forge_custom_conditional_missing.empty() &&
@@ -2403,7 +2420,7 @@ int main() {
                          pc_archive_split.archives.size() > 1 &&
                          pc_archive_split_report.archives.size() == pc_archive_split.archives.size() &&
                          pc_asset_catalog.valid_headers == 1 && pc_asset_catalog.invalid_headers == 0 &&
-                         pc_asset_catalog.records == 13 && pc_asset_catalog.intermediate_path_records >= 3 &&
+                         pc_asset_catalog.records == 15 && pc_asset_catalog.intermediate_path_records >= 3 &&
                          pc_asset_catalog.categories.at("audio") == 1 &&
                          pc_asset_catalog.categories.at("texture") == 1 &&
                          pc_asset_catalog.unknown_extensions.at(".json") == 3 &&
