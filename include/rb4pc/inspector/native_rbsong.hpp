@@ -57,6 +57,8 @@ struct NativeRbsongLayerSummary {
     std::optional<std::int32_t> version_23_field;
     std::int32_t file_slot_index = 0;
     std::int16_t total_object_layers = 0;
+    std::int32_t inline_marker = 0;
+    std::vector<std::int32_t> inline_marker_fields;
     std::vector<NativeRbsongObjectSummary> source_records;
     std::vector<NativeRbsongObjectSummary> objects;
 };

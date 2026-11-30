@@ -237,7 +237,10 @@ int main() {
     append_u32(native_rbsong_bytes, 0x40000000U); append_string(native_rbsong_bytes, "chorus");
     append_u32(native_rbsong_bytes, 0); append_u32(native_rbsong_bytes, 0); append_string(native_rbsong_bytes, "RBVenueAuthoring");
     append_u32(native_rbsong_bytes, 0); append_u64(native_rbsong_bytes, 1); append_string(native_rbsong_bytes, "world_event");
-    append_u32(native_rbsong_bytes, 0); append_u32(native_rbsong_bytes, 0);
+    append_u32(native_rbsong_bytes, 1);
+    append_u32(native_rbsong_bytes, 10); append_u32(native_rbsong_bytes, 20);
+    append_u32(native_rbsong_bytes, 30); append_u32(native_rbsong_bytes, 40);
+    append_u32(native_rbsong_bytes, 0);
     write_file(native_rbsong_path, std::string(native_rbsong_bytes.begin(), native_rbsong_bytes.end()));
     const auto native_rbsong = rb4pc::inspector::read_native_rbsong_header(native_rbsong_path);
     const auto native_rbsong_tree = rb4pc::inspector::read_native_rbsong_tree(native_rbsong_path);
@@ -1999,6 +2002,9 @@ int main() {
                          native_rbsong_diagnostic_json.find("\"strictValid\":true" ) != std::string::npos &&
                          native_rbsong_tree.inline_resources.size() == 1 && native_rbsong_tree.inline_resources[0].empty() &&
                          native_rbsong_tree.layers[0].version_23_field == 0x12345678 &&
+                         native_rbsong_tree.layers[0].inline_marker == 1 &&
+                         native_rbsong_tree.layers[0].inline_marker_fields ==
+                             std::vector<std::int32_t>({10, 20, 30, 40}) &&
                          native_rbsong_tree.layers[0].source_records.size() == 2 &&
                          native_rbsong_tree.layers[0].source_records[0].source_ordinal == 0 &&
                          native_rbsong_tree.layers[0].source_records[0].tombstone_payload ==
@@ -2006,10 +2012,11 @@ int main() {
                          native_rbsong_json.find("\"entityVersion\":20" ) != std::string::npos &&
                          native_rbsong_json.find("\"version23Field\":305419896") != std::string::npos &&
                          native_rbsong_json.find("\"sourceOrdinal\":0") != std::string::npos &&
+                         native_rbsong_json.find("\"inlineMarkerFields\":[10,20,30,40]") != std::string::npos &&
                          native_rbsong_census_json.find("version=23|v23=305419896") != std::string::npos &&
                          native_rbsong_census_json.find("PropKeysSymCom|revision=3|unknown=1|properties=2" ) != std::string::npos &&
                          native_rbsong_writer_readiness_json.find("\"writerReady\":false") != std::string::npos &&
-                         native_rbsong_writer_readiness_json.find("\"blockerCount\":4") != std::string::npos &&
+                         native_rbsong_writer_readiness_json.find("\"blockerCount\":3") != std::string::npos &&
                          native_rbsong_investigation_json.find("\"currentLocalEvidenceExhausted\":true") != std::string::npos &&
                          native_rbsong_investigation_json.find("\"fullySemanticallyResolved\":false") != std::string::npos &&
                          native_rbsong_investigation_json.find("\"resolvedAreaCount\":6") != std::string::npos &&

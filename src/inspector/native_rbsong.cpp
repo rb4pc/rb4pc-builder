@@ -318,9 +318,14 @@ struct ParsedResource {
 
 ParsedResource read_resource(std::istream& input, int depth);
 
-std::vector<NativeRbsongInlineResourceSummary> read_inline_layer(std::istream& input, int depth) {
-    const auto marker = read_i32(input, "inline resource marker");
-    if (marker == 1) for (int index = 0; index < 4; ++index) static_cast<void>(read_i32(input, "inline resource marker field"));
+std::vector<NativeRbsongInlineResourceSummary> read_inline_layer(
+    std::istream& input, int depth, NativeRbsongLayerSummary& layer) {
+    layer.inline_marker = read_i32(input, "inline resource marker");
+    if (layer.inline_marker == 1) {
+        layer.inline_marker_fields.reserve(4);
+        for (int index = 0; index < 4; ++index)
+            layer.inline_marker_fields.push_back(read_i32(input, "inline resource marker field"));
+    }
     const auto signed_count = read_i32(input, "inline resource count");
     if (signed_count < 0 || signed_count > 100000) throw std::runtime_error("rbsong inline resource count is invalid");
     std::vector<NativeRbsongInlineResourceSummary> resources;
@@ -354,7 +359,7 @@ ParsedResource read_resource(std::istream& input, int depth) {
     result.inline_resources.reserve(layer_count);
     for (std::uint32_t index = 0; index < layer_count; ++index) {
         result.layers.push_back(read_layer(input));
-        result.inline_resources.push_back(read_inline_layer(input, depth));
+        result.inline_resources.push_back(read_inline_layer(input, depth, result.layers.back()));
     }
     return result;
 }
@@ -368,7 +373,11 @@ void write_layers_json(std::ostringstream& output, const std::vector<NativeRbson
                << ",\"version23Field\":";
         if (layer.version_23_field) output << *layer.version_23_field; else output << "null";
         output << ",\"fileSlotIndex\":" << layer.file_slot_index << ",\"totalObjectLayers\":"
-               << layer.total_object_layers << ",\"sourceRecordCount\":" << layer.source_records.size()
+               << layer.total_object_layers << ",\"inlineMarker\":" << layer.inline_marker
+               << ",\"inlineMarkerFields\":[";
+        for (std::size_t field = 0; field < layer.inline_marker_fields.size(); ++field)
+            output << (field == 0 ? "" : ",") << layer.inline_marker_fields[field];
+        output << "],\"sourceRecordCount\":" << layer.source_records.size()
                << ",\"tombstones\":[";
         std::size_t tombstone_index = 0;
         for (const auto& record : layer.source_records) {
@@ -561,6 +570,7 @@ void census_layers(const std::vector<NativeRbsongLayerSummary>& layers, CensusDa
         const auto shape = "version=" + std::to_string(layer.version) + "|v23=" +
             (layer.version_23_field ? std::to_string(*layer.version_23_field) : "absent") +
             "|slot=" + std::to_string(layer.file_slot_index) +
+            "|inlineMarker=" + std::to_string(layer.inline_marker) +
             "|objectLayers=" + std::to_string(layer.total_object_layers) + "|objects=" + std::to_string(layer.objects.size());
         ++census.layer_shapes[shape];
         for (const auto& object : layer.objects) {
@@ -675,8 +685,7 @@ std::string format_native_rbsong_census_json(const NativeRbsongTreeSummary& tree
 
 std::string format_native_rbsong_writer_readiness_json(const NativeRbsongTreeSummary& tree) {
     const auto census_json = format_native_rbsong_census_json(tree);
-    const std::array<std::pair<std::string_view, std::string_view>, 4> blockers{{
-        {"inline-envelope", "inline marker and marker fields are consumed but not preserved"},
+    const std::array<std::pair<std::string_view, std::string_view>, 3> blockers{{
         {"type-descriptor", "raw recursive type codes are rendered canonically but not retained as a writable model"},
         {"general-property-values", "most decoded values are retained as JSON text rather than typed writable values"},
         {"consumer-validation", "no independently validated native RBSong writer/consumer round-trip exists"}
