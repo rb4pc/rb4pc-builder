@@ -8,6 +8,7 @@
 #include "rb4pc/builder/song_session_plan.hpp"
 #include "rb4pc/builder/song_metadata_writer.hpp"
 #include "rb4pc/builder/native_songdata.hpp"
+#include "rb4pc/builder/native_dta.hpp"
 #include "rb4pc/builder/song_assembler.hpp"
 #include "rb4pc/builder/pc_archive_builder.hpp"
 #include "rb4pc/builder/pc_asset_catalog.hpp"
@@ -272,7 +273,16 @@ int main(int argc, char* argv[]) {
             std::cout << "Native songdata report: " << output_path.string() << "\nTitle: " << metadata.name << "\nArtist: " << metadata.artist << '\n'; return 0;
         } catch (const std::exception& error) { std::cerr << "rb4pc-builder: " << error.what() << '\n'; return 1; }
     }
-    if (argc == 5 && std::string(argv[2]) == "--write-native-moggsong") {
+    if (argc == 4 && std::string(argv[2]) == "--convert-native-dta") {
+        try {
+            const auto result = rb4pc::builder::write_native_dta_v3(argv[1], argv[3]);
+            std::cout << "Native DTA v3: " << result.destination.string()
+                      << "\nSHA-256: " << result.destination_sha256
+                      << "\nNodes: " << result.node_count
+                      << "\nManifest: " << result.manifest.string() << '\n';
+            return 0;
+        } catch (const std::exception& error) { std::cerr << "rb4pc-builder: " << error.what() << '\n'; return 1; }
+    }    if (argc == 5 && std::string(argv[2]) == "--write-native-moggsong") {
         try {
             const rb4pc::builder::NativeMoggsongMetadata metadata{argv[1], argv[3]};
             const auto result = rb4pc::builder::write_native_moggsong_metadata(metadata, argv[4]);
@@ -834,6 +844,7 @@ int main(int argc, char* argv[]) {
         std::cerr << "   or: " << argv[0] << " <song.ini> --convert-song-metadata <new-metadata.json>\n";
         std::cerr << "   or: " << argv[0] << " <song-root> --convert-song-metadata-batch <new-output-directory>\n";
         std::cerr << "   or: " << argv[0] << " <file.mogg> --write-native-moggsong <file.rbmid> <new-output.moggsong_dta_pc>\n";
+        std::cerr << "   or: " << argv[0] << " <input.dta> --convert-native-dta <new-output.dta_dta_pc>\n";
         std::cerr << "   or: " << argv[0] << " <input.rbsong> --inspect-native-rbsong <report.json>\n";
         std::cerr << "   or: " << argv[0] << " <input.rbsong> --roundtrip-native-rbsong <new-output.rbsong>\n";
         std::cerr << "   or: " << argv[0] << " <input.csv_pc> --roundtrip-native-csv <new-output.csv_pc>\n";

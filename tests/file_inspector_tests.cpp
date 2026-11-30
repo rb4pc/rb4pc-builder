@@ -54,6 +54,7 @@
 #include "rb4pc/builder/song_session_plan.hpp"
 #include "rb4pc/builder/song_metadata_writer.hpp"
 #include "rb4pc/builder/native_songdata.hpp"
+#include "rb4pc/builder/native_dta.hpp"
 #include "rb4pc/builder/song_assembler.hpp"
 #include "rb4pc/builder/pc_archive_builder.hpp"
 #include "rb4pc/builder/pc_asset_catalog.hpp"
@@ -782,7 +783,20 @@ int main() {
     rb4pc::runtime::render_text(text_framebuffer, "RB4PC", 2, 2, 0xffffffff, 2);
     const auto rendered_text_pixels = std::count(
         text_framebuffer.pixels().begin(), text_framebuffer.pixels().end(), 0xffffffffU);
-    const auto assembly_song_ini = directory / "assembly-song.ini";
+    const auto native_mix_dta_path = directory / "assembly.mogg.dta_dta_pc";
+    const auto native_mix_dta = rb4pc::builder::write_native_dta_v3(assembly_mix_path, native_mix_dta_path);
+    const auto native_mix_source_tree = rb4pc::builder::parse_plaintext_dta(assembly_mix_path);
+    const auto native_mix_binary_tree = rb4pc::builder::parse_native_dta_v3(native_mix_dta_path);
+    const auto malformed_dta_path = directory / "malformed.mogg.dta";
+    write_file(malformed_dta_path, "(tracks ((guitar (0 1))))]\n");
+    bool malformed_native_dta_rejected = false;
+    try { static_cast<void>(rb4pc::builder::write_native_dta_v3(
+        malformed_dta_path, directory / "malformed.dta_dta_pc")); }
+    catch (const std::runtime_error&) { malformed_native_dta_rejected = true; }
+    const bool malformed_native_dta_clean =
+        !std::filesystem::exists(directory / "malformed.dta_dta_pc") &&
+        !std::filesystem::exists(directory / "malformed.dta_dta_pc.rb4pc-part") &&
+        !std::filesystem::exists(directory / "malformed.dta_dta_pc.rb4pc-conversion.json");    const auto assembly_song_ini = directory / "assembly-song.ini";
     write_file(assembly_song_ini,
                "[song]\nname = Synthetic Native Song\nartist = RB4PC\nshortname = synthart\n"
                "song_id = 460000\nsong_length = 1000\npreview_start_time = 0\npreview_end_time = 1000\n");
@@ -2528,6 +2542,12 @@ int main() {
                      "song metadata batch publishes only verified canonical metadata");
     passed &= expect(duplicate_batch_rejected && !std::filesystem::exists(directory / "duplicate-output"),
                      "song metadata batch rejects duplicate short names before publishing");
+    passed &= expect(native_mix_source_tree == native_mix_binary_tree &&
+                         native_mix_dta.node_count == 18 &&
+                         native_mix_dta.destination_sha256 == "69931ef17b5ea2f96e820b54765e2f029e892e3d9742bafb1fe31d93f1fa62ec" &&
+                         std::filesystem::is_regular_file(native_mix_dta.manifest) &&
+                         malformed_native_dta_rejected && malformed_native_dta_clean,
+                     "native MOGG DTA v3 writer mismatch");
     passed &= expect(native_moggsong_read == native_moggsong_expected &&
                          native_moggsong.destination_sha256 == "beacd4d195d286473d0cd3601834be9339d1ab8074b4d19aa1aabf0be0f5771f" &&
                          std::filesystem::is_regular_file(native_moggsong.manifest),

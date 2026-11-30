@@ -241,6 +241,8 @@ Version 0.5200.0 remounts every generated PC HDR/ARK set and compares each ARK r
 
 Version 0.5240.0 separates that official/DLC prevalence baseline from the pinned ForgeTool `con2rbvr` custom-package contract. ForgeTool's source emits six families unconditionally and artwork conditionally; the real RB4PC schema-17 archive already contains five of the six. Its only Forge custom required-source gap is `.mogg.dta_dta_pc`. See [ForgeTool RBVR custom-package contract](docs/formats/forge-custom-package-contract.md).
 
+Version 0.5280.0 adds `--convert-native-dta` for the missing compiled MOGG DTA family. A two-channel 205-byte fixture and a ten-channel 543-byte real mix match ForgeTool 0.1.19 byte for byte; independent DtxCS reads and rewrites both outputs exactly. Publication is transactional with semantic and byte round-trips, hashes, malformed-input rejection, and cleanup. See [native MOGG DTA PC writer](docs/formats/native-mogg-dta-pc.md).
+
 ### 13. Generate a metadata catalog
 
 Open **Tools > PC Metadata Catalog**, select a PC HDR or folder, and choose a
