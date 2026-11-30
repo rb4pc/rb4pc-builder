@@ -2378,6 +2378,13 @@ int main() {
                          pc_archive_verification.universal_observed_missing ==
                              std::vector<std::string>({".dta_dta_pc", ".fusion_dta_pc", ".licks_pc", ".mid_pc", ".midisong_dta_pc", ".midisong_pc", ".multifusion_pc"}) &&
                          pc_archive_verification.variable_observed_present == std::vector<std::string>({".csv_pc"}) &&
+                         pc_archive_verification.forge_custom_required_present ==
+                             std::vector<std::string>({".mogg", ".moggsong_dta_pc", ".rbmid_pc", ".rbsong", ".songdta_pc"}) &&
+                         pc_archive_verification.forge_custom_required_missing ==
+                             std::vector<std::string>({".dta_dta_pc"}) &&
+                         pc_archive_verification.forge_custom_conditional_present ==
+                             std::vector<std::string>({".png_pc"}) &&
+                         pc_archive_verification.forge_custom_conditional_missing.empty() &&
                          tampered_pc_archive_rejected &&
                          pc_archive_split.archives.size() > 1 &&
                          pc_archive_split_report.archives.size() == pc_archive_split.archives.size() &&

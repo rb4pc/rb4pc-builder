@@ -620,6 +620,20 @@ int main(int argc, char* argv[]) {
                 if (index != 0) std::cout << ',';
                 std::cout << result.verification.variable_observed_present[index];
             }
+            std::cout << "\nForge custom required families present: "
+                      << result.verification.forge_custom_required_present.size() << '/'
+                      << (result.verification.forge_custom_required_present.size() +
+                          result.verification.forge_custom_required_missing.size())
+                      << "\nForge custom required families missing: ";
+            for (std::size_t index = 0; index < result.verification.forge_custom_required_missing.size(); ++index) {
+                if (index != 0) std::cout << ',';
+                std::cout << result.verification.forge_custom_required_missing[index];
+            }
+            std::cout << "\nForge custom conditional families present: ";
+            for (std::size_t index = 0; index < result.verification.forge_custom_conditional_present.size(); ++index) {
+                if (index != 0) std::cout << ',';
+                std::cout << result.verification.forge_custom_conditional_present[index];
+            }
             std::cout << '\n';
             return 0;
         } catch (const std::exception& error) { std::cerr << "rb4pc-builder: " << error.what() << '\n'; return 1; }

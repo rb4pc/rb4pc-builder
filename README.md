@@ -239,6 +239,8 @@ Version 0.5160.0 adds a per-song asset-completeness audit to `--scan-custom-song
 
 Version 0.5200.0 remounts every generated PC HDR/ARK set and compares each ARK record SHA-256, size, and internal path with the source tree. A changed ARK byte is rejected. The real schema-17 transaction verified 13/13 records and 15,166,255 payload bytes, while the v0.5160.0 coverage baseline exposed eight still-absent universal-observed families. This proves exact transport, not game completeness. See [PC HDR/ARK content verification](docs/formats/pc-archive-content-verification.md).
 
+Version 0.5240.0 separates that official/DLC prevalence baseline from the pinned ForgeTool `con2rbvr` custom-package contract. ForgeTool's source emits six families unconditionally and artwork conditionally; the real RB4PC schema-17 archive already contains five of the six. Its only Forge custom required-source gap is `.mogg.dta_dta_pc`. See [ForgeTool RBVR custom-package contract](docs/formats/forge-custom-package-contract.md).
+
 ### 13. Generate a metadata catalog
 
 Open **Tools > PC Metadata Catalog**, select a PC HDR or folder, and choose a

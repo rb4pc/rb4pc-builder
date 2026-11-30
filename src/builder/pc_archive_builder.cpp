@@ -144,6 +144,22 @@ PcArchiveVerification verify_pc_song_archive(const std::filesystem::path& song_d
     for (const auto extension : variable_observed)
         if (present_extensions.contains(std::string(extension)))
             verification.variable_observed_present.emplace_back(extension);
+
+    // ForgeTool con2rbvr source commit 31208f52f6460e64bdf42893ed2157f895b0baae
+    // emits these six records unconditionally and artwork only when album_art is enabled.
+    static constexpr std::array<std::string_view, 6> forge_custom_required = {
+        ".dta_dta_pc", ".mogg", ".moggsong_dta_pc", ".rbmid_pc", ".rbsong", ".songdta_pc"};
+    static constexpr std::array<std::string_view, 1> forge_custom_conditional = {".png_pc"};
+    for (const auto extension : forge_custom_required) {
+        auto& destination = present_extensions.contains(std::string(extension))
+            ? verification.forge_custom_required_present : verification.forge_custom_required_missing;
+        destination.emplace_back(extension);
+    }
+    for (const auto extension : forge_custom_conditional) {
+        auto& destination = present_extensions.contains(std::string(extension))
+            ? verification.forge_custom_conditional_present : verification.forge_custom_conditional_missing;
+        destination.emplace_back(extension);
+    }
     verification.content_verified = verification.verified_records == sources.size();
     return verification;
 }

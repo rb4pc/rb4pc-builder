@@ -27,4 +27,4 @@ The real schema-17 `abcdefu` transaction was packed into one 998-byte HDR and on
 
 The resulting HDR SHA-256 was `cf13aaf3d15680b342da458dbaef0d5d1bb93bdeb326ddc3627e285dfb8cee21`; the ARK SHA-256 was `bbc7ec5d67d228ffeffe5cf30f8389ef6278dcbfffe0e586d5f37cf1a2baf514`.
 
-`nativeConversionComplete` remains `false`. Exact archive transport is now proven, but the missing families still require verified generation or evidence that they are unnecessary for the target consumer. A structurally correct and byte-faithful archive is not yet proof that the complete song is accepted by the game.
+`nativeConversionComplete` remains `false`. Exact archive transport is now proven, but a structurally correct and byte-faithful archive is not yet proof that the complete song is accepted by the game. Version 0.5240.0 subsequently pins the narrower ForgeTool custom-package contract: only `.dta_dta_pc` is missing from its six unconditional families, while `.png_pc` is conditional and the six Fusion/compiled-MIDI/licks gaps belong only to the broader installed-song prevalence baseline.

@@ -16,6 +16,10 @@ struct PcArchiveVerification {
     std::vector<std::string> universal_observed_present;
     std::vector<std::string> universal_observed_missing;
     std::vector<std::string> variable_observed_present;
+    std::vector<std::string> forge_custom_required_present;
+    std::vector<std::string> forge_custom_required_missing;
+    std::vector<std::string> forge_custom_conditional_present;
+    std::vector<std::string> forge_custom_conditional_missing;
 };
 
 struct PcArchiveBuildResult {
