@@ -1445,6 +1445,11 @@ int main() {
     const auto native_embedded_prefix = rb4pc::runtime::build_rb4_embedded_midi_prefix(native_midi);
     const auto native_rbmid = rb4pc::runtime::build_rb4_native(native_midi);
     const auto native_rbmid_again = rb4pc::runtime::build_rb4_native(native_midi);
+    const auto native_rbvr_rbmid = rb4pc::runtime::build_rbvr_native(native_midi);
+    const auto native_rbvr_rbmid_again = rb4pc::runtime::build_rbvr_native(native_midi);
+    const auto native_rbvr_path = directory / "native-rbvr.rbmid_pc";
+    rb4pc::runtime::write_rb4_lyric_prefix(native_rbvr_path, native_rbvr_rbmid);
+    const auto native_rbvr_structure = rb4pc::runtime::parse_rbmid_structural_prefix(native_rbvr_path);
     rb4pc::runtime::MidiFileSummary final_signature_boundary;
     final_signature_boundary.time_signature_changes = {
         {0, 4, 4}, {201600, 2, 4}, {202560, 4, 4}};
@@ -1917,6 +1922,14 @@ int main() {
                          std::equal(native_embedded_prefix.bytes.begin(), native_embedded_prefix.bytes.end(),
                                     native_rbmid.bytes.begin()) &&
                          native_rbmid.bytes == native_rbmid_again.bytes &&
+                         native_rbvr_rbmid.bytes.size() == native_rbmid.bytes.size() + 40 &&
+                         native_rbvr_rbmid.bytes == native_rbvr_rbmid_again.bytes &&
+                         native_rbvr_structure.header.format == rb4pc::runtime::RBMidFormat::rbvr &&
+                         native_rbvr_structure.global_fields.rbvr_tick == 0 &&
+                         native_rbvr_structure.vr_event_arrays.size() == 8 &&
+                         native_rbvr_structure.total_vr_event_record_count == 0 &&
+                         native_rbvr_structure.remaining_bytes == 0 &&
+                         native_rbvr_structure.file_end_offset == native_rbvr_rbmid.bytes.size() &&
                          boundary_measures.size() == 106 && boundary_measures.back() == 202560 &&
                          rb4pc::runtime::forge_midi_tick_to_seconds(drum_mix_prefix_midi, 480) == 0.5 &&
                          rbmid_midi_correlation.vocal_tracks[0].distinct_authored_unknown_bytes ==

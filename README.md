@@ -255,6 +255,8 @@ Version 0.5480.0 aligns the production HDR index and record layout with a real F
 
 Version 0.5520.0 makes full extraction of generated Forge-style packages byte-verifiable and prevents ordinary payload bytes from falsely triggering protected-ARK decoding. A real Forge custom package and the RB4PC package were extracted record by record. The comparison exposes the next format gap: ForgeTool emits RBVR RBMID `0x2f`, while RB4PC currently emits structurally complete RB4 `0x10`; LibForge accepts both, but that does not prove target-game equivalence. RBSong is still a preserved template, not song-specific authoring. See [Forge payload semantic comparison](docs/forge-payload-semantic-comparison.md). `nativeConversionComplete` remains false.
 
+Version 0.5560.0 adds deterministic native RBVR RBMID `0x2f` writing with the exact empty-VR-events transformation used by pinned ForgeTool `con2rbvr`. The real 312,505-byte output is byte-identical to an independent LibForge 0.1.19 reader/writer oracle, strictly parses to EOF, and ForgeTool recovers the original MIDI hash exactly. This standalone writer is not yet selected by assembly, and it does not invent non-empty VR events. See [native RBVR RBMID writer](docs/formats/rbmid-rbvr-native-writer.md).
+
 ### 13. Generate a metadata catalog
 
 Open **Tools > PC Metadata Catalog**, select a PC HDR or folder, and choose a

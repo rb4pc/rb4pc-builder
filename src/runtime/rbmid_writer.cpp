@@ -48,6 +48,7 @@ public:
         bytes_.insert(bytes_.end(), value.begin(), value.end());
     }
 
+    [[nodiscard]] std::size_t size() const { return bytes_.size(); }
     [[nodiscard]] std::vector<std::uint8_t> take() { return std::move(bytes_); }
 
 private:
@@ -1096,6 +1097,7 @@ RB4LyricPrefix build_rb4_global_prefix(const MidiFileSummary& midi) {
     writer.i32(170);
     writer.u32(static_cast<std::uint32_t>(prefix.track_count));
     writer.u32(static_cast<std::uint32_t>(events->end_tick));
+    prefix.rbvr_tick_insertion_offset = writer.size();
     writer.byte(0);
     writer.f32(preview_start);
     writer.f32(preview_end);
@@ -1290,6 +1292,7 @@ RB4LyricPrefix build_rb4_markup_prefix(const MidiFileSummary& midi) {
     write_solos(solo_two);
     write_solos(solo_three);
     write_loops(loop_two);
+    prefix.vr_events_insertion_offset = writer.size();
     prefix.bytes = writer.take();
     return prefix;
 }
@@ -1432,14 +1435,32 @@ RB4LyricPrefix build_rb4_native(const MidiFileSummary& midi) {
     prefix.bytes = writer.take();
     return prefix;
 }
+RB4LyricPrefix build_rbvr_native(const MidiFileSummary& midi) {
+    auto result = build_rb4_native(midi);
+    if (result.bytes.size() < 4 || result.rbvr_tick_insertion_offset < 4 ||
+        result.vr_events_insertion_offset < result.rbvr_tick_insertion_offset ||
+        result.vr_events_insertion_offset > result.bytes.size()) {
+        throw std::runtime_error("RBVR writer received invalid structural insertion offsets");
+    }
+    result.bytes[0] = static_cast<std::uint8_t>(static_cast<std::uint32_t>(RBMidFormat::rbvr));
+    result.bytes[1] = result.bytes[2] = result.bytes[3] = 0;
+    // ForgeTool con2rbvr sets UnkVrTick to its default zero and creates an
+    // empty RBVREVENTS object: seven empty arrays, one zero scalar, then one
+    // final empty array (nine little-endian u32 values total).
+    result.bytes.insert(result.bytes.begin() + static_cast<std::ptrdiff_t>(result.vr_events_insertion_offset),
+                        9U * sizeof(std::uint32_t), 0);
+    result.bytes.insert(result.bytes.begin() + static_cast<std::ptrdiff_t>(result.rbvr_tick_insertion_offset),
+                        sizeof(std::uint32_t), 0);
+    return result;
+}
 void write_rb4_lyric_prefix(const std::filesystem::path& output_path,
                             const RB4LyricPrefix& prefix) {
     if (std::filesystem::exists(output_path))
-        throw std::runtime_error("RB4 output already exists");
+        throw std::runtime_error("RBMID output already exists");
     std::ofstream output(output_path, std::ios::binary);
     output.write(reinterpret_cast<const char*>(prefix.bytes.data()),
                  static_cast<std::streamsize>(prefix.bytes.size()));
-    if (!output) throw std::runtime_error("could not write RB4 output");
+    if (!output) throw std::runtime_error("could not write RBMID output");
 }
 
 } // namespace rb4pc::runtime
