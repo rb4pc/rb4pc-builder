@@ -836,7 +836,26 @@ int main() {
         assembled_with_art.directory, pc_archive_repeat_output, "synthart");
     const auto pc_archive_verification = rb4pc::builder::verify_pc_song_archive(
         assembled_with_art.directory, pc_archive.header, "synthart");
-    const auto install_source_catalog = rb4pc::builder::scan_custom_songs(pc_archive_output);
+    const auto production_archive_output = directory / "pc-production-archive";
+    std::filesystem::create_directory(production_archive_output);
+    rb4pc::builder::PcArchiveBuildOptions production_options;
+    production_options.production_assets_only = true;
+    const auto production_archive = rb4pc::builder::build_pc_song_archive(
+        assembled_with_art.directory, production_archive_output, "synthart", production_options);
+    const auto production_report = rb4pc::inspector::inspect_header_set(production_archive.header);
+    const auto production_verification = rb4pc::builder::verify_pc_song_archive(
+        assembled_with_art.directory, production_archive.header, "synthart", production_options);
+    const auto production_catalog = rb4pc::builder::catalog_pc_assets(production_archive_output);
+    const auto incomplete_production_output = directory / "pc-production-incomplete";
+    std::filesystem::create_directory(incomplete_production_output);
+    bool incomplete_production_rejected = false;
+    try {
+        static_cast<void>(rb4pc::builder::build_pc_song_archive(
+            assembled_native_only.directory, incomplete_production_output, "synthnative", production_options));
+    } catch (const std::runtime_error&) { incomplete_production_rejected = true; }
+    const auto incomplete_production_clean =
+        std::filesystem::is_empty(incomplete_production_output);
+    const auto install_source_catalog = rb4pc::builder::scan_custom_songs(production_archive_output);
     const auto install_target = directory / "installed-packages";
     std::filesystem::create_directory(install_target);
     const auto install_plan = rb4pc::builder::create_install_plan(install_source_catalog, install_target);
@@ -2408,20 +2427,39 @@ int main() {
                      "texture container compatibility mismatch");
     passed &= expect(json.find("\"hashIndexValidated\": true") != std::string::npos,
                      "JSON path hash validation missing");
+    passed &= expect(production_archive.record_count == 8 &&
+                         production_archive.verification.content_verified &&
+                         production_archive.verification.verified_records == 8 &&
+                         production_verification.forge_custom_required_present.size() == 6 &&
+                         production_verification.forge_custom_required_missing.empty() &&
+                         production_verification.variable_observed_present ==
+                             std::vector<std::string>({".csv_pc"}) &&
+                         production_report.metadata.file_records.size() == 8 &&
+                         std::none_of(production_report.metadata.file_records.begin(),
+                                      production_report.metadata.file_records.end(),
+                                      [](const auto& record) {
+                                          return record.path.ends_with(".json") ||
+                                                 record.path.ends_with(".mogg.dta") ||
+                                                 record.path.ends_with("notes.mid");
+                                      }) &&
+                         production_catalog.records == 8 &&
+                         incomplete_production_rejected && incomplete_production_clean,
+                     "production PC HDR/ARK allowlist validation mismatch");
     passed &= expect(install_plan.operations.size() == 2 && install_plan.collisions == 0 &&
                          install_plan.operations[0].sha256.size() == 64 &&
                          install_plan_json.find("\"schemaVersion\": 2") != std::string::npos &&
                          install_plan_json.find("\"sha256\": \"") != std::string::npos &&
                          install_result.installed_files.size() == 2 &&
                          install_result.installed_sha256.size() == 2 &&
-                         install_result.installed_bytes == pc_archive.payload_bytes +
-                             std::filesystem::file_size(pc_archive.header) &&
+                         install_result.installed_bytes == production_archive.payload_bytes +
+                             std::filesystem::file_size(production_archive.header) &&
                          install_result.verified_songs == 1 && install_result.post_install_verified &&
                          installed_catalog.ready_songs == 1 && installed_catalog.songs[0].core_content_complete &&
-                         installed_header_hash == pc_archive.header_sha256 &&
-                         installed_archive_hash == pc_archive.archive_sha256.at(0) &&
+                         installed_header_hash == production_archive.header_sha256 &&
+                         installed_archive_hash == production_archive.archive_sha256.at(0) &&
                          install_collision_rejected && install_collision_preserved,
-                     "transactional song-package installation mismatch");    passed &= expect(pc_archive.record_count == 15 && pc_archive.payload_bytes != 0 &&
+                     "transactional song-package installation mismatch");
+    passed &= expect(pc_archive.record_count == 15 && pc_archive.payload_bytes != 0 &&
                          pc_archive_report.metadata.version == 10 &&
                          pc_archive_report.metadata.hash_index_validated &&
                          pc_archive_report.metadata.archives.size() == 1 &&

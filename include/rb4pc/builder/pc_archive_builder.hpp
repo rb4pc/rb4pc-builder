@@ -34,12 +34,14 @@ struct PcArchiveBuildResult {
 
 struct PcArchiveBuildOptions {
     std::uint32_t maximum_archive_bytes = 0xffffffffU;
+    bool production_assets_only = false;
 };
 
 [[nodiscard]] PcArchiveVerification verify_pc_song_archive(
     const std::filesystem::path& song_directory,
     const std::filesystem::path& header,
-    std::string_view short_name);
+    std::string_view short_name,
+    PcArchiveBuildOptions options = {});
 
 [[nodiscard]] PcArchiveBuildResult build_pc_song_archive(
     const std::filesystem::path& song_directory,

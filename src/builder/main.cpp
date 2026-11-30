@@ -592,9 +592,12 @@ int main(int argc, char* argv[]) {
             return catalog.invalid_headers == 0 ? 0 : 1;
         } catch (const std::exception& error) { std::cerr << "rb4pc-builder: " << error.what() << '\n'; return 1; }
     }
-    if ((argc == 5 || argc == 6) && std::string(argv[2]) == "--build-pc-archive") {
+    if ((argc == 5 || argc == 6) &&
+        (std::string(argv[2]) == "--build-pc-archive" ||
+         std::string(argv[2]) == "--build-pc-production-archive")) {
         try {
             rb4pc::builder::PcArchiveBuildOptions options;
+            options.production_assets_only = std::string(argv[2]) == "--build-pc-production-archive";
             if (argc == 6) {
                 const std::string value = argv[5];
                 std::size_t processed = 0;
@@ -835,6 +838,7 @@ int main(int argc, char* argv[]) {
         std::cerr << "   or: " << argv[0] << " <song.ini> --assemble-verified-native-song-with-resources-and-art <notes.mid> <song.mogg> <song.mogg.dta> <input.rbsong> <csv-directory> <art.png_ps4> <output-root>\n";
         std::cerr << "   or: " << argv[0] << " <notes.mid> --assemble-song-with-art <song.mogg> <song.mogg.dta> <art.png_ps4> <output-root> <shortname>\n";
         std::cerr << "   or: " << argv[0] << " <song-directory> --build-pc-archive <output-dir> <shortname> [max-ark-bytes]\n";
+        std::cerr << "   or: " << argv[0] << " <song-directory> --build-pc-production-archive <output-dir> <shortname> [max-ark-bytes]\n";
         std::cerr << "   or: " << argv[0] << " <hdr-or-directory> --catalog-pc-assets <catalog.json>\n";
         std::cerr << "   or: " << argv[0] << " <hdr-or-directory> --catalog-pc-audio <catalog.json>\n";
         std::cerr << "   or: " << argv[0] << " <hdr-or-directory> --catalog-pc-characters <catalog.json>\n";

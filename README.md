@@ -249,6 +249,8 @@ Version 0.5360.0 adds transactional package installation with `RB4PCBuilder.exe 
 
 Version 0.5400.0 adds `tools/verify-libforge-song-package.ps1`, a reproducible independent-reader gate using user-supplied ForgeTool/LibForge assemblies. ForgeTool 0.1.19 opened the installed HDR and emitted all 15 arkorder records; its own RBMID test returned `1 OK, 0 WARN, 0 ERROR`, and `csv2txt` recovered 54 columns and 377 rows. The library readers accepted both DTBs, songdata, RBMID, RBSong, both CSVs, and every bounded ARK record, reaching 6/6 required families. A one-byte DTB mutation was rejected. This is independent tool acceptance, not original-game acceptance, so `nativeConversionComplete` remains false. See [independent LibForge validation](docs/independent-libforge-validation.md).
 
+Version 0.5440.0 adds `--build-pc-production-archive`. Unlike the 15-record development archive, the production profile includes only the six required native families, optional artwork, and the two recognized rhythm CSVs; source MIDI, plaintext mix, session data, audit reports, and conversion manifests remain outside the ARK. The real package is 8 records/15,104,113 payload bytes, verifies source-to-ARK hashes, installs as core-complete, and passes the independent LibForge gate at 6/6; ForgeTool emits exactly the same eight arkorder entries. Missing required assets abort with no HDR/ARK residue. See [production PC package profile](docs/production-song-package.md).
+
 ### 13. Generate a metadata catalog
 
 Open **Tools > PC Metadata Catalog**, select a PC HDR or folder, and choose a

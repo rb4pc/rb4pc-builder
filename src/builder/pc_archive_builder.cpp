@@ -31,6 +31,25 @@ struct SourceRecord {
     std::uint32_t previous_hash_index = sentinel;
     std::size_t archive_index = 0;
 };
+bool include_song_source(const std::filesystem::path& relative,
+                         std::string_view short_name,
+                         const PcArchiveBuildOptions options) {
+    if (!options.production_assets_only) return true;
+    if (relative.has_parent_path()) return false;
+    const auto name = relative.filename().string();
+    const auto prefix = std::string(short_name);
+    static constexpr std::array<std::string_view, 2> optional_csv = {
+        "gtrrhythm.csv_pc", "gtrrhythm_mutes.csv_pc"};
+    if (std::find(optional_csv.begin(), optional_csv.end(), name) != optional_csv.end())
+        return true;
+    return name == prefix + ".mogg" ||
+           name == prefix + ".mogg.dta_dta_pc" ||
+           name == prefix + ".moggsong_dta_pc" ||
+           name == prefix + ".rbmid_pc" ||
+           name == prefix + ".rbsong" ||
+           name == prefix + ".songdta_pc" ||
+           name == prefix + ".png_pc";
+}
 
 void append_u32(std::vector<unsigned char>& bytes, std::uint32_t value) {
     for (unsigned int shift = 0; shift < 32; shift += 8)
@@ -80,7 +99,8 @@ void copy_file(std::ofstream& output, const std::filesystem::path& source) {
 
 PcArchiveVerification verify_pc_song_archive(const std::filesystem::path& song_directory,
                                               const std::filesystem::path& header,
-                                              std::string_view short_name) {
+                                              std::string_view short_name,
+                                              PcArchiveBuildOptions options) {
     if (!std::filesystem::is_directory(song_directory))
         throw std::runtime_error("song verification source is not a directory");
     const auto package = custom_song_package_paths(short_name);
@@ -92,9 +112,11 @@ PcArchiveVerification verify_pc_song_archive(const std::filesystem::path& song_d
     for (const auto& entry : std::filesystem::recursive_directory_iterator(song_directory)) {
         if (entry.is_symlink()) throw std::runtime_error("song verification source contains a symbolic link");
         if (!entry.is_regular_file()) continue;
-        const auto relative = std::filesystem::relative(entry.path(), song_directory).generic_string();
+        const auto relative_path = std::filesystem::relative(entry.path(), song_directory);
+        const auto relative = relative_path.generic_string();
         if (relative.empty() || relative.starts_with("../"))
             throw std::runtime_error("song verification payload escapes the source directory");
+        if (!include_song_source(relative_path, short_name, options)) continue;
         if (!sources.emplace(prefix + relative, entry.path()).second)
             throw std::runtime_error("song verification source contains a duplicate path");
     }
@@ -160,6 +182,8 @@ PcArchiveVerification verify_pc_song_archive(const std::filesystem::path& song_d
             ? verification.forge_custom_conditional_present : verification.forge_custom_conditional_missing;
         destination.emplace_back(extension);
     }
+    if (options.production_assets_only && !verification.forge_custom_required_missing.empty())
+        throw std::runtime_error("production PC archive is missing a Forge custom required family");
     verification.content_verified = verification.verified_records == sources.size();
     return verification;
 }
@@ -190,6 +214,7 @@ PcArchiveBuildResult build_pc_song_archive(const std::filesystem::path& song_dir
         const auto relative_name = relative.generic_string();
         if (relative_name.empty() || relative_name.starts_with("../"))
             throw std::runtime_error("song payload escapes the source directory");
+        if (!include_song_source(relative, short_name, options)) continue;
         const auto size = entry.file_size();
         if (size > std::numeric_limits<std::uint32_t>::max())
             throw std::runtime_error("song payload exceeds the HDR record-size limit");
@@ -299,7 +324,7 @@ PcArchiveBuildResult build_pc_song_archive(const std::filesystem::path& song_dir
             !std::all_of(report.record_locations.begin(), report.record_locations.end(),
                          [](const auto& location) { return location.has_value(); }))
             throw std::runtime_error("generated PC HDR/ARK set did not pass mount verification");
-        verification = verify_pc_song_archive(song_directory, header, short_name);
+        verification = verify_pc_song_archive(song_directory, header, short_name, options);
     } catch (...) {
         std::error_code ignored;
         std::filesystem::remove(header_temp, ignored);
