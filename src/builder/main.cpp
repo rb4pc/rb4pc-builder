@@ -20,6 +20,7 @@
 #include "rb4pc/inspector/native_csv.hpp"
 #include "rb4pc/inspector/native_rbsong.hpp"
 #include "rb4pc/inspector/payload_catalog.hpp"
+#include "rb4pc/inspector/sha256.hpp"
 #include "rb4pc/runtime/venue_timeline.hpp"
 
 #include <filesystem>
@@ -27,6 +28,28 @@
 #include <iostream>
 
 int main(int argc, char* argv[]) {
+    if (argc == 4 && std::string(argv[2]) == "--roundtrip-native-rbsong") {
+        const std::filesystem::path destination = argv[3];
+        auto staging = destination; staging += ".rb4pc-part";
+        try {
+            if (std::filesystem::exists(destination) || std::filesystem::exists(staging))
+                throw std::runtime_error("rbsong round-trip destination or staging path already exists");
+            const auto tree = rb4pc::inspector::read_native_rbsong_tree(argv[1]);
+            rb4pc::inspector::write_native_rbsong_tree(tree, staging);
+            const auto source_hash = rb4pc::inspector::sha256_file(argv[1]);
+            const auto output_hash = rb4pc::inspector::sha256_file(staging);
+            if (source_hash != output_hash || std::filesystem::file_size(argv[1]) != std::filesystem::file_size(staging))
+                throw std::runtime_error("rbsong complete-file round-trip is not byte-identical");
+            static_cast<void>(rb4pc::inspector::read_native_rbsong_tree(staging));
+            std::filesystem::rename(staging, destination);
+            std::cout << "RBSong round-trip: " << destination.string()
+                      << "\nSHA-256: " << output_hash << '\n';
+            return 0;
+        } catch (const std::exception& error) {
+            std::error_code ignored; std::filesystem::remove(staging, ignored);
+            std::cerr << "rb4pc-builder: " << error.what() << '\n'; return 1;
+        }
+    }
     if (argc == 4 && std::string(argv[2]) == "--audit-rbsong-investigation") {
         try {
             const std::filesystem::path output_path = argv[3];
@@ -47,7 +70,7 @@ int main(int argc, char* argv[]) {
             std::ofstream output(output_path, std::ios::binary);
             output << rb4pc::inspector::format_native_rbsong_writer_readiness_json(tree);
             if (!output) throw std::runtime_error("could not write rbsong writer-readiness report");
-            std::cout << "RBSong writer readiness: blocked (1 explicit blocker)\nReport: " << output_path.string() << '\n';
+            std::cout << "RBSong writer readiness: ready (0 blockers)\nReport: " << output_path.string() << '\n';
             return 0;
         } catch (const std::exception& error) { std::cerr << "rb4pc-builder: " << error.what() << '\n'; return 1; }
     }
@@ -637,6 +660,7 @@ int main(int argc, char* argv[]) {
         std::cerr << "   or: " << argv[0] << " <song-root> --convert-song-metadata-batch <new-output-directory>\n";
         std::cerr << "   or: " << argv[0] << " <file.mogg> --write-native-moggsong <file.rbmid> <new-output.moggsong_dta_pc>\n";
         std::cerr << "   or: " << argv[0] << " <input.rbsong> --inspect-native-rbsong <report.json>\n";
+        std::cerr << "   or: " << argv[0] << " <input.rbsong> --roundtrip-native-rbsong <new-output.rbsong>\n";
         std::cerr << "   or: " << argv[0] << " <input.rbsong> --diagnose-native-rbsong <report.json>\n";
         std::cerr << "   or: " << argv[0] << " <input.rbsong> --census-native-rbsong <report.json>\n";
         std::cerr << "   or: " << argv[0] << " <input.rbsong> --audit-rbsong-writer-readiness <report.json>\n";

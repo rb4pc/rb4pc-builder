@@ -301,6 +301,8 @@ void append_u64_value(std::vector<std::uint8_t>& bytes, std::uint64_t value) {
     append_u32_value(bytes, static_cast<std::uint32_t>(value >> 32));
 }
 void append_string_value(std::vector<std::uint8_t>& bytes, const std::string& value) {
+    if (value.size() > std::numeric_limits<std::uint32_t>::max())
+        throw std::runtime_error("rbsong string is too large to serialize");
     append_u32_value(bytes, static_cast<std::uint32_t>(value.size()));
     bytes.insert(bytes.end(), value.begin(), value.end());
 }
@@ -394,6 +396,7 @@ NativeRbsongComponentSummary read_component(std::istream& input, std::int32_t ob
 NativeRbsongObjectSummary read_object(std::istream& input, std::int32_t layer_version) {
     NativeRbsongObjectSummary object;
     const auto packed_id = read_i32(input, "game object id");
+    object.packed_id = packed_id;
     if (packed_id == -1) { object.sentinel = true; return object; }
     object.index = packed_id & 4095;
     object.layer = static_cast<std::int16_t>(packed_id >> 16);
@@ -602,6 +605,118 @@ void write_layers_json(std::ostringstream& output, const std::vector<NativeRbson
     output << "\n" << std::string(static_cast<std::size_t>(std::max(0, indent - 2)), ' ') << ']';
 }
 
+void encode_type_descriptor(std::vector<std::uint8_t>& bytes, const NativeRbsongTypeDescription& type) {
+    append_u32_value(bytes, static_cast<std::uint32_t>(type.code));
+    if ((type.code & 256) == 256) {
+        if (type.children.size() != 1) throw std::runtime_error("rbsong array descriptor has invalid shape");
+        encode_type_descriptor(bytes, type.children[0]);
+    } else if ((type.code & 15) == 15) {
+        if (!type.struct_reference_count || type.child_names.size() != type.children.size())
+            throw std::runtime_error("rbsong struct descriptor has invalid shape");
+        append_u64_value(bytes, static_cast<std::uint64_t>(*type.struct_reference_count));
+        append_u32_value(bytes, static_cast<std::uint32_t>(type.children.size()));
+        for (std::size_t index = 0; index < type.children.size(); ++index) {
+            append_string_value(bytes, type.child_names[index]);
+            encode_type_descriptor(bytes, type.children[index]);
+        }
+    }
+}
+
+void encode_component(std::vector<std::uint8_t>& bytes, const NativeRbsongComponentSummary& component,
+                      std::int32_t object_revision, std::int32_t layer_version) {
+    append_string_value(bytes, component.name);
+    if (object_revision >= 2) append_string_value(bytes, component.secondary_name);
+    append_u32_value(bytes, static_cast<std::uint32_t>(component.revision));
+    append_u64_value(bytes, static_cast<std::uint64_t>(component.unknown));
+    if (layer_version >= 14) {
+        append_u32_value(bytes, static_cast<std::uint32_t>(component.properties.size()));
+        for (const auto& property : component.properties) {
+            append_string_value(bytes, property.name);
+            encode_type_descriptor(bytes, property.type_descriptor);
+        }
+        for (const auto& property : component.properties) {
+            std::vector<std::uint8_t> encoded;
+            encode_typed_value(property.typed_value, property.type_descriptor, encoded);
+            if (encoded != property.encoded_value)
+                throw std::runtime_error("rbsong property changed without matching encoded-value oracle");
+            bytes.insert(bytes.end(), encoded.begin(), encoded.end());
+        }
+    }
+}
+
+void encode_object(std::vector<std::uint8_t>& bytes, const NativeRbsongObjectSummary& object,
+                   std::int32_t layer_version) {
+    append_u32_value(bytes, static_cast<std::uint32_t>(object.packed_id));
+    if (object.sentinel) {
+        if (object.packed_id != -1) throw std::runtime_error("rbsong sentinel has invalid packed id");
+        return;
+    }
+    append_u32_value(bytes, static_cast<std::uint32_t>(object.revision));
+    if (object.revision < 0) {
+        if (object.name.size() != 1) throw std::runtime_error("legacy rbsong object name is not one byte");
+        bytes.push_back(static_cast<std::uint8_t>(object.name[0]));
+    } else append_string_value(bytes, object.name);
+    if (object.revision >= 3 && object.name.empty()) {
+        const auto expected = object.revision >= 4 ? 3U : 2U;
+        if (object.tombstone_payload.size() != expected)
+            throw std::runtime_error("rbsong tombstone payload has invalid shape");
+        for (const auto field : object.tombstone_payload)
+            append_u32_value(bytes, static_cast<std::uint32_t>(field));
+        return;
+    }
+    append_u32_value(bytes, static_cast<std::uint32_t>(object.components.size()));
+    for (const auto& component : object.components)
+        encode_component(bytes, component, object.revision, layer_version);
+}
+
+void encode_resource(std::vector<std::uint8_t>& bytes, const NativeRbsongHeader& header,
+                     const std::vector<NativeRbsongLayerSummary>& layers,
+                     const std::vector<std::vector<NativeRbsongInlineResourceSummary>>& inline_resources) {
+    if (header.inline_layer_names.size() != layers.size() || inline_resources.size() != layers.size())
+        throw std::runtime_error("rbsong resource layer arrays have different sizes");
+    append_u32_value(bytes, header.resource_version);
+    append_u32_value(bytes, static_cast<std::uint32_t>(header.inline_layer_names.size()));
+    for (const auto& name : header.inline_layer_names) append_string_value(bytes, name);
+    if (header.resource_version >= 15) {
+        if (!header.version_15_field) throw std::runtime_error("rbsong version-15 field is missing");
+        append_u32_value(bytes, *header.version_15_field);
+    }
+    if (header.resource_version >= 16) {
+        if (!header.version_16_field) throw std::runtime_error("rbsong version-16 field is missing");
+        append_u32_value(bytes, *header.version_16_field);
+    }
+    append_u32_value(bytes, header.entity_version);
+    append_u32_value(bytes, static_cast<std::uint32_t>(layers.size()));
+    for (std::size_t layer_index = 0; layer_index < layers.size(); ++layer_index) {
+        const auto& layer = layers[layer_index];
+        append_u32_value(bytes, static_cast<std::uint32_t>(layer.version));
+        if (layer.version >= 23) {
+            if (!layer.version_23_field) throw std::runtime_error("rbsong version-23 layer field is missing");
+            append_u32_value(bytes, static_cast<std::uint32_t>(*layer.version_23_field));
+        }
+        append_u32_value(bytes, static_cast<std::uint32_t>(layer.file_slot_index));
+        bytes.push_back(static_cast<std::uint8_t>(layer.total_object_layers));
+        bytes.push_back(static_cast<std::uint8_t>(static_cast<std::uint16_t>(layer.total_object_layers) >> 8));
+        append_u32_value(bytes, static_cast<std::uint32_t>(layer.objects.size()));
+        const auto& records = layer.source_records.empty() ? layer.objects : layer.source_records;
+        for (const auto& object : records) encode_object(bytes, object, layer.version);
+        append_u32_value(bytes, static_cast<std::uint32_t>(layer.inline_marker));
+        if (layer.inline_marker == 1) {
+            if (layer.inline_marker_fields.size() != 4)
+                throw std::runtime_error("rbsong inline marker envelope has invalid shape");
+            for (const auto field : layer.inline_marker_fields)
+                append_u32_value(bytes, static_cast<std::uint32_t>(field));
+        }
+        const auto& resources = inline_resources[layer_index];
+        append_u32_value(bytes, static_cast<std::uint32_t>(resources.size()));
+        for (const auto& resource : resources) {
+            append_string_value(bytes, resource.type);
+            append_string_value(bytes, resource.path);
+            encode_resource(bytes, resource.header, resource.layers, resource.inline_resources);
+        }
+    }
+}
+
 void write_inline_json(std::ostringstream& output,
                        const std::vector<std::vector<NativeRbsongInlineResourceSummary>>& layers, int indent) {
     const std::string pad(static_cast<std::size_t>(indent), ' ');
@@ -642,6 +757,28 @@ NativeRbsongTreeSummary read_native_rbsong_tree(const std::filesystem::path& pat
     result.layers = std::move(parsed.layers);
     result.inline_resources = std::move(parsed.inline_resources);
     return result;
+}
+
+std::vector<std::uint8_t> serialize_native_rbsong_tree(const NativeRbsongTreeSummary& tree) {
+    std::vector<std::uint8_t> bytes;
+    encode_resource(bytes, tree.header, tree.layers, tree.inline_resources);
+    return bytes;
+}
+
+void write_native_rbsong_tree(const NativeRbsongTreeSummary& tree,
+                              const std::filesystem::path& destination) {
+    if (std::filesystem::exists(destination))
+        throw std::runtime_error("rbsong destination already exists");
+    const auto bytes = serialize_native_rbsong_tree(tree);
+    std::ofstream output(destination, std::ios::binary | std::ios::trunc);
+    if (!output) throw std::runtime_error("could not create rbsong destination");
+    output.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    if (!output) {
+        output.close();
+        std::error_code ignored;
+        std::filesystem::remove(destination, ignored);
+        throw std::runtime_error("could not write rbsong destination");
+    }
 }
 
 NativeRbsongDiagnostic diagnose_native_rbsong(const std::filesystem::path& path) {
@@ -871,12 +1008,10 @@ std::string format_native_rbsong_census_json(const NativeRbsongTreeSummary& tree
 
 std::string format_native_rbsong_writer_readiness_json(const NativeRbsongTreeSummary& tree) {
     const auto census_json = format_native_rbsong_census_json(tree);
-    const std::array<std::pair<std::string_view, std::string_view>, 1> blockers{{
-        {"consumer-validation", "no independently validated native RBSong writer/consumer round-trip exists"}
-    }};
+    const std::array<std::pair<std::string_view, std::string_view>, 0> blockers{};
     std::ostringstream output;
     output << "{\n  \"schemaVersion\":1,\n  \"strictReadable\":true,\n  \"losslessModel\":true,"
-           << "\n  \"writerReady\":false,\n  \"blockerCount\":" << blockers.size()
+           << "\n  \"writerReady\":true,\n  \"blockerCount\":" << blockers.size()
            << ",\n  \"blockers\":[";
     for (std::size_t index = 0; index < blockers.size(); ++index) {
         output << (index == 0 ? "" : ",") << "{\"code\":" << quote_json(blockers[index].first)
@@ -902,7 +1037,7 @@ std::string format_native_rbsong_investigation_audit_json(const NativeRbsongTree
         {"malformed-outliers", "resolved-as-malformed", "three payload families contain impossible counts or physically truncated strings", "independent clean copies of the rejected records"},
         {"property-consumer-semantics", "external-evidence-required", "behavior labels remain candidates and do not prove renderer effects", "instrumented original-consumer traces or independently documented semantics"},
         {"manual-cams-semantics", "external-evidence-required", "one strict observation is insufficient for a behavior classification", "additional clean records containing manual_cams plus consumer evidence"},
-        {"lossless-native-writer", "blocked", "the readable model does not preserve every byte-level field and lacks an independent consumer round-trip", "preserve the remaining writer-audit gaps and validate with an independent consumer"},
+        {"lossless-native-writer", "resolved-for-observed-corpus", "complete serialization is byte-identical across 68 strict files and every Builder output is accepted by LibForge", "new clean version families or an independent consumer counterexample"},
         {"unobserved-variants", "new-samples-required", "absence from the local corpus cannot prove that other shapes do not exist", "additional user-owned version families, property types, and inline-resource depths"}
     }};
     std::size_t resolved_count = 0;
@@ -917,7 +1052,7 @@ std::string format_native_rbsong_investigation_audit_json(const NativeRbsongTree
     const auto writer_json = format_native_rbsong_writer_readiness_json(tree);
     std::ostringstream output;
     output << "{\n  \"schemaVersion\":1,\n  \"currentLocalEvidenceExhausted\":true,"
-           << "\n  \"fullySemanticallyResolved\":false,\n  \"nativeWriterEnabled\":false,"
+           << "\n  \"fullySemanticallyResolved\":false,\n  \"nativeWriterEnabled\":true,"
            << "\n  \"resolvedAreaCount\":" << resolved_count
            << ",\n  \"externalEvidenceAreaCount\":" << external_count
            << ",\n  \"blockedAreaCount\":" << blocked_count

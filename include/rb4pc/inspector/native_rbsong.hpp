@@ -64,6 +64,7 @@ struct NativeRbsongComponentSummary {
 
 struct NativeRbsongObjectSummary {
     bool sentinel = false;
+    std::int32_t packed_id = -1;
     std::int16_t layer = 0;
     std::int32_t index = 0;
     std::int32_t revision = 0;
@@ -152,6 +153,8 @@ struct NativeRbsongTreeSummary {
 
 [[nodiscard]] NativeRbsongHeader read_native_rbsong_header(const std::filesystem::path& path);
 [[nodiscard]] NativeRbsongTreeSummary read_native_rbsong_tree(const std::filesystem::path& path);
+[[nodiscard]] std::vector<std::uint8_t> serialize_native_rbsong_tree(const NativeRbsongTreeSummary& tree);
+void write_native_rbsong_tree(const NativeRbsongTreeSummary& tree, const std::filesystem::path& destination);
 [[nodiscard]] NativeRbsongDiagnostic diagnose_native_rbsong(const std::filesystem::path& path);
 [[nodiscard]] std::string format_native_rbsong_diagnostic_json(const NativeRbsongDiagnostic& diagnostic);
 [[nodiscard]] std::string format_native_rbsong_header_json(const NativeRbsongHeader& header);

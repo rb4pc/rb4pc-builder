@@ -244,6 +244,7 @@ int main() {
     write_file(native_rbsong_path, std::string(native_rbsong_bytes.begin(), native_rbsong_bytes.end()));
     const auto native_rbsong = rb4pc::inspector::read_native_rbsong_header(native_rbsong_path);
     const auto native_rbsong_tree = rb4pc::inspector::read_native_rbsong_tree(native_rbsong_path);
+    const auto native_rbsong_serialized = rb4pc::inspector::serialize_native_rbsong_tree(native_rbsong_tree);
     const auto native_rbsong_diagnostic = rb4pc::inspector::diagnose_native_rbsong(native_rbsong_path);
     const auto native_rbsong_diagnostic_json = rb4pc::inspector::format_native_rbsong_diagnostic_json(native_rbsong_diagnostic);
     const auto native_rbsong_json = rb4pc::inspector::format_native_rbsong_tree_json(native_rbsong_tree);
@@ -2001,6 +2002,8 @@ int main() {
                          native_rbsong_diagnostic.strict_valid && native_rbsong_diagnostic.failure_category.empty() &&
                          native_rbsong_diagnostic_json.find("\"strictValid\":true" ) != std::string::npos &&
                          native_rbsong_tree.inline_resources.size() == 1 && native_rbsong_tree.inline_resources[0].empty() &&
+                         native_rbsong_serialized == native_rbsong_bytes &&
+                         native_rbsong_tree.layers[0].source_records[0].packed_id == 7 &&
                          native_rbsong_tree.layers[0].version_23_field == 0x12345678 &&
                          !native_rbsong_tree.layers[0].objects[0].components[0].properties[0].encoded_value.empty() &&
                          native_rbsong_tree.layers[0].objects[0].components[0].properties[0].typed_value.kind ==
@@ -2029,14 +2032,14 @@ int main() {
                              std::string::npos &&
                          native_rbsong_census_json.find("version=23|v23=305419896") != std::string::npos &&
                          native_rbsong_census_json.find("PropKeysSymCom|revision=3|unknown=1|properties=2" ) != std::string::npos &&
-                         native_rbsong_writer_readiness_json.find("\"writerReady\":false") != std::string::npos &&
+                         native_rbsong_writer_readiness_json.find("\"writerReady\":true") != std::string::npos &&
                          native_rbsong_writer_readiness_json.find("\"losslessModel\":true") != std::string::npos &&
-                         native_rbsong_writer_readiness_json.find("\"blockerCount\":1") != std::string::npos &&
+                         native_rbsong_writer_readiness_json.find("\"blockerCount\":0") != std::string::npos &&
                          native_rbsong_investigation_json.find("\"currentLocalEvidenceExhausted\":true") != std::string::npos &&
                          native_rbsong_investigation_json.find("\"fullySemanticallyResolved\":false") != std::string::npos &&
-                         native_rbsong_investigation_json.find("\"resolvedAreaCount\":6") != std::string::npos &&
+                         native_rbsong_investigation_json.find("\"resolvedAreaCount\":7") != std::string::npos &&
                          native_rbsong_investigation_json.find("\"externalEvidenceAreaCount\":3") != std::string::npos &&
-                         native_rbsong_investigation_json.find("\"blockedAreaCount\":1") != std::string::npos,
+                         native_rbsong_investigation_json.find("\"blockedAreaCount\":0") != std::string::npos,
                      "native rbsong structural header reader mismatch");
     passed &= expect(native_csv.version == 1 && native_csv.encoding == 2 && native_csv.separator == ',' &&
                          native_csv.headers == std::vector<std::string>({"A", "B"}) && native_csv.rows.size() == 1 &&

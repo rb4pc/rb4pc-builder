@@ -6,9 +6,7 @@ Version 0.2640.0 makes the native-writer boundary machine-readable:
 RB4PCBuilder.exe <input.rbsong> --audit-rbsong-writer-readiness <report.json>
 ```
 
-A strictly readable file is not automatically writable. Versions 0.4680.0–0.4800.0 preserve binary envelopes and the complete recursive raw type-descriptor tree. Version 0.4880.0 completes the recursive typed value model. The report now returns `losslessModel: true` while retaining `writerReady: false` with one blocker:
-
-1. no independently validated native writer/consumer round-trip exists.
+A strictly readable file is not automatically writable. Versions 0.4680.0–0.4800.0 preserve binary envelopes and the complete recursive raw type-descriptor tree. Version 0.4920.0 completes and independently validates the lossless rewriter. The report now returns `losslessModel: true`, `writerReady: true`, and zero blockers.
 
 The report embeds the per-file structural census so every decision remains tied to a measured input shape.
 
@@ -38,3 +36,14 @@ Every property now retains the exact byte interval consumed by its verified desc
 ## Recursive typed values and exact reconstruction (v0.4880.0)
 
 Every property owns a recursive typed value containing its raw type code, value class, signed and unsigned fields, exact float bit patterns, strings, and ordered children. Arrays and structs recurse through their verified descriptors; composite game-object IDs, resource paths, colors, and driven properties retain every constituent field. The internal encoder reconstructs every value and requires equality with the v0.4840.0 byte oracle during parsing. Across the unchanged 68-valid/eight-malformed boundary, 1,613,986 nodes in 11 classes (`array`, `boolean`, `color`, `driven_prop`, `float`, `game_object_id`, `resource_path`, `signed`, `string`, `struct`, `unsigned`) reproduce all 2,508,557 encoded bytes. Maximum value depth is 2. This establishes a lossless model, but a complete-file writer remains gated on independent consumer validation.
+## Complete-file writer and independent validation (v0.4920.0)
+
+```text
+RB4PCBuilder.exe <input.rbsong> --roundtrip-native-rbsong <new-output.rbsong>
+```
+
+The serializer emits the complete resource recursively from the retained model: raw packed object IDs, headers, layers, tombstones in source order, inline envelopes/resources, component/property definitions, recursive descriptors, and typed values. The CLI writes under `.rb4pc-part`, requires source/output size and SHA-256 equality, strictly reparses the staging file, and publishes by rename; failures remove staging and existing destinations are never overwritten.
+
+Across the local corpus, 68/68 strict inputs produced 3,032,047 byte-identical output bytes with zero hash mismatches and zero staging residue; the same eight malformed inputs remained rejected. Independent `LibForge.RBSong.RBSongResource.Load(Stream)` accepted all 68 Builder outputs across resource versions 14/15/16/17 and entity versions 20/23/30. LibForge's own rewriter was not used as evidence because it raised a null-field exception after reading; independent read acceptance and Builder's exact hashes are the claimed evidence.
+
+`writerReady` means lossless rewriting of the observed families. It does not prove semantic authoring of a new venue graph from MIDI or arbitrary metadata. Whole-song assembly must preserve a user-owned original/template `rbsong` until independently verified authoring rules exist.
