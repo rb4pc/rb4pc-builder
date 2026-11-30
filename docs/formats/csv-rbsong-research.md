@@ -31,7 +31,13 @@ The strict reader rejects unsupported header values, out-of-range offsets, missi
 RB4PCBuilder.exe <input.csv_pc> --inspect-native-csv <report.json>
 ```
 
-This is read-only support; no `csv_pc` writer is claimed yet.
+Version 0.5000.0 retains the exact string table plus every header and cell offset alongside the decoded text model. The serializer reconstructs the complete file from those structural fields. The transactional command stages, hashes, strictly rereads, and publishes only by rename:
+
+```text
+RB4PCBuilder.exe <input.csv_pc> --roundtrip-native-csv <new-output.csv_pc>
+```
+
+All 65 corpus records and 8,450,789 bytes round-trip byte for byte with zero mismatches. The outputs cover all 12 measured shapes, and independent `LibForge.CSV.CsvData.LoadFile(Stream)` accepts 65/65 with identical header/row dimensions. The corpus contains 59 song CSV files in 58 song directories: 58 `gtrrhythm.csv_pc` files and one additional `gtrrhythm_mutes.csv_pc`; six other tables are UI localization resources. Since the RBSong corpus spans 76 song directories, a song CSV is not universally present. This proves lossless rewriting and transport, not semantic creation of guitar-rhythm rows from MIDI.
 
 ## Logical `rbsong`
 

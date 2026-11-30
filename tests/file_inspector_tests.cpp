@@ -265,6 +265,14 @@ int main() {
     write_file(native_csv_path, std::string(native_csv_bytes.begin(), native_csv_bytes.end()));
     const auto native_csv = rb4pc::inspector::read_native_csv(native_csv_path);
     const auto native_csv_json = rb4pc::inspector::format_native_csv_summary_json(native_csv);
+    const auto native_csv_serialized = rb4pc::inspector::serialize_native_csv(native_csv);
+    const auto native_csv_roundtrip_path = directory / "test-roundtrip.csv_pc";
+    rb4pc::inspector::write_native_csv(native_csv, native_csv_roundtrip_path);
+    auto invalid_native_csv = native_csv;
+    invalid_native_csv.header_offsets[0] = static_cast<std::uint32_t>(invalid_native_csv.string_table.size());
+    bool invalid_native_csv_rejected = false;
+    try { static_cast<void>(rb4pc::inspector::serialize_native_csv(invalid_native_csv)); }
+    catch (const std::runtime_error&) { invalid_native_csv_rejected = true; }
 
     const auto protected_ark_path = directory / "protected.ark";
     const std::string protected_plain = "logical protected ARK bytes";
@@ -2060,8 +2068,12 @@ int main() {
     passed &= expect(native_csv.version == 1 && native_csv.encoding == 2 && native_csv.separator == ',' &&
                          native_csv.headers == std::vector<std::string>({"A", "B"}) && native_csv.rows.size() == 1 &&
                          native_csv.rows[0] == std::vector<std::string>({"x", "y"}) &&
-                         native_csv_json.find("\"rowCount\": 1") != std::string::npos,
-                     "native CSV reader mismatch");
+                         native_csv.header_offsets == std::vector<std::uint32_t>({0, 2}) &&
+                         native_csv.row_offsets == std::vector<std::vector<std::uint32_t>>({{4, 6}}) &&
+                         std::string(native_csv_serialized.begin(), native_csv_serialized.end()) == read_file(native_csv_path) &&
+                         read_file(native_csv_roundtrip_path) == read_file(native_csv_path) && invalid_native_csv_rejected &&
+                         native_csv_json.find("\"losslessModel\": true") != std::string::npos,
+                     "native CSV reader and lossless writer mismatch");
     passed &= expect(protected_info->stored_size == protected_plain.size() + protected_footer.size() &&
                          protected_info->logical_size == protected_plain.size() &&
                          protected_info->key_material_size == protected_footer.size() &&
