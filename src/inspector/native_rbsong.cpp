@@ -759,6 +759,11 @@ NativeRbsongTreeSummary read_native_rbsong_tree(const std::filesystem::path& pat
     return result;
 }
 
+void synchronize_native_rbsong_property_value(NativeRbsongPropertySummary& property) {
+    std::vector<std::uint8_t> encoded;
+    encode_typed_value(property.typed_value, property.type_descriptor, encoded);
+    property.encoded_value = std::move(encoded);
+}
 std::vector<std::uint8_t> serialize_native_rbsong_tree(const NativeRbsongTreeSummary& tree) {
     std::vector<std::uint8_t> bytes;
     encode_resource(bytes, tree.header, tree.layers, tree.inline_resources);

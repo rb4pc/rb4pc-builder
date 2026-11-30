@@ -9,6 +9,7 @@
 #include "rb4pc/builder/song_metadata_writer.hpp"
 #include "rb4pc/builder/native_songdata.hpp"
 #include "rb4pc/builder/native_dta.hpp"
+#include "rb4pc/builder/rbsong_writer.hpp"
 #include "rb4pc/builder/song_assembler.hpp"
 #include "rb4pc/builder/pc_archive_builder.hpp"
 #include "rb4pc/builder/pc_asset_catalog.hpp"
@@ -65,6 +66,17 @@ int main(int argc, char* argv[]) {
             std::error_code ignored; std::filesystem::remove(staging, ignored);
             std::cerr << "rb4pc-builder: " << error.what() << '\n'; return 1;
         }
+    }
+    if (argc == 4 && std::string(argv[2]) == "--write-forge-rbsong") {
+        try {
+            const auto midi = rb4pc::runtime::parse_standard_midi(argv[1]);
+            const auto result = rb4pc::builder::write_forge_rbsong(midi, argv[3]);
+            std::cout << "Forge RBSong: " << result.destination.string()
+                      << "\nBytes: " << result.bytes << "\nSHA-256: " << result.sha256
+                      << "\nIntensity/venue tracks: " << result.intensity_track_count << '/'
+                      << result.venue_track_count << "\nKeys: " << result.key_count << '\n';
+            return 0;
+        } catch (const std::exception& error) { std::cerr << "builder: " << error.what() << '\n'; return 1; }
     }
     if (argc == 4 && std::string(argv[2]) == "--roundtrip-native-rbsong") {
         const std::filesystem::path destination = argv[3];
@@ -861,6 +873,7 @@ int main(int argc, char* argv[]) {
         std::cerr << "   or: " << argv[0] << " <file.mogg> --write-native-moggsong <file.rbmid> <new-output.moggsong_dta_pc>\n";
         std::cerr << "   or: " << argv[0] << " <input.dta> --convert-native-dta <new-output.dta_dta_pc>\n";
         std::cerr << "   or: " << argv[0] << " <input.rbsong> --inspect-native-rbsong <report.json>\n";
+        std::cerr << "   or: " << argv[0] << " <input.mid> --write-forge-rbsong <new-output.rbsong>\n";
         std::cerr << "   or: " << argv[0] << " <input.rbsong> --roundtrip-native-rbsong <new-output.rbsong>\n";
         std::cerr << "   or: " << argv[0] << " <input.csv_pc> --roundtrip-native-csv <new-output.csv_pc>\n";
         std::cerr << "   or: " << argv[0] << " <input.rbsong> --diagnose-native-rbsong <report.json>\n";

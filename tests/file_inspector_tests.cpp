@@ -56,6 +56,7 @@
 #include "rb4pc/builder/song_metadata_writer.hpp"
 #include "rb4pc/builder/native_songdata.hpp"
 #include "rb4pc/builder/native_dta.hpp"
+#include "rb4pc/builder/rbsong_writer.hpp"
 #include "rb4pc/builder/song_assembler.hpp"
 #include "rb4pc/builder/pc_archive_builder.hpp"
 #include "rb4pc/builder/install_plan.hpp"
@@ -1459,6 +1460,21 @@ int main() {
     const auto native_rbmid_again = rb4pc::runtime::build_rb4_native(native_midi);
     const auto native_rbvr_rbmid = rb4pc::runtime::build_rbvr_native(native_midi);
     const auto native_rbvr_rbmid_again = rb4pc::runtime::build_rbvr_native(native_midi);
+    auto forge_rbsong_midi = native_midi;
+    forge_rbsong_midi.tracks[0].name = "PART GUITAR";
+    forge_rbsong_midi.tracks[0].text_events.push_back({480, 1, "[play]"});
+    const auto forge_rbsong_tree = rb4pc::builder::build_forge_rbsong(forge_rbsong_midi);
+    const auto forge_rbsong_tree_again = rb4pc::builder::build_forge_rbsong(forge_rbsong_midi);
+    const auto forge_rbsong_bytes = rb4pc::inspector::serialize_native_rbsong_tree(forge_rbsong_tree);
+    const auto forge_rbsong_bytes_again = rb4pc::inspector::serialize_native_rbsong_tree(forge_rbsong_tree_again);
+    const auto forge_rbsong_path = directory / "forge-generated.rbsong";
+    const auto forge_rbsong_write = rb4pc::builder::write_forge_rbsong(
+        forge_rbsong_midi, forge_rbsong_path);
+    const auto forge_rbsong_parsed = rb4pc::inspector::read_native_rbsong_tree(forge_rbsong_path);
+    bool forge_rbsong_overwrite_rejected = false;
+    try { static_cast<void>(rb4pc::builder::write_forge_rbsong(
+        forge_rbsong_midi, forge_rbsong_path)); }
+    catch (const std::runtime_error&) { forge_rbsong_overwrite_rejected = true; }
     const auto native_rbvr_path = directory / "native-rbvr.rbmid_pc";
     rb4pc::runtime::write_rb4_lyric_prefix(native_rbvr_path, native_rbvr_rbmid);
     const auto native_rbvr_structure = rb4pc::runtime::parse_rbmid_structural_prefix(native_rbvr_path);
@@ -1939,7 +1955,15 @@ int main() {
                          native_rbmid.bytes == native_rbmid_again.bytes &&
                          native_rbvr_rbmid.bytes.size() == native_rbmid.bytes.size() + 40 &&
                          native_rbvr_rbmid.bytes == native_rbvr_rbmid_again.bytes &&
-                         native_rbvr_structure.header.format == rb4pc::runtime::RBMidFormat::rbvr &&
+                         forge_rbsong_bytes == forge_rbsong_bytes_again &&
+                         forge_rbsong_write.bytes == forge_rbsong_bytes.size() &&
+                         forge_rbsong_write.intensity_track_count == 4 &&
+                         forge_rbsong_write.venue_track_count == 22 &&
+                         forge_rbsong_write.key_count == 19 &&
+                         forge_rbsong_parsed.header.resource_version == 14 &&
+                         forge_rbsong_parsed.header.entity_version == 20 &&
+                         rb4pc::inspector::serialize_native_rbsong_tree(forge_rbsong_parsed) == forge_rbsong_bytes &&
+                         forge_rbsong_overwrite_rejected &&                         native_rbvr_structure.header.format == rb4pc::runtime::RBMidFormat::rbvr &&
                          native_rbvr_structure.global_fields.rbvr_tick == 0 &&
                          native_rbvr_structure.global_fields.vocal_range_count == 1 &&
                          native_rbvr_structure.vr_event_arrays.size() == 8 &&
