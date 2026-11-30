@@ -7,8 +7,11 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <fstream>
 #include <limits>
+#include <map>
+#include <set>
 #include <stdexcept>
 #include <vector>
 
@@ -74,6 +77,76 @@ void copy_file(std::ofstream& output, const std::filesystem::path& source) {
 }
 
 } // namespace
+
+PcArchiveVerification verify_pc_song_archive(const std::filesystem::path& song_directory,
+                                              const std::filesystem::path& header,
+                                              std::string_view short_name) {
+    if (!std::filesystem::is_directory(song_directory))
+        throw std::runtime_error("song verification source is not a directory");
+    const auto package = custom_song_package_paths(short_name);
+    if (header.filename() != package.header)
+        throw std::runtime_error("PC archive verification header name does not match the song short name");
+
+    std::map<std::string, std::filesystem::path> sources;
+    const auto prefix = std::string("pc/songs_download/") + std::string(short_name) + '/';
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(song_directory)) {
+        if (entry.is_symlink()) throw std::runtime_error("song verification source contains a symbolic link");
+        if (!entry.is_regular_file()) continue;
+        const auto relative = std::filesystem::relative(entry.path(), song_directory).generic_string();
+        if (relative.empty() || relative.starts_with("../"))
+            throw std::runtime_error("song verification payload escapes the source directory");
+        if (!sources.emplace(prefix + relative, entry.path()).second)
+            throw std::runtime_error("song verification source contains a duplicate path");
+    }
+    if (sources.empty()) throw std::runtime_error("song verification source contains no files");
+
+    const auto report = inspector::inspect_header_set(header);
+    if (report.metadata.version != hdr_version || !report.metadata.hash_index_validated ||
+        report.metadata.file_records.size() != sources.size() ||
+        report.record_locations.size() != sources.size())
+        throw std::runtime_error("PC archive verification structure does not match the source tree");
+
+    PcArchiveVerification verification;
+    std::set<std::string> present_extensions;
+    for (std::size_t index = 0; index < report.metadata.file_records.size(); ++index) {
+        const auto& record = report.metadata.file_records[index];
+        const auto source = sources.find(record.path);
+        if (source == sources.end() || !report.record_locations[index])
+            throw std::runtime_error("PC archive verification found a missing or unexpected record");
+        if (std::filesystem::file_size(source->second) != record.size)
+            throw std::runtime_error("PC archive verification found a record-size mismatch");
+        const auto location = *report.record_locations[index];
+        std::ifstream archive(report.archives[location.archive_index].path, std::ios::binary);
+        if (!archive) throw std::runtime_error("PC archive verification could not open an ARK volume");
+        const auto archived_hash = inspector::sha256_range(archive, location.local_offset, record.size);
+        if (archived_hash != inspector::sha256_file(source->second))
+            throw std::runtime_error("PC archive verification found a payload hash mismatch");
+        auto extension = std::filesystem::path(record.path).extension().string();
+        std::transform(extension.begin(), extension.end(), extension.begin(), [](const unsigned char c) {
+            return static_cast<char>(std::tolower(c));
+        });
+        present_extensions.insert(extension.empty() ? "<none>" : extension);
+        ++verification.verified_records;
+        verification.verified_payload_bytes += record.size;
+    }
+
+    static constexpr std::array<std::string_view, 13> universal_observed = {
+        ".dta_dta_pc", ".fusion_dta_pc", ".licks_pc", ".mid_pc", ".midisong_dta_pc",
+        ".midisong_pc", ".mogg", ".moggsong_dta_pc", ".multifusion_pc", ".png_pc",
+        ".rbmid_pc", ".rbsong", ".songdta_pc"};
+    static constexpr std::array<std::string_view, 3> variable_observed = {
+        ".csv_pc", ".lipsync_pc", ".wav"};
+    for (const auto extension : universal_observed) {
+        auto& destination = present_extensions.contains(std::string(extension))
+            ? verification.universal_observed_present : verification.universal_observed_missing;
+        destination.emplace_back(extension);
+    }
+    for (const auto extension : variable_observed)
+        if (present_extensions.contains(std::string(extension)))
+            verification.variable_observed_present.emplace_back(extension);
+    verification.content_verified = verification.verified_records == sources.size();
+    return verification;
+}
 
 PcArchiveBuildResult build_pc_song_archive(const std::filesystem::path& song_directory,
                                            const std::filesystem::path& output_directory,
@@ -149,6 +222,7 @@ PcArchiveBuildResult build_pc_song_archive(const std::filesystem::path& song_dir
         buckets[bucket] = index;
     }
 
+    PcArchiveVerification verification;
     try {
         for (std::size_t archive_index = 0; archive_index < archive_temps.size(); ++archive_index) {
             std::ofstream ark_output(archive_temps[archive_index], std::ios::binary);
@@ -209,6 +283,7 @@ PcArchiveBuildResult build_pc_song_archive(const std::filesystem::path& song_dir
             !std::all_of(report.record_locations.begin(), report.record_locations.end(),
                          [](const auto& location) { return location.has_value(); }))
             throw std::runtime_error("generated PC HDR/ARK set did not pass mount verification");
+        verification = verify_pc_song_archive(song_directory, header, short_name);
     } catch (...) {
         std::error_code ignored;
         std::filesystem::remove(header_temp, ignored);
@@ -222,7 +297,7 @@ PcArchiveBuildResult build_pc_song_archive(const std::filesystem::path& song_dir
     archive_hashes.reserve(archives.size());
     for (const auto& archive : archives) archive_hashes.push_back(inspector::sha256_file(archive));
     return {header, archives, records.size(), payload_size,
-            inspector::sha256_file(header), std::move(archive_hashes)};
+            inspector::sha256_file(header), std::move(archive_hashes), verification};
 }
 
 } // namespace rb4pc::builder

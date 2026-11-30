@@ -819,6 +819,21 @@ int main() {
     std::filesystem::create_directory(pc_archive_repeat_output);
     const auto pc_archive_repeat = rb4pc::builder::build_pc_song_archive(
         assembled_with_art.directory, pc_archive_repeat_output, "synthart");
+    const auto pc_archive_verification = rb4pc::builder::verify_pc_song_archive(
+        assembled_with_art.directory, pc_archive.header, "synthart");
+    {
+        std::fstream tamper(pc_archive_repeat.archives.front(), std::ios::binary | std::ios::in | std::ios::out);
+        char first = 0;
+        tamper.read(&first, 1);
+        tamper.seekp(0);
+        first ^= static_cast<char>(0xff);
+        tamper.write(&first, 1);
+    }
+    bool tampered_pc_archive_rejected = false;
+    try {
+        static_cast<void>(rb4pc::builder::verify_pc_song_archive(
+            assembled_with_art.directory, pc_archive_repeat.header, "synthart"));
+    } catch (const std::runtime_error&) { tampered_pc_archive_rejected = true; }
     const auto pc_archive_split_output = directory / "pc-archive-split";
     std::filesystem::create_directory(pc_archive_split_output);
     const auto pc_archive_split = rb4pc::builder::build_pc_song_archive(
@@ -2354,6 +2369,16 @@ int main() {
                          pc_archive_report.record_locations.size() == pc_archive.record_count &&
                          pc_archive.header_sha256 == pc_archive_repeat.header_sha256 &&
                          pc_archive.archive_sha256 == pc_archive_repeat.archive_sha256 &&
+                         pc_archive.verification.content_verified &&
+                         pc_archive.verification.verified_records == pc_archive.record_count &&
+                         pc_archive.verification.verified_payload_bytes == pc_archive.payload_bytes &&
+                         pc_archive_verification.content_verified &&
+                         pc_archive_verification.universal_observed_present ==
+                             std::vector<std::string>({".mogg", ".moggsong_dta_pc", ".png_pc", ".rbmid_pc", ".rbsong", ".songdta_pc"}) &&
+                         pc_archive_verification.universal_observed_missing ==
+                             std::vector<std::string>({".dta_dta_pc", ".fusion_dta_pc", ".licks_pc", ".mid_pc", ".midisong_dta_pc", ".midisong_pc", ".multifusion_pc"}) &&
+                         pc_archive_verification.variable_observed_present == std::vector<std::string>({".csv_pc"}) &&
+                         tampered_pc_archive_rejected &&
                          pc_archive_split.archives.size() > 1 &&
                          pc_archive_split_report.archives.size() == pc_archive_split.archives.size() &&
                          pc_asset_catalog.valid_headers == 1 && pc_asset_catalog.invalid_headers == 0 &&

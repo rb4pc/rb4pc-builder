@@ -237,6 +237,8 @@ Broader semantic interpretation and unobserved RB4/RBVR/Fuser variants remain un
 
 Version 0.5160.0 adds a per-song asset-completeness audit to `--scan-custom-songs`. Across 22 ready Rock Band VR custom packages, it measures 5,200 records in 16 extension families, publishes exact per-song counts and aggregate prevalence, and distinguishes `universal-observed` from `variable-observed` without claiming native requirements. CSV appears in 11/22 packages, lipsync in 8/22, and WAVE in 1/22; therefore none can be required unconditionally. See [per-song asset completeness evidence](docs/formats/song-asset-completeness.md).
 
+Version 0.5200.0 remounts every generated PC HDR/ARK set and compares each ARK record SHA-256, size, and internal path with the source tree. A changed ARK byte is rejected. The real schema-17 transaction verified 13/13 records and 15,166,255 payload bytes, while the v0.5160.0 coverage baseline exposed eight still-absent universal-observed families. This proves exact transport, not game completeness. See [PC HDR/ARK content verification](docs/formats/pc-archive-content-verification.md).
+
 ### 13. Generate a metadata catalog
 
 Open **Tools > PC Metadata Catalog**, select a PC HDR or folder, and choose a

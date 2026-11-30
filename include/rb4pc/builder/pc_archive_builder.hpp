@@ -9,6 +9,15 @@
 
 namespace rb4pc::builder {
 
+struct PcArchiveVerification {
+    std::size_t verified_records = 0;
+    std::uint64_t verified_payload_bytes = 0;
+    bool content_verified = false;
+    std::vector<std::string> universal_observed_present;
+    std::vector<std::string> universal_observed_missing;
+    std::vector<std::string> variable_observed_present;
+};
+
 struct PcArchiveBuildResult {
     std::filesystem::path header;
     std::vector<std::filesystem::path> archives;
@@ -16,11 +25,17 @@ struct PcArchiveBuildResult {
     std::uint64_t payload_bytes = 0;
     std::string header_sha256;
     std::vector<std::string> archive_sha256;
+    PcArchiveVerification verification;
 };
 
 struct PcArchiveBuildOptions {
     std::uint32_t maximum_archive_bytes = 0xffffffffU;
 };
+
+[[nodiscard]] PcArchiveVerification verify_pc_song_archive(
+    const std::filesystem::path& song_directory,
+    const std::filesystem::path& header,
+    std::string_view short_name);
 
 [[nodiscard]] PcArchiveBuildResult build_pc_song_archive(
     const std::filesystem::path& song_directory,

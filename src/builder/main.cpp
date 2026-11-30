@@ -604,6 +604,23 @@ int main(int argc, char* argv[]) {
             for (std::size_t index = 0; index < result.archives.size(); ++index)
                 std::cout << "ARK[" << index << "]: " << result.archives[index].string()
                           << "\nARK[" << index << "] SHA-256: " << result.archive_sha256[index] << '\n';
+            std::cout << "Content verified: " << (result.verification.content_verified ? "yes" : "no")
+                      << "\nVerified records: " << result.verification.verified_records
+                      << "\nUniversal-observed families present: "
+                      << result.verification.universal_observed_present.size() << "/"
+                      << (result.verification.universal_observed_present.size() +
+                          result.verification.universal_observed_missing.size())
+                      << "\nUniversal-observed families missing: ";
+            for (std::size_t index = 0; index < result.verification.universal_observed_missing.size(); ++index) {
+                if (index != 0) std::cout << ',';
+                std::cout << result.verification.universal_observed_missing[index];
+            }
+            std::cout << "\nVariable-observed families present: ";
+            for (std::size_t index = 0; index < result.verification.variable_observed_present.size(); ++index) {
+                if (index != 0) std::cout << ',';
+                std::cout << result.verification.variable_observed_present[index];
+            }
+            std::cout << '\n';
             return 0;
         } catch (const std::exception& error) { std::cerr << "rb4pc-builder: " << error.what() << '\n'; return 1; }
     }
