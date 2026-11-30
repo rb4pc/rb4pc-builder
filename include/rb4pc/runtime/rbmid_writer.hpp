@@ -35,6 +35,9 @@ struct RB4LyricPrefix {
     std::size_t embedded_midi_track_count = 0;
     std::size_t embedded_midi_event_count = 0;
     std::size_t embedded_midi_string_count = 0;
+    std::size_t midi_tempo_count = 0;
+    std::size_t midi_time_signature_count = 0;
+    std::size_t midi_beat_count = 0;
 };
 
 [[nodiscard]] RB4LyricPrefix build_rb4_lyric_prefix(const MidiFileSummary& midi);
@@ -51,6 +54,7 @@ struct RB4LyricPrefix {
 [[nodiscard]] RB4LyricPrefix build_rb4_map_prefix(const MidiFileSummary& midi);
 [[nodiscard]] RB4LyricPrefix build_rb4_markup_prefix(const MidiFileSummary& midi);
 [[nodiscard]] RB4LyricPrefix build_rb4_embedded_midi_prefix(const MidiFileSummary& midi);
+[[nodiscard]] RB4LyricPrefix build_rb4_native(const MidiFileSummary& midi);
 void write_rb4_lyric_prefix(const std::filesystem::path& output_path,
                             const RB4LyricPrefix& prefix);
 

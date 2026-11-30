@@ -1238,6 +1238,16 @@ int main() {
     const auto embedded_markup_prefix = rb4pc::runtime::build_rb4_markup_prefix(embedded_prefix_midi);
     const auto embedded_prefix = rb4pc::runtime::build_rb4_embedded_midi_prefix(embedded_prefix_midi);
     const auto embedded_prefix_again = rb4pc::runtime::build_rb4_embedded_midi_prefix(embedded_prefix_midi);
+    auto native_midi = embedded_prefix_midi;
+    native_midi.tempo_changes = {{0, 500000}};
+    rb4pc::runtime::MidiTrackSummary beat_track;
+    beat_track.name = "BEAT";
+    beat_track.end_tick = 4000;
+    beat_track.raw_events = {{0, 0, 1, 0x90, 12, 100, {}}};
+    native_midi.tracks.push_back(beat_track);
+    const auto native_embedded_prefix = rb4pc::runtime::build_rb4_embedded_midi_prefix(native_midi);
+    const auto native_rbmid = rb4pc::runtime::build_rb4_native(native_midi);
+    const auto native_rbmid_again = rb4pc::runtime::build_rb4_native(native_midi);
     rb4pc::runtime::MidiFileSummary final_signature_boundary;
     final_signature_boundary.time_signature_changes = {
         {0, 4, 4}, {201600, 2, 4}, {202560, 4, 4}};
@@ -1661,6 +1671,13 @@ int main() {
                          std::equal(embedded_markup_prefix.bytes.begin(), embedded_markup_prefix.bytes.end(),
                                     embedded_prefix.bytes.begin()) &&
                          embedded_prefix.bytes == embedded_prefix_again.bytes &&
+                         native_rbmid.midi_tempo_count == 1 &&
+                         native_rbmid.midi_time_signature_count == 1 &&
+                         native_rbmid.midi_beat_count == 1 &&
+                         native_rbmid.bytes.size() == native_embedded_prefix.bytes.size() + 189 &&
+                         std::equal(native_embedded_prefix.bytes.begin(), native_embedded_prefix.bytes.end(),
+                                    native_rbmid.bytes.begin()) &&
+                         native_rbmid.bytes == native_rbmid_again.bytes &&
                          boundary_measures.size() == 106 && boundary_measures.back() == 202560 &&
                          rb4pc::runtime::forge_midi_tick_to_seconds(drum_mix_prefix_midi, 480) == 0.5 &&
                          rbmid_midi_correlation.vocal_tracks[0].distinct_authored_unknown_bytes ==

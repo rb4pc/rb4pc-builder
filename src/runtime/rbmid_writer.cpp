@@ -1338,14 +1338,108 @@ RB4LyricPrefix build_rb4_embedded_midi_prefix(const MidiFileSummary& midi) {
     prefix.bytes = writer.take();
     return prefix;
 }
+RB4LyricPrefix build_rb4_native(const MidiFileSummary& midi) {
+    auto prefix = build_rb4_embedded_midi_prefix(midi);
+    std::uint64_t final_tick_64 = 0;
+    for (const auto& track : midi.tracks) final_tick_64 = std::max(final_tick_64, track.end_tick);
+    if (final_tick_64 == 0 || final_tick_64 > 0xffffffffULL)
+        throw std::runtime_error("RB4 native final tick is outside the 32-bit nonzero range");
+    const auto final_tick = static_cast<std::uint32_t>(final_tick_64);
+    std::vector<std::uint32_t> resource_measures{0};
+    MidiTimeSignatureChange resource_previous = midi.time_signature_changes.front();
+    std::uint64_t resource_measure_count = 0;
+    for (const auto& change : midi.time_signature_changes) {
+        if (change.tick > 0) {
+            const auto beat_ticks = 1920U / resource_previous.denominator;
+            resource_measure_count += (change.tick - resource_previous.tick) /
+                                      beat_ticks / resource_previous.numerator;
+            auto last = resource_measures.back();
+            while (resource_measures.size() < resource_measure_count) {
+                last += 480U * resource_previous.numerator * 4U / resource_previous.denominator;
+                resource_measures.push_back(last);
+            }
+        }
+        resource_previous = change;
+    }
+    const auto final_measure_length = 480ULL * resource_previous.numerator * 4ULL /
+                                      resource_previous.denominator;
+    auto resource_candidate = static_cast<std::uint64_t>(resource_measures.back()) + final_measure_length;
+    while (resource_candidate < final_tick_64) {
+        if (resource_candidate > 0xffffffffULL)
+            throw std::runtime_error("RB4 native measure tick exceeds 32-bit range");
+        resource_measures.push_back(static_cast<std::uint32_t>(resource_candidate));
+        resource_candidate += final_measure_length;
+    }
+    if (resource_measures.size() > 0xffffffffULL)
+        throw std::runtime_error("RB4 native measure count exceeds 32-bit range");
+
+    LittleEndianWriter writer(std::move(prefix.bytes));
+    writer.u32(final_tick);
+    writer.u32(static_cast<std::uint32_t>(resource_measures.size()));
+    for (int index = 0; index < 6; ++index) writer.u32(0);
+    writer.u32(final_tick - 1);
+    for (int index = 0; index < 4; ++index) writer.f32(-1.0F);
+
+    if (midi.tempo_changes.size() > 0xffffffffULL)
+        throw std::runtime_error("RB4 native tempo count exceeds 32-bit range");
+    writer.u32(static_cast<std::uint32_t>(midi.tempo_changes.size()));
+    for (const auto& tempo : midi.tempo_changes) {
+        if (tempo.tick > 0xffffffffULL)
+            throw std::runtime_error("RB4 native tempo tick exceeds 32-bit range");
+        writer.f32(static_cast<float>(forge_midi_tick_to_seconds(midi, tempo.tick) * 1000.0));
+        writer.u32(static_cast<std::uint32_t>(tempo.tick));
+        const auto bpm = static_cast<float>(60'000'000.0 / tempo.microseconds_per_quarter);
+        writer.i32(static_cast<std::int32_t>(60'000'000.0F / bpm));
+        ++prefix.midi_tempo_count;
+    }
+
+    if (midi.time_signature_changes.size() > 0xffffffffULL)
+        throw std::runtime_error("RB4 native time-signature count exceeds 32-bit range");
+    writer.u32(static_cast<std::uint32_t>(midi.time_signature_changes.size()));
+    std::uint64_t measure = 0;
+    MidiTimeSignatureChange previous = midi.time_signature_changes.front();
+    for (const auto& signature : midi.time_signature_changes) {
+        if (signature.tick > 0) {
+            const auto beat_ticks = 1920U / previous.denominator;
+            measure += (signature.tick - previous.tick) / beat_ticks / previous.numerator;
+        }
+        if (measure > 0x7fffffffULL || signature.tick > 0xffffffffULL)
+            throw std::runtime_error("RB4 native time-signature field exceeds range");
+        writer.i32(static_cast<std::int32_t>(measure));
+        writer.u32(static_cast<std::uint32_t>(signature.tick));
+        writer.u16(signature.numerator); writer.u16(signature.denominator);
+        previous = signature;
+        ++prefix.midi_time_signature_count;
+    }
+
+    const auto beat_track = std::find_if(midi.tracks.begin(), midi.tracks.end(),
+        [](const MidiTrackSummary& track) { return track.name == "BEAT"; });
+    if (beat_track == midi.tracks.end()) throw std::runtime_error("RB4 native writer requires a BEAT track");
+    std::vector<std::pair<std::uint32_t, std::int32_t>> beats;
+    for (const auto& event : beat_track->raw_events) {
+        if (event.kind != 1 || (event.payload_one & 0xf0U) != 0x90U || event.payload_three == 0 ||
+            (event.payload_two != 12 && event.payload_two != 13)) continue;
+        if (event.tick > 0xffffffffULL) throw std::runtime_error("RB4 native beat tick exceeds 32-bit range");
+        beats.emplace_back(static_cast<std::uint32_t>(event.tick), event.payload_two == 12 ? 1 : 0);
+    }
+    writer.u32(static_cast<std::uint32_t>(beats.size()));
+    for (const auto& [tick, downbeat] : beats) {
+        writer.u32(tick); writer.i32(downbeat); ++prefix.midi_beat_count;
+    }
+    writer.i32(0);
+    writer.u32(static_cast<std::uint32_t>(midi.tracks.size()));
+    for (const auto& track : midi.tracks) writer.string(track.name);
+    prefix.bytes = writer.take();
+    return prefix;
+}
 void write_rb4_lyric_prefix(const std::filesystem::path& output_path,
                             const RB4LyricPrefix& prefix) {
     if (std::filesystem::exists(output_path))
-        throw std::runtime_error("RB4 lyric-prefix output already exists");
+        throw std::runtime_error("RB4 output already exists");
     std::ofstream output(output_path, std::ios::binary);
     output.write(reinterpret_cast<const char*>(prefix.bytes.data()),
                  static_cast<std::streamsize>(prefix.bytes.size()));
-    if (!output) throw std::runtime_error("could not write RB4 lyric prefix");
+    if (!output) throw std::runtime_error("could not write RB4 output");
 }
 
 } // namespace rb4pc::runtime

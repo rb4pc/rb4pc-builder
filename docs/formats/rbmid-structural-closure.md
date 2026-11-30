@@ -23,5 +23,10 @@ are summarized without disclosing strings.
 
 This closes the locally verifiable binary layout, not original engine semantics.
 Literal unknown fields, event meanings, exhaustive enum coverage, RB4-only
-variants, and writer correctness require independent paired evidence. Native
-RBMID writing/conversion therefore remains disabled.
+variants, and writer correctness required independent paired evidence; consequently,
+native RBMID writing remained disabled at v0.3360.0. Version 0.4520.0 now enables
+only the independently verified RB4 standard-MIDI family documented below.
+
+## Native RB4 writer closure
+
+Version 0.4520.0 reproduces the complete final timing block and exact EOF from standard MIDI. All 68 independent ForgeTool RB4 oracle outputs are byte-identical (35,217,006 total bytes), pass the strict reader, and one freshly generated result is accepted by ForgeTool 0.1.19 through both `rbmid2mid` and `reprocess`. See [the complete native RB4 writer](rbmid-rb4-native-writer.md). Read-only limitations remain for unverified RBVR/Fuser and unobserved variants, not for this verified RB4 family.
