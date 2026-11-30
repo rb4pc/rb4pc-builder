@@ -48,9 +48,9 @@ SongDirectoryFiles resolve_song_directory(const std::filesystem::path& directory
     if (has_schema_key && !has_valid_schema)
         throw std::runtime_error("song session manifest has a malformed schema version");
     const auto schema_version = has_valid_schema ? std::stoi(schema[1].str()) : 0;
-    if (schema_version < 0 || schema_version > 4)
+    if (schema_version < 0 || schema_version > 6)
         throw std::runtime_error("song session manifest uses an unsupported schema version");
-    const auto expects_native = schema_version == 3 || schema_version == 4;
+    const auto expects_native = schema_version >= 3 && schema_version <= 6;
     const std::regex native_key_pattern(R"regex("native"\s*:)regex");
     const auto has_native_key = std::regex_search(manifest, native_key_pattern);
     const std::regex native_pattern(
@@ -84,6 +84,32 @@ SongDirectoryFiles resolve_song_directory(const std::filesystem::path& directory
             throw std::runtime_error("song native RBMID fails strict exact-EOF validation");
         result.native_integrity_verified = true;
     }
+    const auto expects_songdata = schema_version == 5 || schema_version == 6;
+    const std::regex songdata_key_pattern(R"regex("songData"\s*:)regex");
+    const auto has_songdata_key = std::regex_search(manifest, songdata_key_pattern);
+    const std::regex songdata_pattern(
+        R"regex("songData"\s*:\s*\{\s*"file"\s*:\s*"([^"]+)"\s*,\s*"sha256"\s*:\s*"([0-9a-f]{64})"\s*,\s*"manifest"\s*:\s*"([^"]+)"\s*,\s*"manifestSha256"\s*:\s*"([0-9a-f]{64})"\s*,\s*"sourceSha256"\s*:\s*"([0-9a-f]{64})"\s*\})regex");
+    std::smatch songdata;
+    const auto has_valid_songdata = std::regex_search(manifest, songdata, songdata_pattern);
+    if (has_songdata_key && !has_valid_songdata)
+        throw std::runtime_error("song native songdata manifest is malformed");
+    if (expects_songdata != has_songdata_key)
+        throw std::runtime_error("songdata does not match the session manifest schema");
+    if (has_valid_songdata) {
+        const auto expected_songdata = short_name + ".songdta_pc";
+        const auto expected_songdata_manifest = expected_songdata + ".rb4pc-conversion.json";
+        if (songdata[1].str() != expected_songdata || songdata[3].str() != expected_songdata_manifest)
+            throw std::runtime_error("songdata manifest uses unexpected filenames");
+        result.native_songdata = normalized / expected_songdata;
+        result.native_songdata_manifest = normalized / expected_songdata_manifest;
+        if (!std::filesystem::is_regular_file(*result.native_songdata) ||
+            !std::filesystem::is_regular_file(*result.native_songdata_manifest) ||
+            std::filesystem::file_size(*result.native_songdata) != 1202 ||
+            inspector::sha256_file(*result.native_songdata) != songdata[2].str() ||
+            inspector::sha256_file(*result.native_songdata_manifest) != songdata[4].str())
+            throw std::runtime_error("songdata content does not match session.json hashes");
+        result.songdata_integrity_verified = true;
+    }
     const std::regex artwork_key_pattern(R"regex("artwork"\s*:)regex");
     const auto has_artwork_key = std::regex_search(manifest, artwork_key_pattern);
     const std::regex artwork_pattern(
@@ -92,7 +118,7 @@ SongDirectoryFiles resolve_song_directory(const std::filesystem::path& directory
     const auto has_valid_artwork = std::regex_search(manifest, artwork, artwork_pattern);
     if (has_artwork_key && !has_valid_artwork)
         throw std::runtime_error("song artwork manifest is malformed");
-    if ((schema_version == 2 || schema_version == 4) != has_artwork_key)
+    if ((schema_version == 2 || schema_version == 4 || schema_version == 6) != has_artwork_key)
         throw std::runtime_error("song artwork does not match the session manifest schema");
     if (has_valid_artwork) {
         const auto expected_artwork_name = short_name + ".png_pc";

@@ -765,9 +765,17 @@ int main() {
     rb4pc::runtime::render_text(text_framebuffer, "RB4PC", 2, 2, 0xffffffff, 2);
     const auto rendered_text_pixels = std::count(
         text_framebuffer.pixels().begin(), text_framebuffer.pixels().end(), 0xffffffffU);
-    const auto assembled_with_art = rb4pc::builder::assemble_song_directory_with_artwork(
-        assembly_midi_path, mogg_path, assembly_mix_path, convertible_texture_path,
-        directory / "assembly-output", "synthart");
+    const auto assembly_song_ini = directory / "assembly-song.ini";
+    write_file(assembly_song_ini,
+               "[song]\nname = Synthetic Native Song\nartist = RB4PC\nshortname = synthart\n"
+               "song_id = 460000\nsong_length = 1000\npreview_start_time = 0\npreview_end_time = 1000\n");
+    const auto failed_assembly_song_ini = directory / "failed-assembly-song.ini";
+    write_file(failed_assembly_song_ini,
+               "[song]\nname = Failed Native Song\nartist = RB4PC\nshortname = failedart\n"
+               "song_id = 460001\nsong_length = 1000\npreview_start_time = 0\npreview_end_time = 1000\n");
+    const auto assembled_with_art = rb4pc::builder::assemble_native_song_directory_with_artwork(
+        assembly_song_ini, assembly_midi_path, mogg_path, assembly_mix_path,
+        convertible_texture_path, directory / "assembly-output");
     const auto assembled_native_only = rb4pc::builder::assemble_song_directory(
         assembly_midi_path, mogg_path, assembly_mix_path,
         directory / "native-only-assembly-output", "synthnative");
@@ -776,9 +784,9 @@ int main() {
     const auto failed_assembly_root = directory / "failed-assembly-output";
     bool failed_assembly_rejected = false;
     try {
-        static_cast<void>(rb4pc::builder::assemble_song_directory_with_artwork(
-            assembly_midi_path, mogg_path, assembly_mix_path, opaque_texture_path,
-            failed_assembly_root, "failedart"));
+        static_cast<void>(rb4pc::builder::assemble_native_song_directory_with_artwork(
+            failed_assembly_song_ini, assembly_midi_path, mogg_path, assembly_mix_path,
+            opaque_texture_path, failed_assembly_root));
     } catch (const std::runtime_error&) { failed_assembly_rejected = true; }
     const auto failed_assembly_destination = failed_assembly_root / "songs" / "failedart";
     auto failed_assembly_staging = failed_assembly_destination;
@@ -843,6 +851,18 @@ int main() {
     rb4pc::runtime::SoftwareFramebuffer artwork_browser_framebuffer(640, 360);
     rb4pc::runtime::render_song_browser(
         artwork_browser_framebuffer, artwork_library, artwork_browser, true);
+    const auto valid_songdata_bytes = read_file(*resolved_with_art.native_songdata);
+    {
+        std::fstream tamper(*resolved_with_art.native_songdata,
+                            std::ios::binary | std::ios::in | std::ios::out);
+        tamper.seekp(0);
+        tamper.put(static_cast<char>(0xff));
+    }
+    bool tampered_songdata_rejected = false;
+    try { static_cast<void>(rb4pc::runtime::resolve_song_directory(assembled_with_art.directory)); }
+    catch (const std::runtime_error&) { tampered_songdata_rejected = true; }
+    write_file(*resolved_with_art.native_songdata, valid_songdata_bytes);
+    const auto restored_songdata = rb4pc::runtime::resolve_song_directory(assembled_with_art.directory);
     const auto valid_artwork_manifest = read_file(assembled_with_art.manifest);
     write_file(assembled_with_art.manifest,
                "{\"schemaVersion\":2,\"hashes\":{\"midi\":\"" +
@@ -1367,10 +1387,15 @@ int main() {
                          assembled_with_art.native_rbmid_strictly_valid &&
                          assembled_with_art.native_moggsong.has_value() &&
                          assembled_with_art.native_moggsong->metadata.midi_path == "synthart.rbmid" &&
+                         assembled_with_art.native_songdata_conversion.has_value() &&
+                         assembled_with_art.native_songdata_conversion->write.metadata.song_id == 460000 &&
                          failed_assembly_rejected && failed_assembly_clean &&
                          resolved_native_only.native_integrity_verified &&
                          !resolved_native_only.artwork.has_value() &&
                          resolved_with_art.integrity_verified && resolved_with_art.native_integrity_verified &&
+                         resolved_with_art.songdata_integrity_verified &&
+                         resolved_with_art.native_songdata.has_value() &&
+                         tampered_songdata_rejected && restored_songdata.songdata_integrity_verified &&
                          resolved_with_art.artwork_integrity_verified &&
                          resolved_with_art.artwork.has_value() &&
                          resolved_with_art.artwork_conversion_manifest.has_value() &&
@@ -2219,7 +2244,7 @@ int main() {
                      "texture container compatibility mismatch");
     passed &= expect(json.find("\"hashIndexValidated\": true") != std::string::npos,
                      "JSON path hash validation missing");
-    passed &= expect(pc_archive.record_count == 9 && pc_archive.payload_bytes != 0 &&
+    passed &= expect(pc_archive.record_count == 11 && pc_archive.payload_bytes != 0 &&
                          pc_archive_report.metadata.version == 10 &&
                          pc_archive_report.metadata.hash_index_validated &&
                          pc_archive_report.metadata.archives.size() == 1 &&
@@ -2232,10 +2257,10 @@ int main() {
                          pc_archive_split.archives.size() > 1 &&
                          pc_archive_split_report.archives.size() == pc_archive_split.archives.size() &&
                          pc_asset_catalog.valid_headers == 1 && pc_asset_catalog.invalid_headers == 0 &&
-                         pc_asset_catalog.records == 9 && pc_asset_catalog.intermediate_path_records >= 3 &&
+                         pc_asset_catalog.records == 11 && pc_asset_catalog.intermediate_path_records >= 3 &&
                          pc_asset_catalog.categories.at("audio") == 1 &&
                          pc_asset_catalog.categories.at("texture") == 1 &&
-                         pc_asset_catalog.unknown_extensions.at(".json") == 2 &&
+                         pc_asset_catalog.unknown_extensions.at(".json") == 3 &&
                          pc_asset_catalog_json.find("\"schemaVersion\": 1") != std::string::npos &&
                          pc_audio_catalog.valid_headers == 1 && pc_audio_catalog.audio_records == 1 &&
                          pc_audio_catalog.mogg_records == 1 && pc_audio_catalog.mogg_version_10 == 1 &&

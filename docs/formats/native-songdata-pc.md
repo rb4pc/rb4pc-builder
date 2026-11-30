@@ -31,3 +31,11 @@ RB4PCBuilder.exe <song.ini> --convert-native-songdata <new-output.songdta_pc>
 Required keys are `name`/`title`, `artist`, `song_id`, and `song_length` (milliseconds). `shortname` may be supplied or is derived from the directory. Supported optional keys include `album`, `genre`, `year`, `original_year`, `preview_start_time`, `preview_end_time`, `album_track_number`, `type`, `version`, `game_origin`, `diff_guitar`, `diff_bass`, `diff_vocals`, `diff_drums`, `diff_band`, `diff_keys`, `diff_real_keys`, `tutorial`, `album_art`, `cover`, `vocal_gender`, `medium`, `freestyle_vocals`, `vocal_parts`, `flags`, and `fake`.
 
 Defaults are deterministic: type 11, version -1, origin `ugc_plus`, numeric ranks/flags zero, album art true, other booleans false, and preview end `min(preview start + 30000, song length)`. The preview range must fit inside the song. Every defaulted field is listed in the manifest. The generated file is reread by RB4PC; an independent LibForge read of the validation fixture recovered the same identity, timing, ranks, type, and origin.
+## Transactional song integration (v0.4640.0)
+
+```text
+RB4PCBuilder.exe <song.ini> --assemble-native-song <notes.mid> <song.mogg> <song.mogg.dta> <output-root>
+RB4PCBuilder.exe <song.ini> --assemble-native-song-with-art <notes.mid> <song.mogg> <song.mogg.dta> <art.png_ps4> <output-root>
+```
+
+These workflows generate the songdata inside the same staging transaction as RBMID and moggsong metadata. Publication requires semantic reread and field equality; schema-5/6 `session.json` records payload, manifest, and source hashes. The runtime independently requires exactly 1202 bytes and verifies both published hashes. A tamper test proves that changing one songdata byte prevents resolution. A real generated record was also parsed by `LibForge.SongDataReader`, which recovered the expected identity and timing fields.
