@@ -947,6 +947,7 @@ int main() {
     const auto build_plan_json = rb4pc::builder::format_json(build_plan);
     const auto package_paths = rb4pc::builder::custom_song_package_paths("example");
     const auto custom_song_catalog = rb4pc::builder::scan_custom_songs(directory);
+    const auto custom_song_catalog_json = rb4pc::builder::format_json(custom_song_catalog);
     const auto midi_header = rb4pc::runtime::parse_standard_midi_header(midi_path);
     const auto track_midi_summary = rb4pc::runtime::parse_standard_midi(track_midi_path);
     const auto native_rbsong_timing = rb4pc::inspector::correlate_native_rbsong_venue_timing(native_rbsong_tree, track_midi_summary);
@@ -1429,7 +1430,12 @@ int main() {
     passed &= expect(custom_song_catalog.songs.size() == 1 &&
                          custom_song_catalog.songs[0].short_name == "example" &&
                          !custom_song_catalog.songs[0].ready &&
-                         !custom_song_catalog.songs[0].core_content_complete,
+                         !custom_song_catalog.songs[0].core_content_complete &&
+                         custom_song_catalog.songs[0].extension_records.at(".bin") == 1 &&
+                         custom_song_catalog.audited_songs == 0 &&
+                         custom_song_catalog.asset_families.empty() &&
+                         custom_song_catalog_json.find("\"schemaVersion\": 2") != std::string::npos &&
+                         custom_song_catalog_json.find("universal-observed is corpus evidence") != std::string::npos,
                      "custom-song installation scan mismatch");
     passed &= expect(assembled_with_art.artwork_conversion.has_value() &&
                          assembled_with_art.artwork_conversion->bits_per_pixel == 4 &&
