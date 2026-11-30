@@ -84,10 +84,10 @@ SongAssemblyResult assemble_song_directory_impl(
             throw std::runtime_error("generated native mix metadata failed semantic round-trip validation");
 
         const auto midi = runtime::parse_standard_midi(midi_path);
-        const auto native = runtime::build_rb4_native(midi);
+        const auto native = runtime::build_rbvr_native(midi);
         runtime::write_rb4_lyric_prefix(staging_rbmid, native);
         const auto strict = runtime::parse_rbmid_structural_prefix(staging_rbmid);
-        if (strict.header.format != runtime::RBMidFormat::rb4 || strict.remaining_bytes != 0 ||
+        if (strict.header.format != runtime::RBMidFormat::rbvr || strict.remaining_bytes != 0 ||
             strict.file_end_offset != strict.header.file_size)
             throw std::runtime_error("generated native RBMID failed strict exact-EOF validation");
         rbmid_sha256 = inspector::sha256_file(staging_rbmid);
@@ -143,7 +143,7 @@ SongAssemblyResult assemble_song_directory_impl(
                                          rbsong_path ? (artwork_conversion ? 8 : 7) :
                                          native_songdata ? (artwork_conversion ? 6 : 5) :
                                                            (artwork_conversion ? 4 : 3);
-        const auto schema_version = base_schema_version + (require_audio_audit ? 24 : 16);
+        const auto schema_version = base_schema_version + (require_audio_audit ? 40 : 32);
         output << "{\n  \"schemaVersion\": " << schema_version
                << ",\n  \"shortName\": \"" << short_name
                << "\",\n  \"files\": {\"midi\": \"notes.mid\", \"mogg\": \""
@@ -153,7 +153,8 @@ SongAssemblyResult assemble_song_directory_impl(
                << "\", \"mixMetadata\": \"" << session.mix_metadata_sha256 << "\"},\n"
                << "  \"native\": {\"rbmid\": \"" << staging_rbmid.filename().string()
                << "\", \"rbmidSha256\": \"" << rbmid_sha256
-               << "\", \"moggsongMetadata\": \"" << staging_moggsong.filename().string()
+               << "\", \"rbmidFormat\": 47, \"moggsongMetadata\": \""
+               << staging_moggsong.filename().string()
                << "\", \"moggsongMetadataSha256\": \"" << native_moggsong->destination_sha256
                << "\", \"moggsongManifest\": \"" << native_moggsong->manifest.filename().string()
                << "\", \"moggsongManifestSha256\": \""

@@ -60,22 +60,34 @@ SongDirectoryFiles resolve_song_directory(const std::filesystem::path& directory
     const auto legacy_schema = schema_version >= 0 && schema_version <= 18;
     const auto native_mix_schema = schema_version >= 19 && schema_version <= 26;
     const auto native_mix_audio_schema = schema_version >= 33 && schema_version <= 34;
-    if (!legacy_schema && !native_mix_schema && !native_mix_audio_schema)
+    const auto rbvr_native_mix_schema = schema_version >= 35 && schema_version <= 42;
+    const auto rbvr_native_mix_audio_schema = schema_version >= 49 && schema_version <= 50;
+    const auto rbvr_schema = rbvr_native_mix_schema || rbvr_native_mix_audio_schema;
+    if (!legacy_schema && !native_mix_schema && !native_mix_audio_schema && !rbvr_schema)
         throw std::runtime_error("song session manifest uses an unsupported schema version");
-    const auto feature_schema_version = native_mix_audio_schema ? schema_version - 24 :
+    const auto feature_schema_version = rbvr_native_mix_audio_schema ? schema_version - 40 :
+                                        rbvr_native_mix_schema ? schema_version - 32 :
+                                        native_mix_audio_schema ? schema_version - 24 :
                                         native_mix_schema ? schema_version - 16 :
                                         schema_version >= 11 ? schema_version - 8 : schema_version;
-    const auto expects_audio = (schema_version >= 11 && schema_version <= 18) || native_mix_audio_schema;
-    const auto expects_native_mix = native_mix_schema || native_mix_audio_schema;
+    const auto expects_audio = (schema_version >= 11 && schema_version <= 18) ||
+                               native_mix_audio_schema || rbvr_native_mix_audio_schema;
+    const auto expects_native_mix = native_mix_schema || native_mix_audio_schema || rbvr_schema;
     const auto expects_native = feature_schema_version >= 3 && feature_schema_version <= 10;
     const std::regex native_key_pattern(R"regex("native"\s*:)regex");
     const auto has_native_key = std::regex_search(manifest, native_key_pattern);
+    const std::regex rbmid_format_pattern(R"regex("rbmidFormat"\s*:\s*47)regex");
+    const std::regex rbmid_format_field_pattern(R"regex("rbmidFormat"\s*:\s*47\s*,\s*)regex");
+    const auto has_rbmid_format_47 = std::regex_search(manifest, rbmid_format_pattern);
+    const auto native_manifest = std::regex_replace(manifest, rbmid_format_field_pattern, "");
     const std::regex native_pattern(
         R"regex("native"\s*:\s*\{\s*"rbmid"\s*:\s*"([^"]+)"\s*,\s*"rbmidSha256"\s*:\s*"([0-9a-f]{64})"\s*,\s*"moggsongMetadata"\s*:\s*"([^"]+)"\s*,\s*"moggsongMetadataSha256"\s*:\s*"([0-9a-f]{64})"\s*,\s*"moggsongManifest"\s*:\s*"([^"]+)"\s*,\s*"moggsongManifestSha256"\s*:\s*"([0-9a-f]{64})"\s*\})regex");
     std::smatch native;
-    const auto has_valid_native = std::regex_search(manifest, native, native_pattern);
+    const auto has_valid_native = std::regex_search(native_manifest, native, native_pattern);
     if (has_native_key && !has_valid_native)
         throw std::runtime_error("song native-conversion manifest is malformed");
+    if (has_native_key && rbvr_schema != has_rbmid_format_47)
+        throw std::runtime_error("song native RBMID format claim does not match the session manifest schema");
     if (expects_native != has_native_key)
         throw std::runtime_error("song native conversion does not match the session manifest schema");
     if (has_valid_native) {
@@ -96,7 +108,8 @@ SongDirectoryFiles resolve_song_directory(const std::filesystem::path& directory
             inspector::sha256_file(*result.native_moggsong_manifest) != native[6].str())
             throw std::runtime_error("song native-conversion content does not match session.json hashes");
         const auto rbmid = parse_rbmid_structural_prefix(*result.native_rbmid);
-        if (rbmid.header.format != RBMidFormat::rb4 || rbmid.remaining_bytes != 0 ||
+        const auto expected_rbmid_format = rbvr_schema ? RBMidFormat::rbvr : RBMidFormat::rb4;
+        if (rbmid.header.format != expected_rbmid_format || rbmid.remaining_bytes != 0 ||
             rbmid.file_end_offset != rbmid.header.file_size)
             throw std::runtime_error("song native RBMID fails strict exact-EOF validation");
         result.native_integrity_verified = true;

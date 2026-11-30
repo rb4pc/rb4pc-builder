@@ -1089,6 +1089,8 @@ RB4LyricPrefix build_rb4_global_prefix(const MidiFileSummary& midi) {
     writer.i32(-1);
     writer.f32(100.0F);
     writer.u32(0);
+    prefix.vocal_range_count_offset = writer.size();
+    prefix.empty_rb4_vocal_range_sentinel = high_note < low_note;
     writer.u32(1);
     writer.f32(0.0F);
     writer.i32(0);
@@ -1444,6 +1446,18 @@ RB4LyricPrefix build_rbvr_native(const MidiFileSummary& midi) {
     }
     result.bytes[0] = static_cast<std::uint8_t>(static_cast<std::uint32_t>(RBMidFormat::rbvr));
     result.bytes[1] = result.bytes[2] = result.bytes[3] = 0;
+    if (result.empty_rb4_vocal_range_sentinel) {
+        if (result.vocal_range_count_offset + 20 > result.bytes.size() ||
+            result.vocal_range_count_offset >= result.rbvr_tick_insertion_offset) {
+            throw std::runtime_error("RBVR writer received an invalid empty vocal-range boundary");
+        }
+        std::fill_n(result.bytes.begin() + static_cast<std::ptrdiff_t>(result.vocal_range_count_offset), 4, 0);
+        result.bytes.erase(
+            result.bytes.begin() + static_cast<std::ptrdiff_t>(result.vocal_range_count_offset + 4),
+            result.bytes.begin() + static_cast<std::ptrdiff_t>(result.vocal_range_count_offset + 20));
+        result.rbvr_tick_insertion_offset -= 16;
+        result.vr_events_insertion_offset -= 16;
+    }
     // ForgeTool con2rbvr sets UnkVrTick to its default zero and creates an
     // empty RBVREVENTS object: seven empty arrays, one zero scalar, then one
     // final empty array (nine little-endian u32 values total).

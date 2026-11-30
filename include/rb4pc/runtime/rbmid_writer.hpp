@@ -38,6 +38,8 @@ struct RB4LyricPrefix {
     std::size_t midi_tempo_count = 0;
     std::size_t midi_time_signature_count = 0;
     std::size_t midi_beat_count = 0;
+    std::size_t vocal_range_count_offset = 0;
+    bool empty_rb4_vocal_range_sentinel = false;
     std::size_t rbvr_tick_insertion_offset = 0;
     std::size_t vr_events_insertion_offset = 0;
 };

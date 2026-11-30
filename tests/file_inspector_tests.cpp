@@ -961,6 +961,8 @@ int main() {
     const auto pc_corpus_publication = rb4pc::builder::write_pc_corpus_audit(
         character_archive.header, pc_corpus_audit_output);
     const auto resolved_with_art = rb4pc::runtime::resolve_song_directory(assembled_with_art.directory);
+    const auto assembled_rbmid_structure = rb4pc::runtime::parse_rbmid_structural_prefix(
+        *resolved_with_art.native_rbmid);
     const auto artwork_library = rb4pc::runtime::scan_song_library(directory / "assembly-output" / "songs");
     rb4pc::runtime::SongBrowserModel artwork_browser(artwork_library);
     rb4pc::runtime::SoftwareFramebuffer artwork_browser_framebuffer(640, 360);
@@ -1013,6 +1015,16 @@ int main() {
     write_file(*resolved_with_art.native_mix_metadata, valid_native_mix_bytes);
     const auto restored_native_mix = rb4pc::runtime::resolve_song_directory(assembled_with_art.directory);
     const auto valid_artwork_manifest = read_file(assembled_with_art.manifest);
+    auto invalid_rbmid_format_manifest = valid_artwork_manifest;
+    const auto rbmid_format_claim = invalid_rbmid_format_manifest.find("\"rbmidFormat\": 47");
+    if (rbmid_format_claim == std::string::npos)
+        throw std::runtime_error("assembled RBVR manifest is missing its format claim");
+    invalid_rbmid_format_manifest.replace(rbmid_format_claim, 19, "\"rbmidFormat\": 16");
+    write_file(assembled_with_art.manifest, invalid_rbmid_format_manifest);
+    bool tampered_rbmid_format_claim_rejected = false;
+    try { static_cast<void>(rb4pc::runtime::resolve_song_directory(assembled_with_art.directory)); }
+    catch (const std::runtime_error&) { tampered_rbmid_format_claim_rejected = true; }
+    write_file(assembled_with_art.manifest, valid_artwork_manifest);
     write_file(assembled_with_art.manifest,
                "{\"schemaVersion\":2,\"hashes\":{\"midi\":\"" +
                    rb4pc::inspector::sha256_file(assembled_with_art.directory / "notes.mid") +
@@ -1567,6 +1579,9 @@ int main() {
                          resolved_native_only.native_mix_integrity_verified &&
                          !resolved_native_only.artwork.has_value() &&
                          resolved_with_art.integrity_verified && resolved_with_art.native_integrity_verified &&
+                         assembled_rbmid_structure.header.format == rb4pc::runtime::RBMidFormat::rbvr &&
+                         assembled_rbmid_structure.remaining_bytes == 0 &&
+                         tampered_rbmid_format_claim_rejected &&
                          resolved_with_art.native_mix_integrity_verified &&
                          tampered_native_mix_rejected && restored_native_mix.native_mix_integrity_verified &&
                          resolved_with_art.songdata_integrity_verified &&
@@ -1926,6 +1941,7 @@ int main() {
                          native_rbvr_rbmid.bytes == native_rbvr_rbmid_again.bytes &&
                          native_rbvr_structure.header.format == rb4pc::runtime::RBMidFormat::rbvr &&
                          native_rbvr_structure.global_fields.rbvr_tick == 0 &&
+                         native_rbvr_structure.global_fields.vocal_range_count == 1 &&
                          native_rbvr_structure.vr_event_arrays.size() == 8 &&
                          native_rbvr_structure.total_vr_event_record_count == 0 &&
                          native_rbvr_structure.remaining_bytes == 0 &&
