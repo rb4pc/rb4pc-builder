@@ -2002,6 +2002,11 @@ int main() {
                          native_rbsong_diagnostic_json.find("\"strictValid\":true" ) != std::string::npos &&
                          native_rbsong_tree.inline_resources.size() == 1 && native_rbsong_tree.inline_resources[0].empty() &&
                          native_rbsong_tree.layers[0].version_23_field == 0x12345678 &&
+                         native_rbsong_tree.layers[0].objects[0].components[0].properties[0].type_descriptor.code == 256 &&
+                         native_rbsong_tree.layers[0].objects[0].components[0].properties[0]
+                                 .type_descriptor.children[0].code == 15 &&
+                         native_rbsong_tree.layers[0].objects[0].components[0].properties[0]
+                                 .type_descriptor.children[0].struct_reference_count == 0 &&
                          native_rbsong_tree.layers[0].inline_marker == 1 &&
                          native_rbsong_tree.layers[0].inline_marker_fields ==
                              std::vector<std::int32_t>({10, 20, 30, 40}) &&
@@ -2013,10 +2018,11 @@ int main() {
                          native_rbsong_json.find("\"version23Field\":305419896") != std::string::npos &&
                          native_rbsong_json.find("\"sourceOrdinal\":0") != std::string::npos &&
                          native_rbsong_json.find("\"inlineMarkerFields\":[10,20,30,40]") != std::string::npos &&
+                         native_rbsong_json.find("\"typeDescriptor\":{\"code\":256") != std::string::npos &&
                          native_rbsong_census_json.find("version=23|v23=305419896") != std::string::npos &&
                          native_rbsong_census_json.find("PropKeysSymCom|revision=3|unknown=1|properties=2" ) != std::string::npos &&
                          native_rbsong_writer_readiness_json.find("\"writerReady\":false") != std::string::npos &&
-                         native_rbsong_writer_readiness_json.find("\"blockerCount\":3") != std::string::npos &&
+                         native_rbsong_writer_readiness_json.find("\"blockerCount\":2") != std::string::npos &&
                          native_rbsong_investigation_json.find("\"currentLocalEvidenceExhausted\":true") != std::string::npos &&
                          native_rbsong_investigation_json.find("\"fullySemanticallyResolved\":false") != std::string::npos &&
                          native_rbsong_investigation_json.find("\"resolvedAreaCount\":6") != std::string::npos &&

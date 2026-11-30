@@ -47,7 +47,7 @@ int main(int argc, char* argv[]) {
             std::ofstream output(output_path, std::ios::binary);
             output << rb4pc::inspector::format_native_rbsong_writer_readiness_json(tree);
             if (!output) throw std::runtime_error("could not write rbsong writer-readiness report");
-            std::cout << "RBSong writer readiness: blocked (3 explicit blockers)\nReport: " << output_path.string() << '\n';
+            std::cout << "RBSong writer readiness: blocked (2 explicit blockers)\nReport: " << output_path.string() << '\n';
             return 0;
         } catch (const std::exception& error) { std::cerr << "rb4pc-builder: " << error.what() << '\n'; return 1; }
     }

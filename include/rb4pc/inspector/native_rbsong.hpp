@@ -24,9 +24,18 @@ struct NativeRbsongSymbolKey {
     std::string value;
 };
 
+struct NativeRbsongTypeDescription {
+    std::int32_t code = 0;
+    std::string name;
+    std::optional<std::int64_t> struct_reference_count;
+    std::vector<std::string> child_names;
+    std::vector<NativeRbsongTypeDescription> children;
+};
+
 struct NativeRbsongPropertySummary {
     std::string name;
     std::string type;
+    NativeRbsongTypeDescription type_descriptor;
     std::string value_json;
     std::vector<NativeRbsongSymbolKey> symbol_keys;
     std::optional<std::string> driven_class_name;

@@ -105,12 +105,7 @@ NativeRbsongHeader read_header(std::istream& input) {
     return result;
 }
 
-struct TypeDescription {
-    std::int32_t code = 0;
-    std::string name;
-    std::vector<std::string> child_names;
-    std::vector<TypeDescription> children;
-};
+using TypeDescription = NativeRbsongTypeDescription;
 
 TypeDescription read_type(std::istream& input);
 
@@ -125,6 +120,7 @@ std::vector<NativeRbsongPropertySummary> read_property_definitions(
         auto name = read_string(input);
         auto type = read_type(input);
         NativeRbsongPropertySummary property; property.name = std::move(name); property.type = type.name;
+        property.type_descriptor = type;
         properties.push_back(std::move(property));
         types.push_back(std::move(type));
     }
@@ -151,7 +147,7 @@ TypeDescription read_type(std::istream& input) {
         return result;
     }
     if ((result.code & 15) == 15) {
-        static_cast<void>(read_i64(input, "struct reference count"));
+        result.struct_reference_count = read_i64(input, "struct reference count");
         std::vector<TypeDescription> member_types;
         const auto members = read_property_definitions(input, member_types);
         result.name = "struct{";
@@ -364,6 +360,21 @@ ParsedResource read_resource(std::istream& input, int depth) {
     return result;
 }
 
+void write_type_json(std::ostringstream& output, const NativeRbsongTypeDescription& type) {
+    output << "{\"code\":" << type.code << ",\"name\":" << quote_json(type.name)
+           << ",\"structReferenceCount\":";
+    if (type.struct_reference_count) output << *type.struct_reference_count; else output << "null";
+    output << ",\"childNames\":[";
+    for (std::size_t index = 0; index < type.child_names.size(); ++index)
+        output << (index == 0 ? "" : ",") << quote_json(type.child_names[index]);
+    output << "],\"children\":[";
+    for (std::size_t index = 0; index < type.children.size(); ++index) {
+        if (index != 0) output << ',';
+        write_type_json(output, type.children[index]);
+    }
+    output << "]}";
+}
+
 void write_layers_json(std::ostringstream& output, const std::vector<NativeRbsongLayerSummary>& layers, int indent) {
     const std::string pad(static_cast<std::size_t>(indent), ' ');
     output << '[';
@@ -405,7 +416,9 @@ void write_layers_json(std::ostringstream& output, const std::vector<NativeRbson
                 for (std::size_t property_index = 0; property_index < component.properties.size(); ++property_index) {
                     const auto& property = component.properties[property_index];
                     output << (property_index == 0 ? "" : ",") << "{\"name\":" << quote_json(property.name)
-                           << ",\"type\":" << quote_json(property.type) << ",\"value\":" << property.value_json << '}';
+                           << ",\"type\":" << quote_json(property.type) << ",\"typeDescriptor\":";
+                    write_type_json(output, property.type_descriptor);
+                    output << ",\"value\":" << property.value_json << '}';
                 }
                 output << "]}";
             }
@@ -685,8 +698,7 @@ std::string format_native_rbsong_census_json(const NativeRbsongTreeSummary& tree
 
 std::string format_native_rbsong_writer_readiness_json(const NativeRbsongTreeSummary& tree) {
     const auto census_json = format_native_rbsong_census_json(tree);
-    const std::array<std::pair<std::string_view, std::string_view>, 3> blockers{{
-        {"type-descriptor", "raw recursive type codes are rendered canonically but not retained as a writable model"},
+    const std::array<std::pair<std::string_view, std::string_view>, 2> blockers{{
         {"general-property-values", "most decoded values are retained as JSON text rather than typed writable values"},
         {"consumer-validation", "no independently validated native RBSong writer/consumer round-trip exists"}
     }};
@@ -718,7 +730,7 @@ std::string format_native_rbsong_investigation_audit_json(const NativeRbsongTree
         {"malformed-outliers", "resolved-as-malformed", "three payload families contain impossible counts or physically truncated strings", "independent clean copies of the rejected records"},
         {"property-consumer-semantics", "external-evidence-required", "behavior labels remain candidates and do not prove renderer effects", "instrumented original-consumer traces or independently documented semantics"},
         {"manual-cams-semantics", "external-evidence-required", "one strict observation is insufficient for a behavior classification", "additional clean records containing manual_cams plus consumer evidence"},
-        {"lossless-native-writer", "blocked", "the readable model does not preserve every byte-level field and lacks an independent consumer round-trip", "preserve all six writer-audit gaps and validate with an independent consumer"},
+        {"lossless-native-writer", "blocked", "the readable model does not preserve every byte-level field and lacks an independent consumer round-trip", "preserve the remaining writer-audit gaps and validate with an independent consumer"},
         {"unobserved-variants", "new-samples-required", "absence from the local corpus cannot prove that other shapes do not exist", "additional user-owned version families, property types, and inline-resource depths"}
     }};
     std::size_t resolved_count = 0;

@@ -6,11 +6,10 @@ Version 0.2640.0 makes the native-writer boundary machine-readable:
 RB4PCBuilder.exe <input.rbsong> --audit-rbsong-writer-readiness <report.json>
 ```
 
-A strictly readable file is not automatically writable. Versions 0.4680.0–0.4760.0 preserve layer envelopes, source-ordered tombstones, and inline-resource envelopes. The current report still returns `losslessModel: false` and `writerReady: false` with three blockers:
+A strictly readable file is not automatically writable. Versions 0.4680.0–0.4800.0 preserve binary envelopes and the complete recursive raw type-descriptor tree. The current report still returns `losslessModel: false` and `writerReady: false` with two blockers:
 
-1. recursive type descriptors are rendered canonically but raw writable codes are not retained;
-2. most property values are stored as typed JSON text rather than a mutable lossless value model;
-3. no independently validated native writer/consumer round-trip exists.
+1. most property values are stored as JSON text rather than a typed writable value model;
+2. no independently validated native writer/consumer round-trip exists.
 
 The report embeds the per-file structural census so every decision remains tied to a measured input shape.
 
@@ -31,3 +30,6 @@ The lossless model now retains every consumed revision-3+ empty-object record in
 ## Inline-envelope preservation evidence (v0.4760.0)
 
 Each layer now retains its signed inline-resource marker literally and retains the four conditional signed words when the marker equals 1. Tree JSON and census output expose the envelope without changing the existing grouped resource view. A synthetic marker-1 record verifies four nonzero/zero words. Reprocessing the local corpus keeps 68 strict successes and eight malformed rejections across 136 layers. Observed markers are `1`, `14`, `15`, `16`, and `17`; all 18 marker-1 layers carry the exact conditional tuple `2,0,1,17`. The other marker values are preserved as observed and are not assigned semantics.
+## Recursive type-descriptor evidence (v0.4800.0)
+
+Every property now owns a public recursive descriptor retaining its signed raw code, canonical display name, optional signed 64-bit struct reference count, ordered member names, and ordered child descriptors. JSON exposes the same tree. The synthetic array-of-struct fixture verifies codes `256`/`15`, member ordering, and reference count `0`. Across the unchanged 68-valid/eight-malformed corpus boundary, the model retains 18,504 descriptor nodes, 16 raw codes (`0,3,5,7,8,9,10,11,12,13,15,16,261,266,267,271`), 2,030 struct descriptors with literal reference value `0`, and maximum recursive depth 3. No semantics are invented for raw codes.
