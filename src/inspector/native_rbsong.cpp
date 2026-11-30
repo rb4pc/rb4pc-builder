@@ -291,7 +291,7 @@ NativeRbsongLayerSummary read_layer(std::istream& input) {
     NativeRbsongLayerSummary layer;
     layer.version = read_i32(input, "entity layer version");
     if (layer.version < 8 || layer.version > 30) throw std::runtime_error("unsupported rbsong entity layer version");
-    if (layer.version >= 23) static_cast<void>(read_i32(input, "entity layer field"));
+    if (layer.version >= 23) layer.version_23_field = read_i32(input, "entity layer field");
     layer.file_slot_index = read_i32(input, "entity layer file slot");
     layer.total_object_layers = read_i16(input, "total object layers");
     const auto object_count = read_u32(input, "game object count");
@@ -362,7 +362,9 @@ void write_layers_json(std::ostringstream& output, const std::vector<NativeRbson
     for (std::size_t layer_index = 0; layer_index < layers.size(); ++layer_index) {
         const auto& layer = layers[layer_index];
         output << (layer_index == 0 ? "\n" : ",\n") << pad << "{\"version\":" << layer.version
-               << ",\"fileSlotIndex\":" << layer.file_slot_index << ",\"totalObjectLayers\":"
+               << ",\"version23Field\":";
+        if (layer.version_23_field) output << *layer.version_23_field; else output << "null";
+        output << ",\"fileSlotIndex\":" << layer.file_slot_index << ",\"totalObjectLayers\":"
                << layer.total_object_layers << ",\"objects\":[";
         for (std::size_t object_index = 0; object_index < layer.objects.size(); ++object_index) {
             const auto& object = layer.objects[object_index];
@@ -541,7 +543,9 @@ struct CensusData {
 
 void census_layers(const std::vector<NativeRbsongLayerSummary>& layers, CensusData& census) {
     for (const auto& layer : layers) {
-        const auto shape = "version=" + std::to_string(layer.version) + "|slot=" + std::to_string(layer.file_slot_index) +
+        const auto shape = "version=" + std::to_string(layer.version) + "|v23=" +
+            (layer.version_23_field ? std::to_string(*layer.version_23_field) : "absent") +
+            "|slot=" + std::to_string(layer.file_slot_index) +
             "|objectLayers=" + std::to_string(layer.total_object_layers) + "|objects=" + std::to_string(layer.objects.size());
         ++census.layer_shapes[shape];
         for (const auto& object : layer.objects) {
@@ -656,8 +660,7 @@ std::string format_native_rbsong_census_json(const NativeRbsongTreeSummary& tree
 
 std::string format_native_rbsong_writer_readiness_json(const NativeRbsongTreeSummary& tree) {
     const auto census_json = format_native_rbsong_census_json(tree);
-    const std::array<std::pair<std::string_view, std::string_view>, 6> blockers{{
-        {"layer-envelope-field", "entity layer version-23+ field is consumed but not preserved"},
+    const std::array<std::pair<std::string_view, std::string_view>, 5> blockers{{
         {"tombstone-payload", "revision-3+ empty-object payload fields are consumed but not preserved"},
         {"inline-envelope", "inline marker and marker fields are consumed but not preserved"},
         {"type-descriptor", "raw recursive type codes are rendered canonically but not retained as a writable model"},

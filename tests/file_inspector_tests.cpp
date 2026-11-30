@@ -220,7 +220,7 @@ int main() {
     std::vector<unsigned char> native_rbsong_bytes;
     append_u32(native_rbsong_bytes, 14); append_u32(native_rbsong_bytes, 1);
     append_u32(native_rbsong_bytes, 0); append_u32(native_rbsong_bytes, 20);
-    append_u32(native_rbsong_bytes, 1); append_u32(native_rbsong_bytes, 20); append_u32(native_rbsong_bytes, 0);
+    append_u32(native_rbsong_bytes, 1); append_u32(native_rbsong_bytes, 23); append_u32(native_rbsong_bytes, 0x12345678U); append_u32(native_rbsong_bytes, 0);
     native_rbsong_bytes.push_back(1); native_rbsong_bytes.push_back(0);
     append_u32(native_rbsong_bytes, 1); append_u32(native_rbsong_bytes, 0);
     append_u32(native_rbsong_bytes, 2); append_string(native_rbsong_bytes, "root"); append_u32(native_rbsong_bytes, 1);
@@ -1996,10 +1996,13 @@ int main() {
                          native_rbsong_diagnostic.strict_valid && native_rbsong_diagnostic.failure_category.empty() &&
                          native_rbsong_diagnostic_json.find("\"strictValid\":true" ) != std::string::npos &&
                          native_rbsong_tree.inline_resources.size() == 1 && native_rbsong_tree.inline_resources[0].empty() &&
+                         native_rbsong_tree.layers[0].version_23_field == 0x12345678 &&
                          native_rbsong_json.find("\"entityVersion\":20" ) != std::string::npos &&
+                         native_rbsong_json.find("\"version23Field\":305419896") != std::string::npos &&
+                         native_rbsong_census_json.find("version=23|v23=305419896") != std::string::npos &&
                          native_rbsong_census_json.find("PropKeysSymCom|revision=3|unknown=1|properties=2" ) != std::string::npos &&
                          native_rbsong_writer_readiness_json.find("\"writerReady\":false") != std::string::npos &&
-                         native_rbsong_writer_readiness_json.find("\"blockerCount\":6") != std::string::npos &&
+                         native_rbsong_writer_readiness_json.find("\"blockerCount\":5") != std::string::npos &&
                          native_rbsong_investigation_json.find("\"currentLocalEvidenceExhausted\":true") != std::string::npos &&
                          native_rbsong_investigation_json.find("\"fullySemanticallyResolved\":false") != std::string::npos &&
                          native_rbsong_investigation_json.find("\"resolvedAreaCount\":6") != std::string::npos &&

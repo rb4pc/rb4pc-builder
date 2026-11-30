@@ -38,7 +38,8 @@ int main(int argc, char* argv[]) {
             std::cout << "RBSong investigation: local evidence exhausted; external evidence remains\nReport: " << output_path.string() << '\n';
             return 0;
         } catch (const std::exception& error) { std::cerr << "rb4pc-builder: " << error.what() << '\n'; return 1; }
-    }    if (argc == 4 && std::string(argv[2]) == "--audit-rbsong-writer-readiness") {
+    }
+    if (argc == 4 && std::string(argv[2]) == "--audit-rbsong-writer-readiness") {
         try {
             const std::filesystem::path output_path = argv[3];
             if (std::filesystem::exists(output_path)) throw std::runtime_error("rbsong writer-readiness report already exists");
@@ -46,7 +47,7 @@ int main(int argc, char* argv[]) {
             std::ofstream output(output_path, std::ios::binary);
             output << rb4pc::inspector::format_native_rbsong_writer_readiness_json(tree);
             if (!output) throw std::runtime_error("could not write rbsong writer-readiness report");
-            std::cout << "RBSong writer readiness: blocked (6 explicit blockers)\nReport: " << output_path.string() << '\n';
+            std::cout << "RBSong writer readiness: blocked (5 explicit blockers)\nReport: " << output_path.string() << '\n';
             return 0;
         } catch (const std::exception& error) { std::cerr << "rb4pc-builder: " << error.what() << '\n'; return 1; }
     }
