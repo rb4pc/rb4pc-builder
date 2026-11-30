@@ -4,6 +4,8 @@
 #include "rb4pc/inspector/native_rbsong.hpp"
 #include "rb4pc/inspector/native_csv.hpp"
 #include "rb4pc/runtime/rbmid_parser.hpp"
+#include "rb4pc/runtime/mogg_parser.hpp"
+#include "rb4pc/runtime/mogg_mix.hpp"
 
 #include <algorithm>
 #include <fstream>
@@ -53,9 +55,11 @@ SongDirectoryFiles resolve_song_directory(const std::filesystem::path& directory
     if (has_schema_key && !has_valid_schema)
         throw std::runtime_error("song session manifest has a malformed schema version");
     const auto schema_version = has_valid_schema ? std::stoi(schema[1].str()) : 0;
-    if (schema_version < 0 || schema_version > 10)
+    if (schema_version < 0 || schema_version > 18)
         throw std::runtime_error("song session manifest uses an unsupported schema version");
-    const auto expects_native = schema_version >= 3 && schema_version <= 10;
+    const auto feature_schema_version = schema_version >= 11 ? schema_version - 8 : schema_version;
+    const auto expects_audio = schema_version >= 11;
+    const auto expects_native = feature_schema_version >= 3 && feature_schema_version <= 10;
     const std::regex native_key_pattern(R"regex("native"\s*:)regex");
     const auto has_native_key = std::regex_search(manifest, native_key_pattern);
     const std::regex native_pattern(
@@ -89,7 +93,7 @@ SongDirectoryFiles resolve_song_directory(const std::filesystem::path& directory
             throw std::runtime_error("song native RBMID fails strict exact-EOF validation");
         result.native_integrity_verified = true;
     }
-    const auto expects_songdata = schema_version >= 5 && schema_version <= 10;
+    const auto expects_songdata = feature_schema_version >= 5 && feature_schema_version <= 10;
     const std::regex songdata_key_pattern(R"regex("songData"\s*:)regex");
     const auto has_songdata_key = std::regex_search(manifest, songdata_key_pattern);
     const std::regex songdata_pattern(
@@ -115,7 +119,7 @@ SongDirectoryFiles resolve_song_directory(const std::filesystem::path& directory
             throw std::runtime_error("songdata content does not match session.json hashes");
         result.songdata_integrity_verified = true;
     }
-    const auto expects_rbsong = schema_version >= 7 && schema_version <= 10;
+    const auto expects_rbsong = feature_schema_version >= 7 && feature_schema_version <= 10;
     const std::regex rbsong_key_pattern(R"regex("rbsong"\s*:)regex");
     const auto has_rbsong_key = std::regex_search(manifest, rbsong_key_pattern);
     const std::regex rbsong_pattern(
@@ -148,7 +152,7 @@ SongDirectoryFiles resolve_song_directory(const std::filesystem::path& directory
             throw std::runtime_error("rbsong fails lossless byte-for-byte structural validation");
         result.rbsong_integrity_verified = true;
     }
-    const auto expects_csv = schema_version == 9 || schema_version == 10;
+    const auto expects_csv = feature_schema_version == 9 || feature_schema_version == 10;
     const std::regex csv_key_pattern(R"regex("nativeCsv"\s*:)regex");
     const auto has_csv_key = std::regex_search(manifest, csv_key_pattern);
     const std::regex csv_section_pattern(
@@ -192,6 +196,44 @@ SongDirectoryFiles resolve_song_directory(const std::filesystem::path& directory
         result.csv_integrity_verified = true;
     }
 
+    const std::regex audio_key_pattern(R"regex("nativeAudio"\s*:)regex");
+    const auto has_audio_key = std::regex_search(manifest, audio_key_pattern);
+    const std::regex audio_pattern(
+        R"regex("nativeAudio"\s*:\s*\{\s*"report"\s*:\s*"([^"]+)"\s*,\s*"reportSha256"\s*:\s*"([0-9a-f]{64})"\s*,\s*"moggSha256"\s*:\s*"([0-9a-f]{64})"\s*,\s*"mixSha256"\s*:\s*"([0-9a-f]{64})"\s*,\s*"decodedFrames"\s*:\s*([0-9]+)\s*,\s*"nativeAudioReady"\s*:\s*true\s*\})regex");
+    std::smatch audio;
+    const auto has_valid_audio = std::regex_search(manifest, audio, audio_pattern);
+    if (has_audio_key && !has_valid_audio)
+        throw std::runtime_error("song native audio manifest is malformed");
+    if (expects_audio != has_audio_key)
+        throw std::runtime_error("native audio audit does not match the session manifest schema");
+    if (has_valid_audio) {
+        const auto expected_report = short_name + ".native-audio.json";
+        if (audio[1].str() != expected_report || audio[3].str() != hashes[2].str() ||
+            audio[4].str() != hashes[3].str())
+            throw std::runtime_error("native audio manifest uses unexpected paths or source hashes");
+        result.native_audio_report = normalized / expected_report;
+        if (!std::filesystem::is_regular_file(*result.native_audio_report) ||
+            inspector::sha256_file(*result.native_audio_report) != audio[2].str())
+            throw std::runtime_error("native audio report does not match session.json hash");
+        std::ifstream report_input(*result.native_audio_report, std::ios::binary);
+        const std::string report{std::istreambuf_iterator<char>(report_input), std::istreambuf_iterator<char>()};
+        const auto decoded_frames = std::stoull(audio[5].str());
+        if (report.find("\"moggSha256\": \"" + audio[3].str() + "\"") == std::string::npos ||
+            report.find("\"mixSha256\": \"" + audio[4].str() + "\"") == std::string::npos ||
+            report.find("\"decodedFrames\": " + std::to_string(decoded_frames)) == std::string::npos ||
+            report.find("\"exactDeclaredFrameCount\": true") == std::string::npos ||
+            report.find("\"transportComplete\": true") == std::string::npos ||
+            report.find("\"nativeAudioReady\": true") == std::string::npos)
+            throw std::runtime_error("native audio report content disagrees with the song manifest");
+        const auto header = parse_mogg_header(result.mogg);
+        const auto vorbis = inspect_ogg_vorbis(result.mogg, header.ogg_offset);
+        const auto mix = parse_mogg_mix_metadata(result.mix_metadata, vorbis.channels);
+        if (header.version != 10 || !header.embedded_ogg || decoded_frames != vorbis.final_granule ||
+            mix.pans.size() != vorbis.channels || mix.volumes_db.size() != vorbis.channels)
+            throw std::runtime_error("native audio report fails independent structural validation");
+        result.audio_integrity_verified = true;
+    }
+
     const std::regex artwork_key_pattern(R"regex("artwork"\s*:)regex");
     const auto has_artwork_key = std::regex_search(manifest, artwork_key_pattern);
     const std::regex artwork_pattern(
@@ -200,7 +242,7 @@ SongDirectoryFiles resolve_song_directory(const std::filesystem::path& directory
     const auto has_valid_artwork = std::regex_search(manifest, artwork, artwork_pattern);
     if (has_artwork_key && !has_valid_artwork)
         throw std::runtime_error("song artwork manifest is malformed");
-    if ((schema_version == 2 || schema_version == 4 || schema_version == 6 || schema_version == 8 || schema_version == 10) != has_artwork_key)
+    if ((feature_schema_version == 2 || feature_schema_version == 4 || feature_schema_version == 6 || feature_schema_version == 8 || feature_schema_version == 10) != has_artwork_key)
         throw std::runtime_error("song artwork does not match the session manifest schema");
     if (has_valid_artwork) {
         const auto expected_artwork_name = short_name + ".png_pc";
