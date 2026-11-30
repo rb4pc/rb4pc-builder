@@ -915,7 +915,27 @@ int main() {
     } catch (const std::runtime_error&) { incomplete_production_rejected = true; }
     const auto incomplete_production_clean =
         std::filesystem::is_empty(incomplete_production_output);
-    const auto install_source_catalog = rb4pc::builder::scan_custom_songs(production_archive_output);
+    const auto minimal_production_output = directory / "pc-production-minimal";
+    std::filesystem::create_directory(minimal_production_output);
+    const auto minimal_production_archive = rb4pc::builder::build_pc_song_archive(
+        assembled_with_generated_rbsong.directory, minimal_production_output, "synthart", production_options);
+    const auto minimal_production_report =
+        rb4pc::inspector::inspect_header_set(minimal_production_archive.header);
+    const auto minimal_install_source_catalog =
+        rb4pc::builder::scan_custom_songs(minimal_production_output);
+    const auto minimal_install_target = directory / "installed-minimal-packages";
+    std::filesystem::create_directory(minimal_install_target);
+    const auto minimal_install_result =
+        rb4pc::builder::install_song_packages(minimal_install_source_catalog, minimal_install_target);
+    const auto minimal_installed_catalog =
+        rb4pc::builder::scan_custom_songs(minimal_install_target);
+    bool minimal_install_collision_rejected = false;
+    try {
+        static_cast<void>(rb4pc::builder::install_song_packages(
+            minimal_install_source_catalog, minimal_install_target));
+    } catch (const std::runtime_error&) {
+        minimal_install_collision_rejected = true;
+    }    const auto install_source_catalog = rb4pc::builder::scan_custom_songs(production_archive_output);
     const auto install_target = directory / "installed-packages";
     std::filesystem::create_directory(install_target);
     const auto install_plan = rb4pc::builder::create_install_plan(install_source_catalog, install_target);
@@ -2594,7 +2614,24 @@ int main() {
                          production_catalog.records == 8 &&
                          incomplete_production_rejected && incomplete_production_clean,
                      "production PC HDR/ARK allowlist validation mismatch");
-    passed &= expect(install_plan.operations.size() == 2 && install_plan.collisions == 0 &&
+    passed &= expect(minimal_production_archive.record_count == 6 &&
+                         minimal_production_report.metadata.file_records.size() == 6 &&
+                         minimal_production_archive.verification.content_verified &&
+                         minimal_production_archive.verification.forge_custom_required_present.size() == 6 &&
+                         minimal_production_archive.verification.forge_custom_required_missing.empty() &&
+                         minimal_production_archive.verification.variable_observed_present.empty() &&
+                         minimal_install_result.installed_files.size() == 2 &&
+                         minimal_install_result.post_install_verified &&
+                         minimal_install_result.verified_songs == 1 &&
+                         minimal_installed_catalog.ready_songs == 1 &&
+                         minimal_installed_catalog.songs[0].core_content_complete &&
+                         !minimal_installed_catalog.songs[0].extension_records.contains(".csv_pc") &&
+                         minimal_install_collision_rejected &&
+                         rb4pc::inspector::sha256_file(minimal_install_target / "synthart_pc.hdr") ==
+                             minimal_production_archive.header_sha256 &&
+                         rb4pc::inspector::sha256_file(minimal_install_target / "synthart_pc_0.ark") ==
+                             minimal_production_archive.archive_sha256.at(0),
+                     "template-free six-family installation mismatch");    passed &= expect(install_plan.operations.size() == 2 && install_plan.collisions == 0 &&
                          install_plan.operations[0].sha256.size() == 64 &&
                          install_plan_json.find("\"schemaVersion\": 2") != std::string::npos &&
                          install_plan_json.find("\"sha256\": \"") != std::string::npos &&
