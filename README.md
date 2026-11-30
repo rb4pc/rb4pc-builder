@@ -253,6 +253,8 @@ Version 0.5440.0 adds `--build-pc-production-archive`. Unlike the 15-record deve
 
 Version 0.5480.0 aligns the production HDR index and record layout with a real ForgeTool 0.1.19 custom package. RB4PC now implements ForgeTool's MurmurHash3 x86-32 flat bucket table, sentinel `-1` record flags, and native-family order; production GUIDs are deterministic but unique per short name. The decoder distinguishes `forge-flat-x86-32`, official `chained-x64-128`, and chained x86 layouts, so both the seven-record Forge reference and 237-record official package validate. The rebuilt eight-record package is deterministic, independently accepted, and uses the same core ordering/flags as ForgeTool. See [Forge package layout compatibility](docs/forge-package-layout-compatibility.md).
 
+Version 0.5520.0 makes full extraction of generated Forge-style packages byte-verifiable and prevents ordinary payload bytes from falsely triggering protected-ARK decoding. A real Forge custom package and the RB4PC package were extracted record by record. The comparison exposes the next format gap: ForgeTool emits RBVR RBMID `0x2f`, while RB4PC currently emits structurally complete RB4 `0x10`; LibForge accepts both, but that does not prove target-game equivalence. RBSong is still a preserved template, not song-specific authoring. See [Forge payload semantic comparison](docs/forge-payload-semantic-comparison.md). `nativeConversionComplete` remains false.
+
 ### 13. Generate a metadata catalog
 
 Open **Tools > PC Metadata Catalog**, select a PC HDR or folder, and choose a

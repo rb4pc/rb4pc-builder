@@ -15,11 +15,13 @@ struct ProtectedArkInfo {
 };
 
 [[nodiscard]] std::optional<ProtectedArkInfo> inspect_protected_ark(
-    const std::filesystem::path& path);
+    const std::filesystem::path& path,
+    std::optional<std::uint64_t> expected_logical_size = std::nullopt);
 
 void copy_ark_range(const std::filesystem::path& path,
                     std::uint64_t logical_offset,
                     std::uint64_t size,
-                    std::ostream& output);
+                    std::ostream& output,
+                    std::optional<std::uint64_t> expected_logical_size = std::nullopt);
 
 } // namespace rb4pc::inspector

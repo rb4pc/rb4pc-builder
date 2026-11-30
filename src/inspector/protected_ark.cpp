@@ -93,19 +93,26 @@ void seek(std::ifstream& input, std::uint64_t position, const char* error) {
 
 } // namespace
 
-std::optional<ProtectedArkInfo> inspect_protected_ark(const std::filesystem::path& path) {
+std::optional<ProtectedArkInfo> inspect_protected_ark(
+    const std::filesystem::path& path,
+    std::optional<std::uint64_t> expected_logical_size) {
     std::ifstream input(path, std::ios::binary);
     if (!input) throw std::runtime_error("could not open ARK volume: " + path.string());
     input.seekg(0, std::ios::end);
     const auto end = input.tellg();
     if (end < 36) return std::nullopt;
     const auto stored_size = static_cast<std::uint64_t>(end);
+    if (expected_logical_size && stored_size <= *expected_logical_size) return std::nullopt;
 
     seek(input, stored_size - 36, "could not seek to protected ARK descriptor");
     std::array<unsigned char, 4> encoded_size{};
     input.read(reinterpret_cast<char*>(encoded_size.data()), encoded_size.size());
     if (input.gcount() != static_cast<std::streamsize>(encoded_size.size())) return std::nullopt;
     const auto material_size = read_u32(encoded_size.data());
+    if (expected_logical_size &&
+        static_cast<std::uint64_t>(material_size) != stored_size - *expected_logical_size) {
+        return std::nullopt;
+    }
 
     // The Harmonix wrapper stores the key-material length 36 bytes from EOF. After
     // reading it, the reference stream seeks backwards by that length and reads the
@@ -133,8 +140,9 @@ std::optional<ProtectedArkInfo> inspect_protected_ark(const std::filesystem::pat
 void copy_ark_range(const std::filesystem::path& path,
                     std::uint64_t logical_offset,
                     std::uint64_t size,
-                    std::ostream& output) {
-    const auto protected_info = inspect_protected_ark(path);
+                    std::ostream& output,
+                    std::optional<std::uint64_t> expected_logical_size) {
+    const auto protected_info = inspect_protected_ark(path, expected_logical_size);
     std::ifstream input(path, std::ios::binary);
     if (!input) throw std::runtime_error("could not open ARK volume: " + path.string());
     input.seekg(0, std::ios::end);

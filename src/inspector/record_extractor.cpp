@@ -94,7 +94,7 @@ ExtractionResult extract_record(const HeaderSetReport& report,
     try {
         std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
         if (!output) throw std::runtime_error("could not create temporary extraction file");
-        copy_ark_range(archive.path, location.local_offset, record.size, output);
+        copy_ark_range(archive.path, location.local_offset, record.size, output, archive.declared_size);
         output.close();
         if (!output) throw std::runtime_error("could not finalize temporary extraction file");
         std::filesystem::rename(temporary, destination);

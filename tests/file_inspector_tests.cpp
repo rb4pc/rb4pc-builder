@@ -297,6 +297,22 @@ int main() {
     write_file(protected_ark_path, protected_stored + std::string(protected_footer.begin(), protected_footer.end()));
     std::ostringstream protected_decoded;
     rb4pc::inspector::copy_ark_range(protected_ark_path, 0, protected_plain.size(), protected_decoded);
+    if (protected_decoded.str() != protected_plain) {
+        throw std::runtime_error("protected ARK range decode did not preserve logical bytes");
+    }
+    const auto unprotected_ark_path = directory / "unprotected-descriptor-collision.ark";
+    std::vector<unsigned char> unprotected_bytes(128, 0);
+    unprotected_bytes[92] = 40; // Plausible descriptor bytes inside ordinary payload data.
+    write_file(unprotected_ark_path, std::string(unprotected_bytes.begin(), unprotected_bytes.end()));
+    if (rb4pc::inspector::inspect_protected_ark(unprotected_ark_path, unprotected_bytes.size())) {
+        throw std::runtime_error("declared-size unprotected ARK was misdetected as protected");
+    }
+    std::ostringstream unprotected_copy;
+    rb4pc::inspector::copy_ark_range(
+        unprotected_ark_path, 0, unprotected_bytes.size(), unprotected_copy, unprotected_bytes.size());
+    if (unprotected_copy.str() != std::string(unprotected_bytes.begin(), unprotected_bytes.end())) {
+        throw std::runtime_error("unprotected ARK copy changed descriptor-collision bytes");
+    }
 
     const auto metadata_song_directory = directory / "Metadata Song";
     std::filesystem::create_directory(metadata_song_directory);
@@ -846,6 +862,19 @@ int main() {
     const auto production_report = rb4pc::inspector::inspect_header_set(production_archive.header);
     const auto production_verification = rb4pc::builder::verify_pc_song_archive(
         assembled_with_art.directory, production_archive.header, "synthart", production_options);
+    rb4pc::inspector::SelectiveExtractionOptions production_extraction_options;
+    production_extraction_options.prefix = "pc/songs_download/synthart/";
+    const auto production_extraction_directory = directory / "pc-production-extracted";
+    const auto production_extraction = rb4pc::inspector::extract_records(
+        production_report, production_extraction_options, production_extraction_directory);
+    bool production_extraction_hashes_match = true;
+    for (const auto& record : production_report.metadata.file_records) {
+        const auto extracted = production_extraction_directory / std::filesystem::path(record.path);
+        const auto source = assembled_with_art.directory / std::filesystem::path(record.path).filename();
+        production_extraction_hashes_match = production_extraction_hashes_match &&
+            std::filesystem::is_regular_file(extracted) && std::filesystem::is_regular_file(source) &&
+            rb4pc::inspector::sha256_file(extracted) == rb4pc::inspector::sha256_file(source);
+    }
     const auto production_catalog = rb4pc::builder::catalog_pc_assets(production_archive_output);    const auto production_repeat_output = directory / "pc-production-archive-repeat";
     std::filesystem::create_directory(production_repeat_output);
     const auto production_archive_repeat = rb4pc::builder::build_pc_song_archive(
@@ -2448,6 +2477,9 @@ int main() {
                                      }) &&
                          production_archive.header_sha256 == production_archive_repeat.header_sha256 &&
                          production_archive.archive_sha256 == production_archive_repeat.archive_sha256 &&
+                         production_extraction.file_count == production_archive.record_count &&
+                         production_extraction.total_size == production_archive.payload_bytes &&
+                         production_extraction_hashes_match &&
                          rb4pc::inspector::murmur_hash3_x86_32(
                              "pc/songs_download/abcdefu/abcdefu.mogg", 0x9520e3c4U) == 0x4e7023f7U &&
                          production_report.metadata.file_records.size() == 8 &&
