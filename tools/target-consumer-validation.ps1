@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory = $true)][string]$PackageDirectory,
     [Parameter(Mandatory = $true)][string]$GameDirectory,
     [Parameter(Mandatory = $true)][string]$EvidenceDirectory,
-    [ValidateSet('NotTested','Passed','Failed')][string]$Outcome = 'NotTested',
+    [ValidateSet('NotTested','Passed','Failed','Blocked')][string]$Outcome = 'NotTested',
     [string]$Observation = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -23,7 +23,7 @@ function Read-Receipt {
     return Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
 }
 function Assert-ReceiptIdentity($receipt) {
-    if ($receipt.schemaVersion -ne 1 -or $receipt.scope -ne 'manual-original-game-consumer-validation') {
+    if ($receipt.schemaVersion -notin @(1, 2) -or $receipt.scope -ne 'manual-original-game-consumer-validation') {
         throw 'Target-validation receipt has an unsupported schema or scope.'
     }
     if ([IO.Path]::GetFullPath([string]$receipt.gameDirectory) -ne $script:gameRoot) {
@@ -75,12 +75,15 @@ switch ($Mode) {
                 $files.Add([ordered]@{ name = [IO.Path]::GetFileName($destination); size = [long](Get-Item -LiteralPath $destination).Length; sha256 = $hash })
             }
             $receipt = [ordered]@{
-                schemaVersion = 1
+                schemaVersion = 2
                 scope = 'manual-original-game-consumer-validation'
                 packageDirectory = $packageRoot
                 gameDirectory = $gameRoot
                 preparedUtc = [DateTime]::UtcNow.ToString('o')
                 files = $files
+                packageValidated = $true
+                gameValidated = $false
+                gameValidationStatus = 'not-tested'
                 nativeConversionComplete = $false
             }
             [IO.File]::WriteAllText((Get-ReceiptPath), ($receipt | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false)))
@@ -100,17 +103,27 @@ switch ($Mode) {
         $receipt = Read-Receipt
         Assert-ReceiptIdentity $receipt
         $verified = Test-InstalledFiles $receipt
-        if ($Outcome -eq 'NotTested') { throw 'Collect requires Outcome Passed or Failed after a manual original-game test.' }
+        if ($Outcome -eq 'NotTested') { throw 'Collect requires Outcome Passed, Failed, or Blocked after an original-game test attempt.' }
         if ($Observation.Length -gt 1000) { throw 'Observation is limited to 1000 characters.' }
+        if ($Outcome -eq 'Blocked' -and [string]::IsNullOrWhiteSpace($Observation)) {
+            throw 'Blocked outcomes require a short observation describing the external blocker.'
+        }
         $reportPath = Join-Path $evidenceRoot 'target-consumer-result.json'
         if (Test-Path -LiteralPath $reportPath) { throw 'Target-consumer result already exists.' }
         $report = [ordered]@{
-            schemaVersion = 1
+            schemaVersion = 2
             scope = 'user-observed-original-game-consumer-result'
             collectedUtc = [DateTime]::UtcNow.ToString('o')
             outcome = $Outcome
             observation = $Observation
             verifiedFiles = $verified
+            packageValidated = $true
+            gameValidated = ($Outcome -eq 'Passed')
+            gameValidationStatus = switch ($Outcome) {
+                'Passed' { 'accepted' }
+                'Failed' { 'rejected' }
+                'Blocked' { 'blocked' }
+            }
             provesOriginalGameAcceptance = ($Outcome -eq 'Passed')
             nativeConversionComplete = $false
         }

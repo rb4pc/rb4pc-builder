@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(RB4PC VERSION 0.5800.0 LANGUAGES CXX)
+project(RB4PC VERSION 0.5840.0 LANGUAGES CXX)
 
 option(RB4PC_BUILD_TESTS "Build RB4PC tests" ON)
 
@@ -199,6 +199,12 @@ if(RB4PC_BUILD_TESTS)
     add_executable(rb4pc-inspector-tests tests/file_inspector_tests.cpp)
     target_link_libraries(rb4pc-inspector-tests PRIVATE rb4pc_inspection)
     add_test(NAME rb4pc-inspector-tests COMMAND rb4pc-inspector-tests)
+    if(WIN32)
+        add_test(NAME rb4pc-target-consumer-validation-tests
+            COMMAND pwsh -NoProfile -File
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/target-consumer-validation-tests.ps1
+                -ScriptPath ${CMAKE_CURRENT_SOURCE_DIR}/tools/target-consumer-validation.ps1)
+    endif()
 endif()
 
 if(WIN32)
