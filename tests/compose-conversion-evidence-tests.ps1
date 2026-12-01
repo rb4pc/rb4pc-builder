@@ -1,0 +1,36 @@
+param([Parameter(Mandatory = $true)][string]$ScriptPath)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$root = Join-Path (Join-Path $PSScriptRoot '..\build') ('conversion-evidence-test-' + [Guid]::NewGuid().ToString('N'))
+try {
+    [IO.Directory]::CreateDirectory($root) | Out-Null
+    $utf8 = New-Object Text.UTF8Encoding($false)
+    function Write-Json([string]$Name, $Value) { $path=Join-Path $root $Name; [IO.File]::WriteAllText($path,($Value|ConvertTo-Json -Depth 8),$utf8); return $path }
+    $hdrHash='1111111111111111111111111111111111111111111111111111111111111111'
+    $arkHash='2222222222222222222222222222222222222222222222222222222222222222'
+    $files=@([ordered]@{name='test_pc.hdr';size=10;sha256=$hdrHash},[ordered]@{name='test_pc_0.ark';size=20;sha256=$arkHash})
+    $catalog=Write-Json 'catalog.json' ([ordered]@{schemaVersion=2;songCount=1;readySongCount=1;songs=@([ordered]@{shortName='test';records=6;ready=$true;content=[ordered]@{coreComplete=$true}})})
+    $families=@('compiledMoggDta','mogg','moggsong','rbmid','rbsong','songdata')
+    $checks=@($families|ForEach-Object{[ordered]@{family=$_;accepted=$true}})
+    $reader=Write-Json 'reader.json' ([ordered]@{requiredFamilies=$families;allEntriesBounded=$true;independentReaderComplete=$true;missingOrRejectedRequiredFamilies=@();recordCount=6;headerSha256=$hdrHash;checks=$checks})
+    $receipt=Write-Json 'receipt.json' ([ordered]@{schemaVersion=2;scope='manual-original-game-consumer-validation';files=$files})
+    $resultObject=[ordered]@{schemaVersion=2;scope='user-observed-original-game-consumer-result';verifiedFiles=$files;packageValidated=$true;gameValidated=$false;gameValidationStatus='blocked';provesOriginalGameAcceptance=$false}
+    $result=Write-Json 'result.json' $resultObject
+    $output=Join-Path $root 'composed.json'
+    & $ScriptPath -CatalogPath $catalog -IndependentReaderReportPath $reader -TargetReceiptPath $receipt -TargetResultPath $result -OutputPath $output
+    $composed=Get-Content -LiteralPath $output -Raw|ConvertFrom-Json
+    if(-not $composed.packageValidated -or -not $composed.independentReaderValidated -or -not $composed.installationHashesValidated -or $composed.gameValidated -or $composed.gameValidationStatus -ne 'blocked' -or $composed.completionReviewReady -or $composed.nativeConversionComplete){throw 'Composed blocked evidence is incorrect.'}
+    $acceptedObject=[ordered]@{schemaVersion=2;scope='user-observed-original-game-consumer-result';verifiedFiles=$files;packageValidated=$true;gameValidated=$true;gameValidationStatus='accepted';provesOriginalGameAcceptance=$true}
+    $acceptedResult=Write-Json 'accepted-result.json' $acceptedObject
+    $acceptedOutput=Join-Path $root 'accepted-composed.json'
+    & $ScriptPath -CatalogPath $catalog -IndependentReaderReportPath $reader -TargetReceiptPath $receipt -TargetResultPath $acceptedResult -OutputPath $acceptedOutput
+    $accepted=Get-Content -LiteralPath $acceptedOutput -Raw|ConvertFrom-Json
+    if(-not $accepted.gameValidated -or $accepted.gameValidationStatus -ne 'accepted' -or -not $accepted.completionReviewReady -or $accepted.nativeConversionComplete){throw 'Accepted evidence did not require an explicit completion review.'}
+    $resultObject.verifiedFiles[1].sha256='3333333333333333333333333333333333333333333333333333333333333333'
+    $badResult=Write-Json 'bad-result.json' $resultObject
+    $badOutput=Join-Path $root 'bad-composed.json'; $rejected=$false
+    try { & $ScriptPath -CatalogPath $catalog -IndependentReaderReportPath $reader -TargetReceiptPath $receipt -TargetResultPath $badResult -OutputPath $badOutput }
+    catch { $rejected=$_.Exception.Message -like '*differs for*' }
+    if(-not $rejected -or (Test-Path -LiteralPath $badOutput) -or (Test-Path -LiteralPath ($badOutput+'.rb4pc-part'))){throw 'Cross-evidence tampering was not rejected transactionally.'}
+    Write-Output 'Conversion-evidence composition tests passed.'
+} finally { if(Test-Path -LiteralPath $root){Remove-Item -LiteralPath $root -Recurse -Force} }

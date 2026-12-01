@@ -266,6 +266,8 @@ Version 0.5800.0 adds `tools/target-consumer-validation.ps1` for the remaining o
 
 Version 0.5840.0 separates package evidence from original-game evidence in that protocol. Receipts now publish `packageValidated: true`, while collection records `gameValidationStatus` as `accepted`, `rejected`, or `blocked`; a blocked hardware/runtime attempt can never set `gameValidated` or `provesOriginalGameAcceptance`. Automated coverage verifies the blocked state and rejects a changed installed payload before evidence collection. The local six-family package remains independently readable and hash-verified, but headset availability still prevents an original-game verdict, so `nativeConversionComplete` remains `false`.
 
+Version 0.5880.0 adds `tools/compose-conversion-evidence.ps1`, which transactionally cross-checks the installed catalog, the independent LibForge report, the target receipt, and the target-consumer result. It pins the six required families, record counts, bounded reader acceptance, and identical installed file hashes. The real one-song/six-record report validates the package, independent reader, and installation while retaining `gameValidationStatus: blocked` and `nativeConversionComplete: false`. A changed ARK hash is rejected without report residue. See [composed conversion evidence](docs/composed-conversion-evidence.md).
+
 ### 13. Generate a metadata catalog
 
 Open **Tools > PC Metadata Catalog**, select a PC HDR or folder, and choose a

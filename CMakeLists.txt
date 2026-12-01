@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(RB4PC VERSION 0.5840.0 LANGUAGES CXX)
+project(RB4PC VERSION 0.5880.0 LANGUAGES CXX)
 
 option(RB4PC_BUILD_TESTS "Build RB4PC tests" ON)
 
@@ -204,6 +204,10 @@ if(RB4PC_BUILD_TESTS)
             COMMAND pwsh -NoProfile -File
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/target-consumer-validation-tests.ps1
                 -ScriptPath ${CMAKE_CURRENT_SOURCE_DIR}/tools/target-consumer-validation.ps1)
+        add_test(NAME rb4pc-compose-conversion-evidence-tests
+            COMMAND pwsh -NoProfile -File
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/compose-conversion-evidence-tests.ps1
+                -ScriptPath ${CMAKE_CURRENT_SOURCE_DIR}/tools/compose-conversion-evidence.ps1)
     endif()
 endif()
 

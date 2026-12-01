@@ -1,0 +1,18 @@
+# Composed native-song conversion evidence
+
+Version 0.5880.0 adds `tools/compose-conversion-evidence.ps1` to join four independently produced evidence sources without copying proprietary payloads:
+
+1. the installed custom-song catalog;
+2. the user-supplied LibForge/ForgeTool reader report;
+3. the target-installation receipt; and
+4. the target-consumer result.
+
+The composer requires every catalog song to be ready and core-complete, pins the six-family Forge custom contract, requires accepted and bounded independent-reader checks, compares record counts, and requires the receipt and consumer result to contain identical filenames, sizes, and SHA-256 values. The installed HDR hash must also equal the header hash read independently by LibForge. Any mismatch aborts before publication and removes the temporary report.
+
+The output separates `packageValidated`, `independentReaderValidated`, and `installationHashesValidated` from `gameValidated`. A blocked game attempt can produce a valid composed report but cannot set `completionReviewReady` or `nativeConversionComplete`. Even an accepted game result only makes the evidence ready for explicit completion review; this tool does not silently change the project-wide completion claim.
+
+## Real evidence
+
+The local `abcdefu` report composes one ready song, six records, and all six required families. It binds the known 486-byte HDR and 14,839,674-byte ARK hashes to the independent-reader and target evidence. The package, independent reader, and installation hashes are validated; Meta Horizon Link's physical-headset requirement leaves `gameValidationStatus: blocked`, `gameValidated: false`, `completionReviewReady: false`, and `nativeConversionComplete: false`.
+
+Automated coverage verifies the blocked success path and changes one ARK hash in the target result. The changed evidence is rejected without either a final report or `.rb4pc-part` residue. No GitHub Release is produced.
