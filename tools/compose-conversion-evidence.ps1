@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory = $true)][string]$IndependentReaderReportPath,
     [Parameter(Mandatory = $true)][string]$TargetReceiptPath,
     [Parameter(Mandatory = $true)][string]$TargetResultPath,
+    [Parameter(Mandatory = $true)][string]$RebuiltPackageDirectory,
     [Parameter(Mandatory = $true)][string]$OutputPath
 )
 $ErrorActionPreference = 'Stop'
@@ -95,6 +96,7 @@ foreach ($name in $receiptFiles.Keys) {
 }
 $sourceFiles = Test-PhysicalFileMap ([string]$receipt.packageDirectory) $receiptFiles 'Source package'
 $installedFiles = Test-PhysicalFileMap ([string]$receipt.gameDirectory) $receiptFiles 'Installed package'
+$rebuiltFiles = Test-PhysicalFileMap $RebuiltPackageDirectory $receiptFiles 'Rebuilt package'
 $headers = @($receiptFiles.Keys | Where-Object { $_ -like '*_pc.hdr' })
 $archives = @($receiptFiles.Keys | Where-Object { $_ -like '*_pc_*.ark' })
 if ($headers.Count -ne 1 -or $archives.Count -lt 1) { throw 'Target evidence must contain one HDR and at least one ARK.' }
@@ -118,6 +120,7 @@ $report = [ordered]@{
     installationHashesValidated = $true
     sourcePackageFilesValidated = $true
     installedFilesValidatedLive = $true
+    deterministicRebuildValidated = $true
     gameValidated = $gameValidated
     gameValidationStatus = $status
     completionReviewReady = $gameValidated
@@ -129,6 +132,7 @@ $report = [ordered]@{
         targetResultSha256 = Get-Sha256 $resultFull
         sourcePackageFiles = $sourceFiles
         installedFiles = $installedFiles
+        rebuiltPackageFiles = $rebuiltFiles
     }
 }
 $temporary = $outputFull + '.rb4pc-part'

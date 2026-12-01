@@ -270,6 +270,8 @@ Version 0.5880.0 adds `tools/compose-conversion-evidence.ps1`, which transaction
 
 Version 0.5920.0 extends that composition with live physical-file verification. Every receipt filename is confined to its source-package and game directories; current sizes and SHA-256 values are reread from both copies before publication. The real HDR/ARK pairs remain byte-identical, while an automated post-receipt ARK mutation is rejected without temporary or final residue. The report now distinguishes `sourcePackageFilesValidated` and `installedFilesValidatedLive`; the game result remains blocked and `nativeConversionComplete` remains `false`.
 
+Version 0.5960.0 additionally requires a package rebuilt by the current Builder. A clean reconstruction from the retained transactional `abcdefu` directory reproduced the 486-byte HDR and 14,839,674-byte ARK byte for byte; the composed report now sets `deterministicRebuildValidated: true` only when source, installed, and rebuilt copies agree. A mutated rebuilt HDR is rejected without residue. Original-game validation remains blocked, so `nativeConversionComplete` stays `false`.
+
 ### 13. Generate a metadata catalog
 
 Open **Tools > PC Metadata Catalog**, select a PC HDR or folder, and choose a
