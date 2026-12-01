@@ -16,3 +16,8 @@ The output separates `packageValidated`, `independentReaderValidated`, and `inst
 The local `abcdefu` report composes one ready song, six records, and all six required families. It binds the known 486-byte HDR and 14,839,674-byte ARK hashes to the independent-reader and target evidence. The package, independent reader, and installation hashes are validated; Meta Horizon Link's physical-headset requirement leaves `gameValidationStatus: blocked`, `gameValidated: false`, `completionReviewReady: false`, and `nativeConversionComplete: false`.
 
 Automated coverage verifies the blocked success path and changes one ARK hash in the target result. The changed evidence is rejected without either a final report or `.rb4pc-part` residue. No GitHub Release is produced.
+## Live physical-file verification (v0.5920.0)
+
+Version 0.5920.0 no longer relies on the receipt/result agreement alone. The composer resolves the receipt's source package and game directories, confines every filename to the selected directory, rereads every physical file, and compares its current size and SHA-256 with the evidence before creating the report. The report exposes `sourcePackageFilesValidated` and `installedFilesValidatedLive` separately and records both remeasured file sets.
+
+The real source and installed `abcdefu` HDR/ARK pairs still match exactly. Automated coverage changes a byte in the live installed ARK after valid reports have been produced; composition rejects it before temporary-file creation and leaves no output residue. This strengthens package evidence but does not change the blocked original-game result or `nativeConversionComplete: false`.

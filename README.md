@@ -268,6 +268,8 @@ Version 0.5840.0 separates package evidence from original-game evidence in that 
 
 Version 0.5880.0 adds `tools/compose-conversion-evidence.ps1`, which transactionally cross-checks the installed catalog, the independent LibForge report, the target receipt, and the target-consumer result. It pins the six required families, record counts, bounded reader acceptance, and identical installed file hashes. The real one-song/six-record report validates the package, independent reader, and installation while retaining `gameValidationStatus: blocked` and `nativeConversionComplete: false`. A changed ARK hash is rejected without report residue. See [composed conversion evidence](docs/composed-conversion-evidence.md).
 
+Version 0.5920.0 extends that composition with live physical-file verification. Every receipt filename is confined to its source-package and game directories; current sizes and SHA-256 values are reread from both copies before publication. The real HDR/ARK pairs remain byte-identical, while an automated post-receipt ARK mutation is rejected without temporary or final residue. The report now distinguishes `sourcePackageFilesValidated` and `installedFilesValidatedLive`; the game result remains blocked and `nativeConversionComplete` remains `false`.
+
 ### 13. Generate a metadata catalog
 
 Open **Tools > PC Metadata Catalog**, select a PC HDR or folder, and choose a

@@ -34,6 +34,23 @@ function Get-FileMap($Files, [string]$Label) {
     if ($map.Count -lt 2) { throw "$Label must describe at least one HDR and one ARK." }
     return $map
 }
+function Test-PhysicalFileMap([string]$Root, $Map, [string]$Label) {
+    $fullRoot = [IO.Path]::GetFullPath($Root)
+    if (-not (Test-Path -LiteralPath $fullRoot -PathType Container)) { throw "$Label directory does not exist: $fullRoot" }
+    $verified = New-Object System.Collections.Generic.List[object]
+    foreach ($name in ($Map.Keys | Sort-Object)) {
+        $path = [IO.Path]::GetFullPath((Join-Path $fullRoot $name))
+        if ([IO.Path]::GetDirectoryName($path) -ne $fullRoot) { throw "$Label filename escapes its directory: $name" }
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "$Label file is missing: $name" }
+        $item = Get-Item -LiteralPath $path
+        $hash = Get-Sha256 $path
+        if ([long]$item.Length -ne [long]$Map[$name].size -or $hash -ne [string]$Map[$name].sha256) {
+            throw "$Label physical file differs from its evidence: $name"
+        }
+        $verified.Add([ordered]@{ name = $name; size = [long]$item.Length; sha256 = $hash })
+    }
+    return $verified
+}
 
 $catalogFull = [IO.Path]::GetFullPath($CatalogPath)
 $readerFull = [IO.Path]::GetFullPath($IndependentReaderReportPath)
@@ -76,6 +93,8 @@ foreach ($name in $receiptFiles.Keys) {
     if (-not $resultFiles.ContainsKey($name) -or $receiptFiles[$name].size -ne $resultFiles[$name].size -or
         $receiptFiles[$name].sha256 -ne $resultFiles[$name].sha256) { throw "Receipt/result evidence differs for $name." }
 }
+$sourceFiles = Test-PhysicalFileMap ([string]$receipt.packageDirectory) $receiptFiles 'Source package'
+$installedFiles = Test-PhysicalFileMap ([string]$receipt.gameDirectory) $receiptFiles 'Installed package'
 $headers = @($receiptFiles.Keys | Where-Object { $_ -like '*_pc.hdr' })
 $archives = @($receiptFiles.Keys | Where-Object { $_ -like '*_pc_*.ark' })
 if ($headers.Count -ne 1 -or $archives.Count -lt 1) { throw 'Target evidence must contain one HDR and at least one ARK.' }
@@ -97,6 +116,8 @@ $report = [ordered]@{
     packageValidated = $true
     independentReaderValidated = $true
     installationHashesValidated = $true
+    sourcePackageFilesValidated = $true
+    installedFilesValidatedLive = $true
     gameValidated = $gameValidated
     gameValidationStatus = $status
     completionReviewReady = $gameValidated
@@ -106,9 +127,8 @@ $report = [ordered]@{
         independentReaderReportSha256 = Get-Sha256 $readerFull
         targetReceiptSha256 = Get-Sha256 $receiptFull
         targetResultSha256 = Get-Sha256 $resultFull
-        installedFiles = @($receiptFiles.Keys | Sort-Object | ForEach-Object {
-            [ordered]@{ name = $_; size = $receiptFiles[$_].size; sha256 = $receiptFiles[$_].sha256 }
-        })
+        sourcePackageFiles = $sourceFiles
+        installedFiles = $installedFiles
     }
 }
 $temporary = $outputFull + '.rb4pc-part'
