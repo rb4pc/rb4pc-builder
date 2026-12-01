@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$CatalogPath,
     [Parameter(Mandatory = $true)][string]$IndependentReaderReportPath,
+    [Parameter(Mandatory = $true)][string]$RebuiltIndependentReaderReportPath,
     [Parameter(Mandatory = $true)][string]$TargetReceiptPath,
     [Parameter(Mandatory = $true)][string]$TargetResultPath,
     [Parameter(Mandatory = $true)][string]$RebuiltPackageDirectory,
@@ -55,6 +56,7 @@ function Test-PhysicalFileMap([string]$Root, $Map, [string]$Label) {
 
 $catalogFull = [IO.Path]::GetFullPath($CatalogPath)
 $readerFull = [IO.Path]::GetFullPath($IndependentReaderReportPath)
+$rebuiltReaderFull = [IO.Path]::GetFullPath($RebuiltIndependentReaderReportPath)
 $receiptFull = [IO.Path]::GetFullPath($TargetReceiptPath)
 $resultFull = [IO.Path]::GetFullPath($TargetResultPath)
 $outputFull = [IO.Path]::GetFullPath($OutputPath)
@@ -64,6 +66,7 @@ if (-not (Test-Path -LiteralPath $parent -PathType Container)) { throw 'Output p
 
 $catalog = Read-JsonFile $catalogFull 'Catalog'
 $reader = Read-JsonFile $readerFull 'Independent-reader report'
+$rebuiltReader = Read-JsonFile $rebuiltReaderFull 'Rebuilt independent-reader report'
 $receipt = Read-JsonFile $receiptFull 'Target receipt'
 $result = Read-JsonFile $resultFull 'Target result'
 
@@ -84,6 +87,23 @@ if (-not [bool]$reader.allEntriesBounded -or -not [bool]$reader.independentReade
 if ([int]$reader.recordCount -ne $recordCount) { throw 'Catalog and independent-reader record counts differ.' }
 $acceptedFamilies = @($reader.checks | Where-Object { [bool]$_.accepted } | ForEach-Object { [string]$_.family } | Sort-Object -Unique)
 foreach ($family in $required) { if ($acceptedFamilies -notcontains $family) { throw "Independent reader lacks an accepted check for $family." } }
+$rebuiltRequired = @($rebuiltReader.requiredFamilies | ForEach-Object { [string]$_ } | Sort-Object)
+if (($rebuiltRequired -join '|') -ne (($required | Sort-Object) -join '|') -or -not [bool]$rebuiltReader.allEntriesBounded -or
+    -not [bool]$rebuiltReader.independentReaderComplete -or @($rebuiltReader.missingOrRejectedRequiredFamilies).Count -ne 0) {
+    throw 'Rebuilt independent-reader report does not accept every required family.'
+}
+if ([int]$rebuiltReader.recordCount -ne $recordCount) { throw 'Rebuilt independent-reader record count differs from the catalog.' }
+$rebuiltAcceptedFamilies = @($rebuiltReader.checks | Where-Object { [bool]$_.accepted } | ForEach-Object { [string]$_.family } | Sort-Object -Unique)
+foreach ($family in $required) { if ($rebuiltAcceptedFamilies -notcontains $family) { throw "Rebuilt independent reader lacks an accepted check for $family." } }
+if (([string]$rebuiltReader.headerSha256).ToLowerInvariant() -ne ([string]$reader.headerSha256).ToLowerInvariant()) { throw 'Original and rebuilt independent-reader HDR hashes differ.' }
+$assemblyNames = @($reader.assemblySha256.PSObject.Properties.Name | Sort-Object)
+$rebuiltAssemblyNames = @($rebuiltReader.assemblySha256.PSObject.Properties.Name | Sort-Object)
+if (($assemblyNames -join '|') -ne ($rebuiltAssemblyNames -join '|')) { throw 'Independent-reader assembly sets differ.' }
+foreach ($name in $assemblyNames) {
+    if (([string]$reader.assemblySha256.$name).ToLowerInvariant() -ne ([string]$rebuiltReader.assemblySha256.$name).ToLowerInvariant()) {
+        throw "Independent-reader assembly hash differs: $name"
+    }
+}
 
 if ([string]$receipt.scope -ne 'manual-original-game-consumer-validation') { throw 'Target receipt has the wrong scope.' }
 if ([string]$result.scope -ne 'user-observed-original-game-consumer-result' -or [int]$result.schemaVersion -ne 2) { throw 'Target result has the wrong schema or scope.' }
@@ -117,6 +137,7 @@ $report = [ordered]@{
     requiredFamilies = $required
     packageValidated = $true
     independentReaderValidated = $true
+    rebuiltIndependentReaderValidated = $true
     installationHashesValidated = $true
     sourcePackageFilesValidated = $true
     installedFilesValidatedLive = $true
@@ -128,6 +149,7 @@ $report = [ordered]@{
     evidence = [ordered]@{
         catalogSha256 = Get-Sha256 $catalogFull
         independentReaderReportSha256 = Get-Sha256 $readerFull
+        rebuiltIndependentReaderReportSha256 = Get-Sha256 $rebuiltReaderFull
         targetReceiptSha256 = Get-Sha256 $receiptFull
         targetResultSha256 = Get-Sha256 $resultFull
         sourcePackageFiles = $sourceFiles

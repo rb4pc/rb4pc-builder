@@ -26,3 +26,8 @@ The real source and installed `abcdefu` HDR/ARK pairs still match exactly. Autom
 Version 0.5960.0 adds a mandatory independently rebuilt package directory to evidence composition. The current release Builder rebuilds the production HDR/ARK from the retained transactional song directory; the composer then confines and rehashes the rebuilt files against the same receipt map used for source and installation. `deterministicRebuildValidated` can only be true when all three physical copies have identical filenames, sizes, and SHA-256 values.
 
 A clean current-builder reconstruction of `abcdefu` again produced the 486-byte HDR and 14,839,674-byte ARK with the exact established hashes. Automated coverage mutates the rebuilt HDR and confirms transactional rejection without output residue. This proves deterministic package regeneration with current code; it does not replace the still-blocked original-game validation.
+## Independent reader on the rebuilt package (v0.6000.0)
+
+Version 0.6000.0 requires a second LibForge/ForgeTool-assembly report generated directly from the rebuilt package. The composer validates its six-family contract, bounded entries, record count, accepted family checks, HDR hash, and exact reader-assembly hash set against the installed-package report. `rebuiltIndependentReaderValidated` is therefore direct consumer evidence rather than an inference from deterministic bytes alone.
+
+LibForge accepted all 6/6 families in the current rebuilt `abcdefu` package, including RBVR-format-47 RBMID and version-14 RBSong. Automated coverage supplies an incomplete rebuilt-reader report and confirms rejection without output residue. Original-game validation remains independently blocked by headset configuration.

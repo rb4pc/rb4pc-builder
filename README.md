@@ -272,6 +272,8 @@ Version 0.5920.0 extends that composition with live physical-file verification. 
 
 Version 0.5960.0 additionally requires a package rebuilt by the current Builder. A clean reconstruction from the retained transactional `abcdefu` directory reproduced the 486-byte HDR and 14,839,674-byte ARK byte for byte; the composed report now sets `deterministicRebuildValidated: true` only when source, installed, and rebuilt copies agree. A mutated rebuilt HDR is rejected without residue. Original-game validation remains blocked, so `nativeConversionComplete` stays `false`.
 
+Version 0.6000.0 runs the pinned LibForge assemblies directly against that rebuilt package and requires a second report with matching reader-assembly hashes, HDR hash, record count, bounded entries, and accepted 6/6 families. The real rebuilt package passes and sets `rebuiltIndependentReaderValidated: true`; an incomplete rebuilt-reader report is rejected transactionally. This remains independent tool acceptance rather than original-game acceptance, so `nativeConversionComplete` stays `false`.
+
 ### 13. Generate a metadata catalog
 
 Open **Tools > PC Metadata Catalog**, select a PC HDR or folder, and choose a
