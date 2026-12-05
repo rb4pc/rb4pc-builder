@@ -254,3 +254,11 @@ title overshell instance contains `(0, -0.19, 1, 1)`. The field order,
 width, and default values support the candidate mapping. The file
 reader-to-object assignment is still unverified. The separate
 pre-tag group is used in the RB4PC camera experiment.
+
+Use `tools/convert-difficulty-panel.ps1` with the layout, its scene
+instance tag offset, and the name of a converted PC texture to write
+a standalone `difficulty.panel`. The converter checks that the tag
+resolves to the difficulty scene and that the resulting artwork fits
+the launcher. Place the descriptor beside its texture before packing
+the catalog HDR/ARK. The projection rectangle regression uses this
+converter directly.

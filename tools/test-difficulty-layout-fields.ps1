@@ -114,14 +114,6 @@ try {
             })
         }
         if ($ProjectionRect) {
-            $normalized = @(0..3 | ForEach-Object { [BitConverter]::ToSingle($saved, $offset + 4 * $_) })
-            # Equal source and target aspect ratios make the horizontal correction 1.
-            $projected = @(
-                [int]($rect[0] + ($normalized[0] + 0.5 - 0.5 * $normalized[2]) * $rect[2])
-                [int]($rect[1] + ($normalized[1] + 0.5 - 0.5 * $normalized[3]) * $rect[3])
-                [int]($rect[2] * $normalized[2])
-                [int]($rect[3] * $normalized[3])
-            )
             $expected = [int[]]$rect.Clone()
             if ($field -ge 0) {
                 $expected[$field] += 12
@@ -157,8 +149,13 @@ try {
         }
         Copy-Item -LiteralPath $texturePath -Destination (Join-Path $assets 'accent.png_pc')
         [IO.File]::WriteAllText((Join-Path $assets 'catalog.panel'), "RB4PC-CATALOG-1 accent.png_pc 112" + [char]10, $utf8)
-        [IO.File]::WriteAllText((Join-Path $assets 'difficulty.panel'),
-            "RB4PC-DIFFICULTY-1 accent.png_pc " + ($projected -join ' ') + [char]10, $utf8)
+        $descriptor = Join-Path $assets 'difficulty.panel'
+        if ($ProjectionRect) {
+            & (Join-Path $PSScriptRoot 'convert-difficulty-panel.ps1') -Layout $copyPath -TagOffset $TagOffset -TextureName 'accent.png_pc' -Output $descriptor
+        } else {
+            [IO.File]::WriteAllText($descriptor,
+                "RB4PC-DIFFICULTY-1 accent.png_pc " + ($projected -join ' ') + [char]10, $utf8)
+        }
         & $builder $assets --build-pc-archive $directory catalog *> (Join-Path $directory 'pack.log')
         if ($LASTEXITCODE -ne 0) { throw "Could not pack $name" }
         $log = Join-Path $directory 'launcher.log'
