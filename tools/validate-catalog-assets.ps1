@@ -6,6 +6,7 @@ param(
     [Parameter(Mandatory)][string]$Songs,
     [Parameter(Mandatory)][ValidatePattern('^[a-z0-9_-]+$')][string]$Song,
     [switch]$DifficultyCamera,
+    [string]$TextureFamilySource,
     [Parameter(Mandatory)][string]$Output
 )
 
@@ -15,6 +16,7 @@ $bin = (Resolve-Path -LiteralPath $Binaries).Path
 $sourceHeader = (Resolve-Path -LiteralPath $Header).Path
 $texture = (Resolve-Path -LiteralPath $OwnTexture).Path
 $library = (Resolve-Path -LiteralPath $Songs).Path
+$familySource = if ($TextureFamilySource) { (Resolve-Path -LiteralPath $TextureFamilySource).Path }
 $root = (New-Item -ItemType Directory -Path $Output).FullName
 $assets = (New-Item -ItemType Directory -Path (Join-Path $root assets)).FullName
 $converted = (New-Item -ItemType Directory -Path (Join-Path $root converted)).FullName
@@ -35,6 +37,34 @@ try {
     Invoke-Check texture-mipmaps rb4pc-texture-probe.exe @($texture, $pcTexture)
     if (!(Select-String -LiteralPath (Join-Path $root 'texture-mipmaps.log') -SimpleMatch 'Payload compatible: yes' -Quiet)) {
         throw 'Converted texture mipmaps differ from the source'
+    }
+    if ($familySource) {
+        $familyCount = @(Get-ChildItem -LiteralPath $familySource -Recurse -File -Filter '*.png_ps4').Count
+        if (!$familyCount) { throw 'The texture family source has no PS4 textures' }
+        $familyOutput = Join-Path $root 'texture-family-pc'
+        $familyReport = Join-Path $root 'texture-family-verification.json'
+        Invoke-Check family-convert RB4PCBuilder.exe @($familySource, '--convert-texture-batch', $familyOutput)
+        Invoke-Check family-mipmaps RB4PCBuilder.exe @($familySource, '--verify-texture-batch', $familyOutput, $familyReport)
+        $verified = Get-Content -LiteralPath $familyReport -Raw | ConvertFrom-Json
+        if ($verified.verified -ne $familyCount -or @($verified.entries).Count -ne $familyCount) {
+            throw 'The texture family includes inputs outside the verified conversion'
+        }
+        Invoke-Check family-pack RB4PCBuilder.exe @($familyOutput, '--build-pc-archive', $root, 'singlemip')
+        $familyHeader = Join-Path $root 'singlemip_pc.hdr'
+        $rendered = foreach ($entry in $verified.entries) {
+            $path = 'pc/songs_download/singlemip/' + $entry.destination
+            $renderLog = Join-Path $root 'texture-family-last-render.log'
+            & (Join-Path $bin 'rb4pc-runtime-probe.exe') $familyHeader --render-texture $path *> $renderLog
+            $renderExit = $LASTEXITCODE
+            $lines = @(Get-Content -LiteralPath $renderLog | ForEach-Object { $_.Trim() })
+            $checksum = @($lines | Select-String '^Framebuffer checksum: [1-9][0-9]*$')
+            if ($renderExit -ne 0 -or $lines -cnotcontains 'Texture rendered: 256x256' -or $checksum.Count -ne 1) {
+                throw "Could not verify the rendered family texture: $path. Inspect $renderLog."
+            }
+            "$path | $($checksum[0].Line)"
+        }
+        [IO.File]::WriteAllLines((Join-Path $root 'texture-family-render.log'), @($rendered), $utf8)
+        Write-Output "family-render passed for $familyCount textures"
     }
     Invoke-Check wave-conversion rb4pc-forge-inspector.exe @($sourceHeader, '--convert-riff', $WaveRecord, '--destination', (Join-Path $converted 'preview.wav'))
     Copy-Item -LiteralPath (Join-Path $converted 'accent.png_pc'), (Join-Path $converted 'preview.wav') -Destination $assets

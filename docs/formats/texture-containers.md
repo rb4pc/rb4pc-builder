@@ -276,3 +276,8 @@ The second contains scene string indices. In seven instances in
 `game.layout_ps4`, the second list contains index 39, which resolves
 to `ui/btm/btm_cutscene.scene`. This matches the order and shape of
 the native `masked_by_scenes` and `masked_by_dynamic_scenes` fields.
+
+Supply `-TextureFamilySource` to the catalog regression to include
+a prepared directory of single-level 256×256 PS4 textures. The script
+converts and independently verifies the full batch, packs it into a
+separate HDR/ARK and records every framebuffer checksum after mounting.
