@@ -281,3 +281,10 @@ Supply `-TextureFamilySource` to the catalog regression to include
 a prepared directory of single-level 256×256 PS4 textures. The script
 converts and independently verifies the full batch, packs it into a
 separate HDR/ARK and records every framebuffer checksum after mounting.
+
+An isolated execution of the PS4 projection routine reproduced the
+formula in 12 comparisons. Inputs were the extracted difficulty
+rectangle, the title overshell rectangle, and the four single-field
+difficulty copies. Each was tested at matching and differing aspects.
+The harness populated the documented object fields explicitly. It
+did not execute the original layout loader.
