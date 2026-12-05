@@ -102,6 +102,14 @@ try {
         if (($bounds -join '|') -cne '1056 80 96 96|1043 78 96 96|1051 84 97 97|1056 93 96 96|1056 80 95 95') {
             throw 'Verified difficulty camera projection changed'
         }
+        $rectRoot = Join-Path $root 'difficulty-projection-rect'
+        & (Join-Path $PSScriptRoot 'test-difficulty-layout-fields.ps1') -Layout $layoutPath -TagOffset 1530 -ProjectionRect `
+            -Texture $pcTexture -Songs $library -Song $Song -Binaries $bin -Output $rectRoot
+        $rectReport = Get-Content -LiteralPath (Join-Path $rectRoot 'report.json') -Raw | ConvertFrom-Json
+        $rectBounds = @($rectReport.cases | ForEach-Object { $_.renderedBounds -join ' ' })
+        if (($rectBounds -join '|') -cne '1056 80 96 96|1068 80 96 96|1056 92 96 96|1056 80 108 96|1056 80 96 108') {
+            throw 'Verified difficulty rectangle projection changed'
+        }
     }
 } finally {
     Pop-Location

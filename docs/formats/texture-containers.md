@@ -221,7 +221,8 @@ RB4PC test supplies the panel and focal length. How the console loader
 applies these fields remains unresolved.
 
 Run `tools/validate-catalog-assets.ps1` with `-DifficultyCamera` against
-the verified PS4 difficulty record revision to check the camera
+the verified PS4 difficulty record revision to check the camera and normalized rectangle
 variants alongside mipmap payload identity, PC archive rendering,
 audio, Quickplay, Practice and replay. This mode extracts the matching
 layout and scene directly from the supplied HDR/ARK using the inspector.
+Each geometry block is tested with a control and four single-field changes.
