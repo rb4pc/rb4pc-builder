@@ -297,3 +297,9 @@ batch verifier checks each level's dimensions, flags and payload.
 Use `rb4pc-runtime-probe <header.hdr> --render-texture <record> <level>`
 to render an individual level from the archive. Omitting the level
 keeps the full-resolution default.
+
+The 716×716 single-level PS4 album frame also uses the linear 8bpp
+family. Its 512656 bytes match the BC3 block count. An independent
+DDS decode matched the PS4 and PC RGBA pixels, including transparent
+pixels. The converted container was mounted by the launcher from
+the PC catalog HDR/ARK.
