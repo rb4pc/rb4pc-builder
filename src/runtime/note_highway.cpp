@@ -14,6 +14,36 @@ constexpr std::array<std::uint32_t, 5> lane_colors = {
 constexpr std::array drum_colors{0xffe88735U, 0xffd93a3aU, 0xffe2c23aU, 0xff3b78dcU, 0xff36b45aU};
 }
 
+std::optional<HighwayArtwork> load_highway_artwork(const ArchiveFileSystem& archive) {
+    constexpr std::string_view track = "pc/songs_download/catalog/gameplay/track_surface.png_pc";
+    constexpr std::string_view fret = "pc/songs_download/catalog/gameplay/fret_target.png_pc";
+    if (!archive.contains(track) && !archive.contains(fret)) return std::nullopt;
+    HighwayArtwork artwork{decode_artwork_texture(archive, track), {}};
+    const auto atlas = decode_artwork_texture(archive, fret);
+    if (atlas.width != 512 || atlas.height != 512)
+        throw std::runtime_error("Unsupported fret-target atlas dimensions");
+    // The first horizontal target band supplies the silhouette and
+    // shading. Lane colors belong to the RB4PC gameplay palette.
+    constexpr std::uint32_t band_y = 120, band_height = 112;
+    for (std::size_t lane = 0; lane < artwork.targets.size(); ++lane) {
+        auto& target = artwork.targets[lane];
+        target.width = atlas.width;
+        target.height = band_height;
+        target.pixels.reserve(target.width * target.height);
+        for (std::uint32_t y = band_y; y < band_y + band_height; ++y) {
+            for (std::uint32_t x = 0; x < atlas.width; ++x) {
+                const auto pixel = atlas.pixels[y * atlas.width + x];
+                const auto shade = 96U + ((pixel >> 16) & 255U) * 159U / 255U;
+                const auto tint = [&](unsigned shift) {
+                    return (((lane_colors[lane] >> shift) & 255U) * shade / 255U) << shift;
+                };
+                target.pixels.push_back((pixel & 0xff000000U) | tint(16) | tint(8) | tint(0));
+            }
+        }
+    }
+    return artwork;
+}
+
 HighwayRenderStats render_note_highway(
     SoftwareFramebuffer& fb,
     const TimedFiveFretChart& chart,
@@ -27,10 +57,18 @@ HighwayRenderStats render_note_highway(
     if (lane_width == 0 || fb.height() < 16) return {};
     const auto highway_x = (fb.width() - lane_width * 5) / 2;
     const auto hit_y = fb.height() - 24;
+    const auto* artwork = options.drums ? nullptr : options.artwork;
     fill_rect(fb, {highway_x, 0, lane_width * 5, fb.height()}, 0xff181d27);
+    if (artwork)
+        render_artwork(fb, artwork->surface, highway_x, 0, lane_width * 5, fb.height());
     for (std::uint32_t lane = 0; lane <= 5; ++lane)
         fill_rect(fb, {highway_x + std::min(lane, 5U) * lane_width, 0, 1, fb.height()}, 0xff424b5c);
     fill_rect(fb, {highway_x, hit_y, lane_width * 5, 3}, 0xfff0f2f5);
+    if (artwork) {
+        for (std::uint32_t lane = 0; lane < artwork->targets.size(); ++lane)
+            render_artwork(fb, artwork->targets[lane], highway_x + lane * lane_width + 1,
+                           hit_y > 8 ? hit_y - 8 : 0, lane_width - 1, 18);
+    }
 
     const auto y_for_time = [&](double seconds) {
         const auto delta = seconds - options.current_seconds;

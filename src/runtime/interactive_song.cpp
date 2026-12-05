@@ -152,6 +152,12 @@ InteractiveSongResult run_interactive_song(
     }
     FiveFretSession session(std::move(chart), default_xinput_five_fret_profile(), !duo && fail_on_empty,
                             instrument == FiveFretInstrument::drums);
+    std::optional<HighwayArtwork> highway_artwork;
+    if (instrument == FiveFretInstrument::guitar) {
+        const auto header = profile_file("catalog_pc.hdr");
+        if (std::filesystem::exists(header))
+            highway_artwork = load_highway_artwork(ArchiveFileSystem::mount(header));
+    }
     std::optional<FiveFretSession> bass_session, drums_session;
     std::optional<VocalSession> vocal_session;
     std::optional<VocalMicrophone> vocal_microphone;
@@ -904,7 +910,7 @@ InteractiveSongResult run_interactive_song(
             const auto& overdrive = session.overdrive();
             if (!shared_window) pause_audio.store(session.paused());
 
-            static_cast<void>(session.render(framebuffer));
+            static_cast<void>(session.render(framebuffer, 0.15, 2.0, highway_artwork ? &*highway_artwork : nullptr));
             if (instrument == FiveFretInstrument::drums)
                 render_text(framebuffer, "DRUMS  KICK R Y B G  /  CONFIGURED PAD KEYS", 24, 690, 0xfff4f6f8, 2);
             if (practice) {

@@ -1,17 +1,28 @@
 #pragma once
 
+#include "rb4pc/runtime/artwork_texture.hpp"
 #include "rb4pc/runtime/timed_chart.hpp"
 #include "rb4pc/runtime/window.hpp"
 
+#include <array>
 #include <cstddef>
+#include <optional>
 
 namespace rb4pc::runtime {
+
+struct HighwayArtwork {
+    DecodedArtwork surface;
+    std::array<DecodedArtwork, 5> targets;
+};
+
+[[nodiscard]] std::optional<HighwayArtwork> load_highway_artwork(const ArchiveFileSystem& archive);
 
 struct HighwayRenderOptions {
     double current_seconds = 0;
     double past_window_seconds = 0.15;
     double future_window_seconds = 2.0;
     bool drums = false;
+    const HighwayArtwork* artwork = nullptr;
 };
 
 struct HighwayRenderStats {
