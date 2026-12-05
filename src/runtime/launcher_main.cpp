@@ -3206,16 +3206,20 @@ void open_catalog_replays(RuntimeWindow& window, SoftwareFramebuffer& framebuffe
 }
 
 int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords& records,
-                std::optional<int> simulated_calibration, std::string_view probe_replay_song = {}, std::string_view probe_artwork_song = {}, bool probe_artwork_repeat = false) {
+                std::optional<int> simulated_calibration, std::string_view probe_replay_song = {}, std::string_view probe_artwork_song = {}, bool probe_artwork_repeat = false,
+                std::string_view probe_artwork_next = {}) {
     SongBrowserModel browser(library);
     const bool probe_artwork = !probe_artwork_song.empty();
     const auto probe_song = probe_artwork ? probe_artwork_song : probe_replay_song;
-    if (!probe_song.empty()) {
-        for (std::size_t i = 0; !browser.empty() && browser.selected().short_name != probe_song &&
+    const auto select_probe_song = [&](std::string_view name) {
+        for (std::size_t i = 0; !browser.empty() && browser.selected().short_name != name &&
                                 i < library.entries.size(); ++i) browser.move(1);
-        if (browser.empty() || browser.selected().short_name != probe_song)
-            throw std::runtime_error("Catalog probe could not select requested song: " + std::string(probe_song));
-    }
+        if (browser.empty() || browser.selected().short_name != name)
+            throw std::runtime_error("Catalog probe could not select requested song: " + std::string(name));
+    };
+    if (!probe_song.empty()) select_probe_song(probe_song);
+    if (probe_artwork_next == probe_artwork_song && !probe_artwork_next.empty())
+        throw std::invalid_argument("Artwork probe requires two distinct songs");
     SoftwareFramebuffer framebuffer(1280, 720);
     std::optional<CatalogArtwork> catalog_artwork;
     const auto catalog_header = profile_file("catalog_pc.hdr");
@@ -3256,7 +3260,8 @@ int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords
         throw std::runtime_error("Catalog probe requires an archive and a song without cover art");
     unsigned artwork_step = 0;
     unsigned artwork_attempts = 0;
-    std::uint32_t initial_artwork_pixel = 0;
+    std::uint64_t initial_artwork_checksum = 0;
+    std::optional<std::uint64_t> first_song_checksum;
     RuntimeWindow window("RB4PC v0.160.0 Song Library", framebuffer.width(), framebuffer.height());
     if (!probe_replay_song.empty()) window.post_key('Y');
     if (simulated_calibration)
@@ -3431,15 +3436,32 @@ int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords
             }
             if (probe_artwork) {
                 if (page == MenuPage::catalog && (artwork_step == 0 || artwork_step == 3)) {
-                    const auto pixel = framebuffer.pixels().at(88 * framebuffer.width() + 32);
-                    if (pixel == 0xff0e1219 || (artwork_step == 3 && pixel != initial_artwork_pixel))
+                    const auto size = catalog_artwork->size;
+                    std::uint64_t checksum = 0;
+                    bool visible = false;
+                    for (std::uint32_t y = 82; y < 78 + size; ++y) {
+                        for (std::uint32_t x = 26; x < 22 + size; ++x) {
+                            const auto pixel = framebuffer.pixels()[y * framebuffer.width() + x];
+                            checksum = checksum * 31 + pixel;
+                            visible |= pixel != 0xff0e1219;
+                        }
+                    }
+                    if (!visible || (artwork_step == 3 && checksum != initial_artwork_checksum))
                         throw std::runtime_error("Catalog artwork is missing or changed after returning");
                     if (artwork_step == 3) {
                         std::cout << "Catalog mounted and rendered artwork before and after Quickplay\n";
-                        return false;
+                        if (probe_artwork_next.empty()) return false;
+                        first_song_checksum = checksum;
+                        select_probe_song(probe_artwork_next);
+                        probe_artwork_next = {};
+                        artwork_step = 0;
+                        artwork_attempts = 0;
+                        return true;
                     }
-                    std::cout << "Catalog artwork song: " << browser.selected().short_name << '\n';
-                    initial_artwork_pixel = pixel;
+                    if (first_song_checksum && checksum == *first_song_checksum)
+                        throw std::runtime_error("Artwork probe expected a different cover on the second song");
+                    std::cout << "Catalog artwork song: " << browser.selected().short_name << " checksum=" << checksum << '\n';
+                    initial_artwork_checksum = checksum;
                     artwork_step = 1;
                     window.post_key(13);
                 } else if (page == MenuPage::difficulty && artwork_step == 1) {
@@ -3901,6 +3923,7 @@ int main(int argc, char* argv[]) {
         bool probe_band_recovery = false;
         bool probe_band_baseline = false;
         bool probe_artwork_repeat = false;
+        std::string_view probe_artwork_next;
         bool vocal_practice = false;
         std::optional<VocalPart> vocal_part, second_vocal_part;
         std::optional<unsigned> first_vocal_device, second_vocal_device;
@@ -3920,6 +3943,9 @@ int main(int argc, char* argv[]) {
             } else if (argument == "--probe-catalog-artwork" || argument == "--probe-catalog-artwork-repeat") {
                 probe_catalog_artwork = true;
                 probe_artwork_repeat = argument == "--probe-catalog-artwork-repeat";
+            } else if (argument == "--probe-catalog-artwork-next" && index + 1 < argc) {
+                probe_catalog_artwork = true;
+                probe_artwork_next = argv[++index];
             } else if (argument == "--probe-catalog-replay") {
                 probe_catalog_replay = true;
             } else if (argument == "--check-record") {
@@ -4023,7 +4049,7 @@ int main(int argc, char* argv[]) {
         if (!song->valid) throw std::runtime_error(song->error);
         if (!song->chart_error.empty()) throw std::runtime_error(song->chart_error);
         const auto files = resolve_song_directory(song->directory);
-        if (probe_catalog_artwork) return run_catalog(library, config, records, std::nullopt, {}, song->short_name, probe_artwork_repeat);
+        if (probe_catalog_artwork) return run_catalog(library, config, records, std::nullopt, {}, song->short_name, probe_artwork_repeat, probe_artwork_next);
         if (probe_catalog_key) return run_catalog(library, config, records, std::nullopt, song->short_name);
         if (probe_catalog_replay) {
             const auto paths = catalog_replay_files(*song);
