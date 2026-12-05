@@ -54,19 +54,19 @@ enum class MenuPage { catalog, difficulty, result };
 
 using DifficultyRecords = std::array<std::optional<LocalRecord>, difficulties.size()>;
 
-struct DifficultyFonts {
+struct SongHeaderFonts {
     ArtworkFont title;
     ArtworkFont artist;
 };
 
-struct DifficultyHeaderArtwork {
+struct SongHeaderArtwork {
     DecodedArtwork background;
     DecodedArtwork strip;
 };
 
 void render_difficulty(SoftwareFramebuffer& framebuffer, std::string_view song, std::size_t selected,
                        const DifficultyRecords& records, std::size_t queued, FiveFretInstrument instrument, bool can_switch, const std::array<bool, 4>& available,
-                       const DifficultyHeaderArtwork* header = nullptr, const DifficultyFonts* fonts = nullptr,
+                       const SongHeaderArtwork* header = nullptr, const SongHeaderFonts* fonts = nullptr,
                        const SongLibraryEntry* metadata = nullptr, bool probe_text = false) {
     framebuffer.clear(0xff0e1219);
     if (header) {
@@ -115,14 +115,28 @@ InteractiveSongResult play_duo(const SongDirectoryFiles& files, const AppConfig&
 
 void render_result(SoftwareFramebuffer& framebuffer, std::string_view song, const DifficultyChoice& choice,
                    const std::optional<InteractiveSongResult>& result, bool new_record,
-                   std::string_view actions = "ENTER/A REPLAY    ESC/B SONG LIBRARY") {
+                   std::string_view actions = "ENTER/A REPLAY    ESC/B SONG LIBRARY",
+                   const SongHeaderArtwork* header = nullptr, const SongHeaderFonts* fonts = nullptr,
+                   const SongLibraryEntry* metadata = nullptr) {
     framebuffer.clear(0xff0e1219);
     const auto* title = !result ? "COULD NOT START SONG" : result->failed ? "SONG FAILED" :
                         result->cancelled ? "SONG CANCELLED" : "RESULTS";
+    if (header) {
+        render_artwork(framebuffer, header->background, 0, 38, 1280, 116);
+        render_artwork(framebuffer, header->strip, 0, 38, 1280, 32);
+    }
     render_text(framebuffer, title, 80, 64, text_color, 4);
-    render_text(framebuffer, song, 80, 128, text_color, 2);
+    const auto name = metadata && !metadata->title.empty() ? std::string_view(metadata->title) : song;
+    const auto artist = metadata ? std::string_view(metadata->artist) : std::string_view{};
+    if (fonts) {
+        render_atlas_text(framebuffer, fonts->title, name, 80, 94, 780, text_color);
+        render_atlas_text(framebuffer, fonts->artist, artist, 80, 143, 780, text_color);
+    } else {
+        render_text(framebuffer, name, 80, 124, text_color, 2);
+        if (!artist.empty()) render_text(framebuffer, artist, 80, 152, text_color, 2);
+    }
     render_text(framebuffer, std::string(choice.label) +
-                " / " + std::string(instrument_label(result ? result->instrument : FiveFretInstrument::guitar)), 80, 160, 0xffa9b8c7, 2);
+                " / " + std::string(instrument_label(result ? result->instrument : FiveFretInstrument::guitar)), 80, 192, 0xffa9b8c7, 2);
     if (result) {
         render_text(framebuffer, "SCORE " + std::to_string(result->score), 80, 230, text_color, 3);
         render_text(framebuffer, "HITS " + std::to_string(result->hits) + "/" +
@@ -3182,7 +3196,7 @@ void open_catalog_replays(RuntimeWindow& window, SoftwareFramebuffer& framebuffe
 }
 
 int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords& records,
-                std::optional<int> simulated_calibration, std::string_view probe_replay_song = {}, std::string_view probe_artwork_song = {}) {
+                std::optional<int> simulated_calibration, std::string_view probe_replay_song = {}, std::string_view probe_artwork_song = {}, bool probe_artwork_repeat = false) {
     SongBrowserModel browser(library);
     const bool probe_artwork = !probe_artwork_song.empty();
     const auto probe_song = probe_artwork ? probe_artwork_song : probe_replay_song;
@@ -3198,8 +3212,8 @@ int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords
     std::optional<ArchiveFileSystem> catalog_archive;
     std::optional<std::size_t> archived_cover_selection;
     std::optional<DecodedArtwork> archived_cover;
-    std::optional<DifficultyFonts> difficulty_fonts;
-    std::optional<DifficultyHeaderArtwork> difficulty_header;
+    std::optional<SongHeaderFonts> song_header_fonts;
+    std::optional<SongHeaderArtwork> song_header_artwork;
     std::optional<CatalogArtwork> difficulty_artwork;
     if (std::filesystem::exists(catalog_header)) {
         catalog_archive = ArchiveFileSystem::mount(catalog_header);
@@ -3211,19 +3225,20 @@ int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords
         constexpr std::string_view artist_font = "pc/songs_download/catalog/fonts/nobel_regular_32";
         if (archive.contains(std::string(title_font) + "/glyphs.txt") ||
             archive.contains(std::string(artist_font) + "/glyphs.txt")) {
-            difficulty_fonts = DifficultyFonts{
+            song_header_fonts = SongHeaderFonts{
                 load_artwork_font(archive, title_font), load_artwork_font(archive, artist_font)};
         }
         constexpr std::string_view header_background = "pc/songs_download/catalog/header_background_ui.png";
         constexpr std::string_view header_strip = "pc/songs_download/catalog/gold_bar_top_ui.png";
         if (archive.contains(header_background) || archive.contains(header_strip)) {
-            difficulty_header = DifficultyHeaderArtwork{
+            song_header_artwork = SongHeaderArtwork{
                 decode_artwork_texture(archive, header_background), decode_artwork_texture(archive, header_strip)};
         }
     }
     if (probe_artwork && (!catalog_artwork || browser.empty() || browser.selected().files.artwork))
         throw std::runtime_error("Catalog probe requires an archive and a song without cover art");
     unsigned artwork_step = 0;
+    unsigned artwork_attempts = 0;
     std::uint32_t initial_artwork_pixel = 0;
     RuntimeWindow window("RB4PC v0.160.0 Song Library", framebuffer.width(), framebuffer.height());
     if (!probe_replay_song.empty()) window.post_key('Y');
@@ -3366,10 +3381,13 @@ int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords
                                     archived_cover ? &*archived_cover : nullptr);
             } else if (page == MenuPage::difficulty)
                 render_difficulty(framebuffer, browser.selected().short_name, difficulty_index, difficulty_records, queue.size(), instrument, available_instruments.size() > 1, available_difficulties(),
-                                  difficulty_header ? &*difficulty_header : nullptr,
-                                  difficulty_fonts ? &*difficulty_fonts : nullptr, &browser.selected(), probe_artwork);
+                                  song_header_artwork ? &*song_header_artwork : nullptr,
+                                  song_header_fonts ? &*song_header_fonts : nullptr, &browser.selected(), probe_artwork);
             else
-                render_result(framebuffer, browser.selected().short_name, difficulties[difficulty_index], result, new_record);
+                render_result(framebuffer, browser.selected().short_name, difficulties[difficulty_index], result, new_record,
+                              "ENTER/A REPLAY    ESC/B SONG LIBRARY",
+                              song_header_artwork ? &*song_header_artwork : nullptr,
+                              song_header_fonts ? &*song_header_fonts : nullptr, &browser.selected());
             if (page == MenuPage::difficulty && difficulty_artwork) {
                 const auto size = difficulty_artwork->size;
                 const auto box = difficulty_artwork->difficulty_bounds.value_or(DifficultyArtworkBounds{1080, 80, size, size});
@@ -3407,7 +3425,7 @@ int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords
                     artwork_step = 1;
                     window.post_key(13);
                 } else if (page == MenuPage::difficulty && artwork_step == 1) {
-                    if (difficulty_header) {
+                    if (song_header_artwork) {
                         const auto pixel = framebuffer.pixels().at(60 * framebuffer.width() + 640);
                         if (pixel == 0xff0e1219) throw std::runtime_error("Mounted difficulty header did not render");
                         std::cout << "Difficulty mounted and rendered header artwork, sample pixel " << pixel << '\n';
@@ -3420,8 +3438,20 @@ int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords
                 } else if (page == MenuPage::result && artwork_step == 2) {
                     if (!result || result->cancelled || result->failed || result->hits == 0 || result->misses != 0)
                         throw std::runtime_error("Quickplay did not complete in the catalog artwork probe");
-                    artwork_step = 3;
-                    window.post_key(27);
+                    if (song_header_artwork) {
+                        const auto pixel = framebuffer.pixels().at(60 * framebuffer.width() + 640);
+                        if (pixel == 0xff0e1219 || !result->rating)
+                            throw std::runtime_error("Mounted result header or rating did not render");
+                        std::cout << "Result header: " << browser.selected().short_name << " score=" << result->score
+                                  << " stars=" << result->rating->stars << " pixel=" << pixel << '\n';
+                    }
+                    ++artwork_attempts;
+                    if (probe_artwork_repeat && artwork_attempts == 1) {
+                        window.post_key(13);
+                    } else {
+                        artwork_step = 3;
+                        window.post_key(27);
+                    }
                 }
             }
             if (page == MenuPage::result && result && !result_replay.empty() && !result->cancelled)
@@ -3852,6 +3882,7 @@ int main(int argc, char* argv[]) {
         bool probe_result_replay = false, probe_result_restart = false, probe_catalog_key = false, probe_catalog_artwork = false;
         bool probe_band_recovery = false;
         bool probe_band_baseline = false;
+        bool probe_artwork_repeat = false;
         bool vocal_practice = false;
         std::optional<VocalPart> vocal_part, second_vocal_part;
         std::optional<unsigned> first_vocal_device, second_vocal_device;
@@ -3868,8 +3899,9 @@ int main(int argc, char* argv[]) {
                 probe_result_restart = argument == "--probe-result-restart";
             } else if (argument == "--probe-catalog-key") {
                 probe_catalog_key = true;
-            } else if (argument == "--probe-catalog-artwork") {
+            } else if (argument == "--probe-catalog-artwork" || argument == "--probe-catalog-artwork-repeat") {
                 probe_catalog_artwork = true;
+                probe_artwork_repeat = argument == "--probe-catalog-artwork-repeat";
             } else if (argument == "--probe-catalog-replay") {
                 probe_catalog_replay = true;
             } else if (argument == "--check-record") {
@@ -3973,7 +4005,7 @@ int main(int argc, char* argv[]) {
         if (!song->valid) throw std::runtime_error(song->error);
         if (!song->chart_error.empty()) throw std::runtime_error(song->chart_error);
         const auto files = resolve_song_directory(song->directory);
-        if (probe_catalog_artwork) return run_catalog(library, config, records, std::nullopt, {}, song->short_name);
+        if (probe_catalog_artwork) return run_catalog(library, config, records, std::nullopt, {}, song->short_name, probe_artwork_repeat);
         if (probe_catalog_key) return run_catalog(library, config, records, std::nullopt, song->short_name);
         if (probe_catalog_replay) {
             const auto paths = catalog_replay_files(*song);
