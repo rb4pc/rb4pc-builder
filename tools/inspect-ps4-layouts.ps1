@@ -1,13 +1,20 @@
 param(
     [Parameter(Mandatory)][string]$Source,
     [Parameter(Mandatory)][string]$Output,
-    [string]$XboxSource
+    [string]$XboxSource,
+    [string]$SceneIndex
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath $Source).Path
 if (Test-Path -LiteralPath $Output) { throw "Report already exists: $Output" }
 $files = @(Get-ChildItem -LiteralPath $root -Recurse -File -Filter '*.layout_ps4' | Sort-Object FullName)
 $xbox = if ($XboxSource) { (Resolve-Path -LiteralPath $XboxSource).Path }
+$scenePaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+if ($SceneIndex) {
+    foreach ($path in Get-Content -LiteralPath $SceneIndex) { [void]$scenePaths.Add($path.Trim()) }
+}
+$scenePattern = [regex]::new('(?<=\x00)ui/(?:[A-Za-z0-9_ .-]+/)+[A-Za-z0-9_ .-]+[.]scene(?=\x00)')
+$rootMarker = [regex]::new('(?<=\x00)root\x00(?=StateGraphDriver\x00|RBBrutalMode\x00)')
 $floatPattern = [Text.Encoding]::Latin1.GetString([byte[]](0,0,0,0,205,204,204,61,0,0,122,68,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0))
 if (!$files.Count) { throw 'No PS4 layout files found' }
 $format = [regex]::new('^(?:[A-Za-z0-9_ .-]+/)+[A-Za-z0-9_ .-]+[.][A-Za-z0-9_]+$')
@@ -37,6 +44,18 @@ $reports = foreach ($file in $files) {
         }
     }
     $text = [Text.Encoding]::Latin1.GetString($bytes)
+    $sceneReferences = foreach ($match in $scenePattern.Matches($text)) {
+        $archivePath = 'ps4/' + $match.Value + '_ps4'
+        [ordered]@{
+            offset = $match.Index
+            path = $match.Value
+            archivePath = $archivePath
+            inArchive = if ($SceneIndex) { $scenePaths.Contains($archivePath) }
+        }
+    }
+    $tableRoot = $rootMarker.Match($text)
+    $sceneByOffset = @{}
+    foreach ($reference in $sceneReferences) { $sceneByOffset[$reference.offset] = $reference }
     $tag = [Text.Encoding]::Latin1.GetString([byte[]](1, 0, 0, 0, 9, 67, 68, 215))
     $tuples = for ($record = $text.IndexOf($tag, [StringComparison]::Ordinal);
                    $record -ge 0; $record = $text.IndexOf($tag, $record + $tag.Length, [StringComparison]::Ordinal)) {
@@ -46,9 +65,21 @@ $reports = foreach ($file in $files) {
             [BitConverter]::ToSingle($bytes, $record - 16) -ne 1) { continue }
         $parameters = @(0..3 | ForEach-Object { [BitConverter]::ToSingle($bytes, $record - 32 + 4 * $_) })
         if (@($parameters | Where-Object { ![single]::IsFinite($_) }).Count) { continue }
+        $sceneIndexValue = [BitConverter]::ToUInt32($bytes, $record - 4)
+        $sceneReference = $null
+        if ($tableRoot.Success -and $tableRoot.Index -lt $record -and $sceneIndexValue -lt $record - $tableRoot.Index) {
+            $entryOffset = $tableRoot.Index
+            for ($entry = 0; $entry -lt $sceneIndexValue -and $entryOffset -lt $record; $entry++) {
+                $terminator = $text.IndexOf([char]0, $entryOffset, $record - $entryOffset)
+                $entryOffset = if ($terminator -ge 0) { $terminator + 1 } else { $record }
+            }
+            if ($entryOffset -lt $record) { $sceneReference = $sceneByOffset[$entryOffset] }
+        }
         [ordered]@{
             tagOffset = $record + 4
             valueOffset = $record - 32
+            sceneStringIndex = $sceneIndexValue
+            sceneReference = $sceneReference
             rawFloatValues = $parameters
             followingWords = @([BitConverter]::ToUInt32($bytes, $record + 8), [BitConverter]::ToUInt32($bytes, $record + 12))
         }
@@ -73,6 +104,7 @@ $reports = foreach ($file in $files) {
         bytes = $bytes.Length
         prefixWords = @($prefix)
         referenceCandidates = @($refs)
+        sceneReferences = @($sceneReferences)
         lengthPrefixedSymbols = @($symbols)
         geometryCandidates = @($tuples)
         floatPatternOffset = [Text.Encoding]::Latin1.GetString($bytes).IndexOf($floatPattern, [StringComparison]::Ordinal)
@@ -80,7 +112,7 @@ $reports = foreach ($file in $files) {
     }
 }
 $report = [ordered]@{
-    schemaVersion = 1
+    schemaVersion = 2
     referenceMethod = 'ASCII relative paths preceded by their exact little-endian byte length'
     geometryVerified = $false
     floatPattern = @(0, 0.1, 1000, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
