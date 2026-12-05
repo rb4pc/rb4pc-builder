@@ -43,6 +43,8 @@ if ($Scene) {
     }
     $near = [BitConverter]::ToSingle($sceneBytes, $SceneTupleOffset + 92)
     $forward = @(0..2 | ForEach-Object { [BitConverter]::ToSingle($sceneBytes, $SceneTupleOffset + 112 + 4 * $_) })
+    $right = @(0..2 | ForEach-Object { [BitConverter]::ToSingle($sceneBytes, $SceneTupleOffset + 100 + 4 * $_) })
+    $up = @(0..2 | ForEach-Object { [BitConverter]::ToSingle($sceneBytes, $SceneTupleOffset + 124 + 4 * $_) })
     $sceneDistance = [BitConverter]::ToSingle($sceneBytes, $SceneTupleOffset + 12)
     $originErrors = @(0..2 | ForEach-Object {
         $target = [BitConverter]::ToSingle($sceneBytes, $SceneTupleOffset + 4 * $_)
@@ -58,11 +60,18 @@ if ($Scene) {
         sceneTupleOffset = $SceneTupleOffset
         distanceOffset = $near
         forwardAxis = $forward
+        projectionFocalLengthPixels = 1000
         maxSceneOriginAxisError = $maxSceneError
     }
 }
 
-# Experimental mapping in the RB4PC screen only. The console semantics are unknown.
+# The reference widget and its focal length belong to the RB4PC test screen.
+# The console scene provides the camera basis and the inferred origin model.
+if ($cameraEvidence) {
+    $referenceDepth = 1.1 * $baseline[3] + $near
+    if ($referenceDepth -le 0) { throw 'The reference target is behind the camera' }
+    $referenceOrigin = @(0..2 | ForEach-Object { $baseline[$_] - $referenceDepth * $forward[$_] })
+}
 $rect = @(1056, 80, 96, 96)
 $launcher = Join-Path $bin 'rb4pc-launcher.exe'
 $builder = Join-Path $bin 'RB4PCBuilder.exe'
@@ -98,13 +107,34 @@ try {
                 $target - (1.1 * $distance + $near) * $forward[$_]
             })
         }
-        $projected = @(0..3 | ForEach-Object {
-            $value = [BitConverter]::ToSingle($saved, $offset + $_ * 4)
-            [int]($rect[$_] + [Math]::Round($value - $baseline[$_]))
-        })
-        $expected = [int[]]$rect.Clone()
-        if ($field -ge 0) { $expected[$field] += 16 }
-        if (($projected -join ' ') -cne ($expected -join ' ')) { throw "Unexpected projection for $name" }
+        if ($cameraEvidence) {
+            # Project a fixed world-space widget centered on the baseline target.
+            $translation = @(0..2 | ForEach-Object { $referenceOrigin[$_] - $cameraOrigin[$_] })
+            $projectedX = 0.0
+            $projectedY = 0.0
+            $depth = $referenceDepth
+            foreach ($axis in 0..2) {
+                $projectedX += $translation[$axis] * $right[$axis]
+                $projectedY -= $translation[$axis] * $up[$axis]
+                $depth += $translation[$axis] * $forward[$axis]
+            }
+            if (![double]::IsFinite($depth) -or $depth -le 0) { throw "Invalid camera depth for $name" }
+            $scale = $referenceDepth / $depth
+            $width = [Math]::Round($rect[2] * $scale)
+            $height = [Math]::Round($rect[3] * $scale)
+            $x = [Math]::Round($rect[0] + ($rect[2] - $width) / 2 + 1000 * $projectedX / $depth)
+            $y = [Math]::Round($rect[1] + ($rect[3] - $height) / 2 + 1000 * $projectedY / $depth)
+            $projected = @($x, $y, $width, $height)
+            $expected = $projected
+        } else {
+            $projected = @(0..3 | ForEach-Object {
+                $value = [BitConverter]::ToSingle($saved, $offset + $_ * 4)
+                [int]($rect[$_] + [Math]::Round($value - $baseline[$_]))
+            })
+            $expected = [int[]]$rect.Clone()
+            if ($field -ge 0) { $expected[$field] += 16 }
+            if (($projected -join ' ') -cne ($expected -join ' ')) { throw "Unexpected projection for $name" }
+        }
         Copy-Item -LiteralPath $texturePath -Destination (Join-Path $assets 'accent.png_pc')
         [IO.File]::WriteAllText((Join-Path $assets 'catalog.panel'), "RB4PC-CATALOG-1 accent.png_pc 112" + [char]10, $utf8)
         [IO.File]::WriteAllText((Join-Path $assets 'difficulty.panel'),
