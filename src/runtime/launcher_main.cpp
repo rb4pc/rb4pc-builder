@@ -54,6 +54,11 @@ enum class MenuPage { catalog, difficulty, result };
 
 using DifficultyRecords = std::array<std::optional<LocalRecord>, difficulties.size()>;
 
+struct DifficultyFonts {
+    ArtworkFont title;
+    ArtworkFont artist;
+};
+
 struct DifficultyHeaderArtwork {
     DecodedArtwork background;
     DecodedArtwork strip;
@@ -61,16 +66,27 @@ struct DifficultyHeaderArtwork {
 
 void render_difficulty(SoftwareFramebuffer& framebuffer, std::string_view song, std::size_t selected,
                        const DifficultyRecords& records, std::size_t queued, FiveFretInstrument instrument, bool can_switch, const std::array<bool, 4>& available,
-                       const DifficultyHeaderArtwork* header = nullptr) {
+                       const DifficultyHeaderArtwork* header = nullptr, const DifficultyFonts* fonts = nullptr,
+                       const SongLibraryEntry* metadata = nullptr, bool probe_text = false) {
     framebuffer.clear(0xff0e1219);
     if (header) {
         render_artwork(framebuffer, header->background, 0, 38, 1280, 116);
         render_artwork(framebuffer, header->strip, 0, 38, 1280, 32);
     }
     render_text(framebuffer, "SELECT DIFFICULTY", 80, 64, text_color, 4);
-    render_text(framebuffer, song, 80, 124, text_color, 2);
+    if (fonts && metadata) {
+        const auto title = render_atlas_text(framebuffer, fonts->title,
+            metadata->title.empty() ? song : std::string_view(metadata->title), 80, 94, 780, text_color);
+        const auto artist = render_atlas_text(framebuffer, fonts->artist, metadata->artist, 80, 143, 780, text_color);
+        if (probe_text) {
+            std::cout << "Difficulty font title: replacements=" << title.replacements << " truncated=" << title.truncated
+                      << "\nDifficulty font artist: replacements=" << artist.replacements << " truncated=" << artist.truncated << '\n';
+        }
+    } else {
+        render_text(framebuffer, song, 80, 124, text_color, 2);
+    }
     render_text(framebuffer, std::string(instrument_label(instrument)) + (can_switch ? "  (I TO SWITCH)" : ""),
-                520, 124, text_color, 2);
+                fonts ? 880 : 520, 124, text_color, 2);
     for (std::size_t index = 0; index < difficulties.size(); ++index) {
         const auto y = static_cast<std::uint32_t>(186 + index * 58);
         fill_rect(framebuffer, {80, y, 400, 44}, index == selected ? 0xffd08a28 : 0xff263d52);
@@ -3171,6 +3187,7 @@ int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords
     SoftwareFramebuffer framebuffer(1280, 720);
     std::optional<CatalogArtwork> catalog_artwork;
     const auto catalog_header = profile_file("catalog_pc.hdr");
+    std::optional<DifficultyFonts> difficulty_fonts;
     std::optional<DifficultyHeaderArtwork> difficulty_header;
     std::optional<CatalogArtwork> difficulty_artwork;
     if (std::filesystem::exists(catalog_header)) {
@@ -3178,6 +3195,13 @@ int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords
         catalog_artwork = load_catalog_artwork(archive, "pc/songs_download/catalog/catalog.panel");
         constexpr std::string_view difficulty_panel = "pc/songs_download/catalog/difficulty.panel";
         if (archive.contains(difficulty_panel)) difficulty_artwork = load_catalog_artwork(archive, difficulty_panel);
+        constexpr std::string_view title_font = "pc/songs_download/catalog/fonts/nobel_regular_44";
+        constexpr std::string_view artist_font = "pc/songs_download/catalog/fonts/nobel_regular_32";
+        if (archive.contains(std::string(title_font) + "/glyphs.txt") ||
+            archive.contains(std::string(artist_font) + "/glyphs.txt")) {
+            difficulty_fonts = DifficultyFonts{
+                load_artwork_font(archive, title_font), load_artwork_font(archive, artist_font)};
+        }
         constexpr std::string_view header_background = "pc/songs_download/catalog/header_background_ui.png";
         constexpr std::string_view header_strip = "pc/songs_download/catalog/gold_bar_top_ui.png";
         if (archive.contains(header_background) || archive.contains(header_strip)) {
@@ -3316,7 +3340,8 @@ int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords
                                     catalog_artwork ? &*catalog_artwork : nullptr);
             else if (page == MenuPage::difficulty)
                 render_difficulty(framebuffer, browser.selected().short_name, difficulty_index, difficulty_records, queue.size(), instrument, available_instruments.size() > 1, available_difficulties(),
-                                  difficulty_header ? &*difficulty_header : nullptr);
+                                  difficulty_header ? &*difficulty_header : nullptr,
+                                  difficulty_fonts ? &*difficulty_fonts : nullptr, &browser.selected(), probe_artwork);
             else
                 render_result(framebuffer, browser.selected().short_name, difficulties[difficulty_index], result, new_record);
             if (page == MenuPage::difficulty && difficulty_artwork) {

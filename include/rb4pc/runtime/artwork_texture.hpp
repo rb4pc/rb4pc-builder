@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <unordered_map>
 #include <vector>
 
 namespace rb4pc::runtime {
@@ -21,5 +22,25 @@ struct DecodedArtwork {
 void render_artwork(SoftwareFramebuffer& framebuffer, const DecodedArtwork& artwork,
                     std::uint32_t x, std::uint32_t y,
                     std::uint32_t width, std::uint32_t height);
+
+struct AtlasGlyph {
+    std::uint32_t x, y, width, height;
+    int bearing, advance;
+};
+
+struct ArtworkFont {
+    DecodedArtwork atlas;
+    std::unordered_map<std::uint32_t, AtlasGlyph> glyphs;
+};
+
+struct AtlasTextResult {
+    unsigned replacements = 0;
+    bool truncated = false;
+};
+
+[[nodiscard]] ArtworkFont load_artwork_font(const ArchiveFileSystem& archive, std::string_view prefix);
+AtlasTextResult render_atlas_text(SoftwareFramebuffer& framebuffer, const ArtworkFont& font, std::string_view text,
+                                 std::uint32_t x, std::uint32_t y, std::uint32_t max_width,
+                                 std::uint32_t color);
 
 } // namespace rb4pc::runtime

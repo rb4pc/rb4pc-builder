@@ -233,4 +233,87 @@ void render_artwork(SoftwareFramebuffer& framebuffer, const DecodedArtwork& artw
     }
 }
 
+ArtworkFont load_artwork_font(const ArchiveFileSystem& archive, std::string_view prefix) {
+    const auto metrics = std::string(prefix) + "/glyphs.txt";
+    const auto size = archive.file_size(metrics);
+    if (!size || *size > 256 * 1024) throw std::runtime_error("missing or oversized font metrics: " + metrics);
+    const auto bytes = archive.read(metrics, 0, static_cast<std::size_t>(*size));
+    std::istringstream input(std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+    std::string signature;
+    std::uint32_t width = 0, height = 0, count = 0;
+    if (!(input >> signature >> width >> height >> count) || signature != "RB4PC-FONT-1" ||
+        width == 0 || height == 0 || width > 4096 || height > 4096 || count == 0 || count > 4096)
+        throw std::runtime_error("invalid font metrics header: " + metrics);
+    ArtworkFont font;
+    for (std::uint32_t index = 0; index < count; ++index) {
+        std::uint32_t code = 0;
+        AtlasGlyph glyph{};
+        if (!(input >> code >> glyph.x >> glyph.y >> glyph.width >> glyph.height >> glyph.bearing >> glyph.advance) ||
+            code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) ||
+            glyph.x > width || glyph.y > height || glyph.width > width - glyph.x || glyph.height > height - glyph.y ||
+            glyph.bearing < -4096 || glyph.bearing > 4096 || glyph.advance < 0 || glyph.advance > 4096 ||
+            !font.glyphs.emplace(code, glyph).second)
+            throw std::runtime_error("invalid font glyph metrics: " + metrics);
+    }
+    if (input >> signature || !font.glyphs.contains('?')) throw std::runtime_error("invalid font glyph table: " + metrics);
+    font.atlas = decode_artwork_texture(archive, std::string(prefix) + "/atlas.png");
+    if (font.atlas.width != width || font.atlas.height != height)
+        throw std::runtime_error("font atlas dimensions differ from metrics: " + metrics);
+    return font;
+}
+
+namespace {
+std::uint32_t next_artwork_codepoint(std::string_view& text) {
+    const auto lead = static_cast<unsigned char>(text.front());
+    text.remove_prefix(1);
+    if (lead < 0x80) return lead;
+    if (lead < 0xc2 || lead > 0xf4) return 0xfffd;
+    const unsigned count = lead < 0xe0 ? 1U : lead < 0xf0 ? 2U : 3U;
+    const std::uint32_t minimum = count == 1 ? 0x80U : count == 2 ? 0x800U : 0x10000U;
+    auto code = static_cast<std::uint32_t>(lead & (0x7fU >> (count + 1U)));
+    if (text.size() < count) return 0xfffd;
+    for (unsigned i = 0; i < count; ++i) {
+        const auto next = static_cast<unsigned char>(text[i]);
+        if ((next & 0xc0U) != 0x80U) return 0xfffd;
+        code = (code << 6U) | (next & 0x3fU);
+    }
+    text.remove_prefix(count);
+    if (code < minimum || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return 0xfffd;
+    return code;
+}
+} // namespace
+
+AtlasTextResult render_atlas_text(SoftwareFramebuffer& framebuffer, const ArtworkFont& font, std::string_view text,
+                                 std::uint32_t x, std::uint32_t y, std::uint32_t max_width,
+                                 std::uint32_t color) {
+    AtlasTextResult result;
+    const auto left = static_cast<std::int64_t>(x);
+    const auto right = std::min<std::int64_t>(left + max_width, framebuffer.width());
+    auto pen = left;
+    while (!text.empty()) {
+        const auto code = next_artwork_codepoint(text);
+        const auto match = font.glyphs.find(code);
+        const auto& glyph = match == font.glyphs.end() ? font.glyphs.at('?') : match->second;
+        const auto start = pen + glyph.bearing;
+        if (std::max(pen + glyph.advance, start + glyph.width) > right) {
+            result.truncated = true;
+            break;
+        }
+        if (match == font.glyphs.end()) ++result.replacements;
+        for (std::uint32_t row = 0; row < glyph.height && static_cast<std::uint64_t>(y) + row < framebuffer.height(); ++row) {
+            for (std::uint32_t column = 0; column < glyph.width; ++column) {
+                const auto destination_x = start + column;
+                if (destination_x < left) continue;
+                const auto alpha = font.atlas.pixels[(static_cast<std::size_t>(glyph.y) + row) * font.atlas.width + glyph.x + column] >> 24U;
+                if (alpha == 0) continue;
+                const auto index = (static_cast<std::size_t>(y) + row) * framebuffer.width() + static_cast<std::size_t>(destination_x);
+                const auto pixel = composite_artwork_pixel((color & 0xffffffU) | (alpha << 24U), framebuffer.pixels()[index]);
+                framebuffer.set_pixel(static_cast<std::uint32_t>(destination_x), y + row, pixel);
+            }
+        }
+        pen += glyph.advance;
+    }
+    return result;
+}
+
 } // namespace rb4pc::runtime
