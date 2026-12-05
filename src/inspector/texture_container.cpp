@@ -140,8 +140,8 @@ TextureContainer inspect_texture_container(std::istream& input) {
 TextureCompatibility assess_linear_ps4_texture_conversion(const TextureContainer& texture) {
     if (texture.magic != 6 || texture.platform_version != 0x0c)
         return {false, "requires magic 6 and PS4 platform version 12"};
-    if (!texture.individual_mipmap_payloads || texture.mipmaps.size() != 7)
-        return {false, "requires seven individually stored mipmaps"};
+    if (!texture.individual_mipmap_payloads || (texture.mipmaps.size() != 1 && texture.mipmaps.size() != 7))
+        return {false, "requires one or seven individually stored mipmaps"};
     std::uint32_t expected_dimension = 256;
     std::uint32_t bits_per_pixel = 0;
     for (const auto& mip : texture.mipmaps) {

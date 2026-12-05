@@ -192,13 +192,13 @@ void write_test_texture(const std::filesystem::path& path, std::uint32_t version
     write_file(path, std::string(bytes.begin(), bytes.end()));
 }
 
-void write_convertible_ps4_texture(const std::filesystem::path& path, std::uint32_t bits_per_pixel) {
+void write_convertible_ps4_texture(const std::filesystem::path& path, std::uint32_t bits_per_pixel, bool single_mip = false) {
     std::vector<unsigned char> bytes;
     append_u32(bytes, 6);
     append_u32(bytes, 12);
     bytes.resize(bytes.size() + 124, 0);
-    append_u32(bytes, 7);
-    for (std::uint32_t size = 256; size >= 4; size /= 2) {
+    append_u32(bytes, single_mip ? 1 : 7);
+    for (std::uint32_t size = 256; size >= (single_mip ? 256U : 4U); size /= 2) {
         append_u32(bytes, size);
         append_u32(bytes, size);
         append_u32(bytes, 1);
@@ -206,7 +206,7 @@ void write_convertible_ps4_texture(const std::filesystem::path& path, std::uint3
         append_u32(bytes, 0);
     }
     append_u32(bytes, 7);
-    for (std::uint32_t size = 256; size >= 4; size /= 2) {
+    for (std::uint32_t size = 256; size >= (single_mip ? 256U : 4U); size /= 2) {
         const auto payload_size = size * size * bits_per_pixel / 8;
         append_u32(bytes, payload_size);
         const std::array<unsigned char, 16> red_bc3 = {
@@ -459,6 +459,19 @@ int main() {
     rb4pc::builder::AssetConversionPipelineResult asset_pipeline;
     try { asset_pipeline = rb4pc::builder::convert_asset_pipeline(directory, directory / "asset-pipeline"); }
     catch (const std::exception& error) { std::cerr << "asset pipeline fixture: " << error.what() << '\n'; }
+    bool single_mip_verified = true;
+    for (const auto bpp : {4U, 8U}) {
+        const auto source = directory / ("single-mip-" + std::to_string(bpp) + ".png_ps4");
+        const auto destination = directory / ("single-mip-" + std::to_string(bpp) + ".png_pc");
+        write_convertible_ps4_texture(source, bpp, true);
+        const auto conversion = rb4pc::inspector::convert_linear_ps4_texture_to_pc(source, destination);
+        const auto texture = rb4pc::inspector::inspect_texture_container(destination);
+        const auto artwork = rb4pc::runtime::decode_artwork_texture(destination);
+        single_mip_verified &= expect(conversion.bits_per_pixel == bpp && texture.mipmaps.size() == 1 &&
+            texture.mipmaps.front().sha256 == conversion.payload_sha256 && artwork.width == 256 &&
+            artwork.height == 256 && artwork.pixels.front() == 0xffff0000,
+            "Single-mip PS4 conversion must preserve the compressed image and render correctly");
+    }
     std::ifstream converted_texture_8bpp_stream(converted_texture_8bpp_path, std::ios::binary);
     const auto converted_texture_8bpp_header_hash = rb4pc::inspector::sha256_range(
         converted_texture_8bpp_stream, 8, 172);
@@ -1603,7 +1616,7 @@ int main() {
     const rb4pc::runtime::ArchiveFileSystem vfs(set_report);
     const auto vfs_bytes = vfs.read("test/file.bin", 1, 2);
     const auto vfs_paths = vfs.list_paths("test/", 10);
-    bool passed = true;
+    bool passed = single_mip_verified;
     passed &= expect(file_report.size == contents.size() && file_report.preview_size == contents.size(),
                      "unexpected report size");
     {

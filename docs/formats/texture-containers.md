@@ -195,3 +195,12 @@ song with Expert guitar notes between seconds 5 and 7. It builds and
 repackages the archive, checks byte identity, renders the texture and
 plays the normalized wave through the runtime, and drives selection
 and return in the launcher before checking Quickplay, Practice and replay.
+## Single-level 256×256 PS4 textures
+
+The same bounded conversion supports a single individually stored 256×256
+level with flag 1, version 12 and linear 4bpp or 8bpp payload length. It
+preserves the stored level and footer and emits a single-level PC texture.
+Synthetic BC1 and BC3 fixtures verify decoded pixels. The local PS4 UI
+inventory yielded 35 additional 8bpp textures. All 35 passed the independent
+payload verifier and rendered in RB4PC directly from a generated PC HDR/ARK.
+Compatibility with the original game for this family remains unverified.
