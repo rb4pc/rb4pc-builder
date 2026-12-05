@@ -109,6 +109,24 @@ void decode_bc3_block(DecodedArtwork& output, std::uint32_t block_x, std::uint32
     }
     store_block(output, block_x, block_y, colors);
 }
+std::uint32_t composite_artwork_pixel(std::uint32_t source, std::uint32_t destination) {
+    const auto source_alpha = source >> 24U;
+    if (source_alpha == 0) return destination;
+    if (source_alpha == 255) return source;
+
+    const auto source_weight = source_alpha * 255U;
+    const auto destination_weight = (destination >> 24U) * (255U - source_alpha);
+    const auto weight = source_weight + destination_weight;
+    std::uint32_t result = ((weight + 127U) / 255U) << 24U;
+    for (const auto shift : {0U, 8U, 16U}) {
+        const auto source_channel = (source >> shift) & 255U;
+        const auto destination_channel = (destination >> shift) & 255U;
+        const auto mixed = source_weight * source_channel + destination_weight * destination_channel;
+        result |= ((mixed + weight / 2U) / weight) << shift;
+    }
+    return result;
+}
+
 DecodedArtwork decode_artwork(std::istream& input, std::size_t mip_level) {
     const auto texture = inspector::inspect_texture_container(input);
     if (texture.magic != 6 || texture.platform_version != 9 || texture.marker != 6 ||
@@ -174,8 +192,10 @@ void render_artwork(SoftwareFramebuffer& framebuffer, const DecodedArtwork& artw
         for (std::uint32_t destination_x = 0; destination_x < clipped_width; ++destination_x) {
             const auto source_x = static_cast<std::uint32_t>(
                 static_cast<std::uint64_t>(destination_x) * artwork.width / width);
-            framebuffer.set_pixel(x + destination_x, y + destination_y,
-                                  artwork.pixels[static_cast<std::size_t>(source_y) * artwork.width + source_x]);
+            const auto source = artwork.pixels[static_cast<std::size_t>(source_y) * artwork.width + source_x];
+            const auto index = static_cast<std::size_t>(y + destination_y) * framebuffer.width() + x + destination_x;
+            const auto pixel = composite_artwork_pixel(source, framebuffer.pixels()[index]);
+            framebuffer.set_pixel(x + destination_x, y + destination_y, pixel);
         }
     }
 }

@@ -3225,6 +3225,18 @@ int main() {
     rb4pc::runtime::SoftwareFramebuffer framebuffer(2, 2);
     framebuffer.clear(0xff102030);
     framebuffer.set_pixel(1, 1, 0xffabcdef);
+    const rb4pc::runtime::DecodedArtwork transparent_artwork{3, 1, {0x0000ff00U, 0x80ff0000U, 0xff0000ffU}};
+    for (const auto scale : {1U, 2U}) {
+        rb4pc::runtime::SoftwareFramebuffer artwork_target(3U * scale + 2U, 3);
+        artwork_target.clear(0xff0000ffU);
+        rb4pc::runtime::render_artwork(artwork_target, transparent_artwork, 1, 1, 3U * scale, 1);
+        const auto& pixels = artwork_target.pixels();
+        const auto start = artwork_target.width() + 1U;
+        passed &= expect(pixels[start] == 0xff0000ffU &&
+                             pixels[start + scale] == 0xff80007fU &&
+                             pixels[start + 2U * scale] == 0xff0000ffU,
+                         "artwork alpha composition must preserve the background and scale the blend");
+    }
     rb4pc::runtime::MenuModel menu({"Play", "Settings", "Quit"});
     menu.move(-1);
     rb4pc::runtime::GameplayClock gameplay_clock;
