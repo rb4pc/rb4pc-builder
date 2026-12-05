@@ -3182,8 +3182,16 @@ void open_catalog_replays(RuntimeWindow& window, SoftwareFramebuffer& framebuffe
 }
 
 int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords& records,
-                std::optional<int> simulated_calibration, std::string_view probe_replay_song = {}, bool probe_artwork = false) {
+                std::optional<int> simulated_calibration, std::string_view probe_replay_song = {}, std::string_view probe_artwork_song = {}) {
     SongBrowserModel browser(library);
+    const bool probe_artwork = !probe_artwork_song.empty();
+    const auto probe_song = probe_artwork ? probe_artwork_song : probe_replay_song;
+    if (!probe_song.empty()) {
+        for (std::size_t i = 0; !browser.empty() && browser.selected().short_name != probe_song &&
+                                i < library.entries.size(); ++i) browser.move(1);
+        if (browser.empty() || browser.selected().short_name != probe_song)
+            throw std::runtime_error("Catalog probe could not select requested song: " + std::string(probe_song));
+    }
     SoftwareFramebuffer framebuffer(1280, 720);
     std::optional<CatalogArtwork> catalog_artwork;
     const auto catalog_header = profile_file("catalog_pc.hdr");
@@ -3214,13 +3222,7 @@ int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords
     unsigned artwork_step = 0;
     std::uint32_t initial_artwork_pixel = 0;
     RuntimeWindow window("RB4PC v0.160.0 Song Library", framebuffer.width(), framebuffer.height());
-    if (!probe_replay_song.empty()) {
-        for (std::size_t i = 0; !browser.empty() && browser.selected().short_name != probe_replay_song &&
-                                i < library.entries.size(); ++i) browser.move(1);
-        if (browser.empty() || browser.selected().short_name != probe_replay_song)
-            throw std::runtime_error("Catalog keyboard probe could not select song");
-        window.post_key('Y');
-    }
+    if (!probe_replay_song.empty()) window.post_key('Y');
     if (simulated_calibration)
         run_latency_calibration(window, framebuffer, config, simulated_calibration);
     std::optional<std::uint32_t> active_controller;
@@ -3376,6 +3378,7 @@ int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords
                         std::cout << "Catalog mounted and rendered artwork before and after Quickplay\n";
                         return false;
                     }
+                    std::cout << "Catalog artwork song: " << browser.selected().short_name << '\n';
                     initial_artwork_pixel = pixel;
                     artwork_step = 1;
                     window.post_key(13);
@@ -3946,7 +3949,7 @@ int main(int argc, char* argv[]) {
         if (!song->valid) throw std::runtime_error(song->error);
         if (!song->chart_error.empty()) throw std::runtime_error(song->chart_error);
         const auto files = resolve_song_directory(song->directory);
-        if (probe_catalog_artwork) return run_catalog(library, config, records, std::nullopt, {}, true);
+        if (probe_catalog_artwork) return run_catalog(library, config, records, std::nullopt, {}, song->short_name);
         if (probe_catalog_key) return run_catalog(library, config, records, std::nullopt, song->short_name);
         if (probe_catalog_replay) {
             const auto paths = catalog_replay_files(*song);
