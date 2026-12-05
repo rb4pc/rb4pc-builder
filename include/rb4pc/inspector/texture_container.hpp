@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <istream>
 #include <string>
 #include <vector>
 
@@ -72,6 +73,7 @@ struct TextureConversionResult {
 };
 
 [[nodiscard]] TextureContainer inspect_texture_container(const std::filesystem::path& path);
+[[nodiscard]] TextureContainer inspect_texture_container(std::istream& input);
 [[nodiscard]] TextureCompatibility assess_linear_ps4_texture_conversion(
     const TextureContainer& texture);
 [[nodiscard]] TextureCompatibility compare_texture_payloads(

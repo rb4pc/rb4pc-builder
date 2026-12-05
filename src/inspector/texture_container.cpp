@@ -13,7 +13,7 @@
 
 namespace rb4pc::inspector {
 namespace {
-std::uint32_t read_u32(std::ifstream& input) {
+std::uint32_t read_u32(std::istream& input) {
     std::array<unsigned char, 4> bytes{};
     input.read(reinterpret_cast<char*>(bytes.data()), 4);
     if (!input) throw std::runtime_error("truncated texture container");
@@ -23,7 +23,7 @@ std::uint32_t read_u32(std::ifstream& input) {
            (static_cast<std::uint32_t>(bytes[3]) << 24);
 }
 
-void skip(std::ifstream& input, std::uint64_t count) {
+void skip(std::istream& input, std::uint64_t count) {
     if (count > static_cast<std::uint64_t>(std::numeric_limits<std::streamoff>::max()))
         throw std::runtime_error("texture offset is too large");
     input.seekg(static_cast<std::streamoff>(count), std::ios::cur);
@@ -67,6 +67,12 @@ std::array<unsigned char, 172> canonical_pc_header(std::uint32_t bits_per_pixel)
 TextureContainer inspect_texture_container(const std::filesystem::path& path) {
     std::ifstream input(path, std::ios::binary);
     if (!input) throw std::runtime_error("could not open texture container: " + path.string());
+    auto texture = inspect_texture_container(input);
+    texture.path = path;
+    return texture;
+}
+
+TextureContainer inspect_texture_container(std::istream& input) {
     input.seekg(0, std::ios::end);
     const auto end = input.tellg();
     if (end < 0) throw std::runtime_error("could not determine texture size");
@@ -74,7 +80,7 @@ TextureContainer inspect_texture_container(const std::filesystem::path& path) {
     input.seekg(0);
 
     TextureContainer result;
-    result.path = path;
+
     result.magic = read_u32(input);
     result.platform_version = read_u32(input);
     if (result.magic != 6 && result.magic != 4 && result.magic != 3)

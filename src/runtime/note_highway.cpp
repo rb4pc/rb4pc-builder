@@ -11,6 +11,7 @@ namespace rb4pc::runtime {
 namespace {
 constexpr std::array<std::uint32_t, 5> lane_colors = {
     0xff36b45a, 0xffd93a3a, 0xffe2c23a, 0xff3b78dc, 0xffe88735};
+constexpr std::array drum_colors{0xffe88735U, 0xffd93a3aU, 0xffe2c23aU, 0xff3b78dcU, 0xff36b45aU};
 }
 
 HighwayRenderStats render_note_highway(
@@ -20,6 +21,7 @@ HighwayRenderStats render_note_highway(
     if (options.current_seconds < 0 || options.past_window_seconds <= 0 || options.future_window_seconds <= 0)
         throw std::runtime_error("invalid note-highway time window");
     fb.clear(0xff0d1016);
+    const auto& colors = options.drums ? drum_colors : lane_colors;
     const auto highway_width = std::min<std::uint32_t>(fb.width(), 300);
     const auto lane_width = highway_width / 5;
     if (lane_width == 0 || fb.height() < 16) return {};
@@ -43,6 +45,9 @@ HighwayRenderStats render_note_highway(
     HighwayRenderStats stats; stats.visible_chords = visible.size();
     for (const auto index : visible) {
         const auto& chord = chart.chords[index];
+        const bool in_overdrive_phrase = std::any_of(
+            chart.overdrive_phrases.begin(), chart.overdrive_phrases.end(),
+            [index](const auto& phrase) { return index >= phrase.first && index < phrase.second; });
         const auto gem_y = std::clamp(y_for_time(chord.start_seconds), 0, static_cast<int>(fb.height()) - 1);
         const auto end_y = std::clamp(y_for_time(chord.end_seconds), 0, static_cast<int>(fb.height()) - 1);
         for (std::uint32_t lane = 0; lane < 5; ++lane) {
@@ -51,11 +56,20 @@ HighwayRenderStats render_note_highway(
             if (chord.end_seconds > chord.start_seconds) {
                 const auto top = static_cast<std::uint32_t>(std::min(gem_y, end_y));
                 const auto height = static_cast<std::uint32_t>(std::abs(end_y - gem_y) + 1);
-                fill_rect(fb, {x + lane_width / 2 - 3, top, 6, height}, lane_colors[lane] & 0xff9f9f9fU);
+                fill_rect(fb, {x + lane_width / 2 - 3, top, 6, height}, colors[lane] & 0xff9f9f9fU);
                 ++stats.rendered_sustains;
             }
             const auto y = static_cast<std::uint32_t>(gem_y > 4 ? gem_y - 4 : 0);
-            fill_rect(fb, {x + 3, y, lane_width > 6 ? lane_width - 6 : lane_width, 9}, lane_colors[lane]);
+            const auto gem_width = lane_width > 6 ? lane_width - 6 : lane_width;
+            fill_rect(fb, {x + 3, y, gem_width, 9}, colors[lane]);
+            if (options.drums && (chord.cymbal_mask & (1U << lane)) != 0)
+                fill_rect(fb, {x + lane_width / 2 - 5, y - std::min(y, 3U), 10, 3}, 0xfff0f2f5);
+            if (in_overdrive_phrase) fill_rect(fb, {x + 3, y, gem_width, 2}, 0xffffd166);
+            if (chart.is_solo_note(index)) {
+                fill_rect(fb, {x + 3, y + 7, gem_width, 2}, 0xff7adfff);
+            } else if (chord.hopo) {
+                fill_rect(fb, {x + lane_width / 2 - 3, y + 2, 6, 5}, 0xfff0f2f5);
+            }
             ++stats.rendered_gems;
         }
     }

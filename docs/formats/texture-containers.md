@@ -179,3 +179,19 @@ convertible, read-only, and invalid counts plus the exact new destination. The
 verification action requires the original source and converted batch folders and
 writes its report to an explicit new JSON path. These GUI operations call the
 same tested core used by the CLI.
+## Catalog artwork from a mounted PC archive
+
+A profile can place a `catalog_pc.hdr` and its companion ARK beside its
+settings. The launcher mounts `pc/songs_download/catalog/catalog.panel`
+once for the catalog session. This RB4PC descriptor contains
+`RB4PC-CATALOG-1 <texture.png_pc> <size>`, where size is 32–128 pixels and
+the referenced texture is a sibling record. The panel appears for songs
+without package artwork and uses the runtime's existing text renderer.
+The loader reports the internal record path for a missing texture.
+
+Use `tools/validate-catalog-assets.ps1` with the built executables, a local
+HDR and WAVE record, an original PS4-format texture fixture, and a test
+song with Expert guitar notes between seconds 5 and 7. It builds and
+repackages the archive, checks byte identity, renders the texture and
+plays the normalized wave through the runtime, and drives selection
+and return in the launcher before checking Quickplay, Practice and replay.

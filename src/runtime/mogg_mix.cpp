@@ -129,6 +129,11 @@ MoggMixMetadata parse_mogg_mix_metadata(const std::filesystem::path& path,
     return result;
 }
 
+void apply_live_stem_gains(MoggMixConfig& mix, const std::array<float, 4>& gains) {
+    for (std::size_t i = 0; i < gains.size(); ++i)
+        mix.stem_levels.try_emplace(live_mix_stems[i], 1.0F).first->second *= gains[i];
+}
+
 StereoPcmBlock mix_mogg_to_stereo(const VorbisPcmBlock& source,
                                   const MoggMixMetadata& metadata,
                                   const MoggMixConfig& config) {

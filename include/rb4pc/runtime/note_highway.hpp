@@ -11,6 +11,7 @@ struct HighwayRenderOptions {
     double current_seconds = 0;
     double past_window_seconds = 0.15;
     double future_window_seconds = 2.0;
+    bool drums = false;
 };
 
 struct HighwayRenderStats {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "rb4pc/runtime/window.hpp"
+#include "rb4pc/runtime/archive_file_system.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -15,6 +16,7 @@ struct DecodedArtwork {
 };
 
 [[nodiscard]] DecodedArtwork decode_artwork_texture(const std::filesystem::path& path);
+[[nodiscard]] DecodedArtwork decode_artwork_texture(const ArchiveFileSystem& archive, std::string_view internal_path);
 void render_artwork(SoftwareFramebuffer& framebuffer, const DecodedArtwork& artwork,
                     std::uint32_t x, std::uint32_t y,
                     std::uint32_t width, std::uint32_t height);

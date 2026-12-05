@@ -10,6 +10,7 @@
 #include "rb4pc/runtime/mogg_mix.hpp"
 
 #include <algorithm>
+#include <array>
 #include <fstream>
 #include <iterator>
 #include <regex>
@@ -30,10 +31,9 @@ SongDirectoryFiles resolve_song_directory(const std::filesystem::path& directory
     result.mogg = normalized / (short_name + ".mogg");
     result.mix_metadata = normalized / (short_name + ".mogg.dta");
     result.manifest = normalized / "session.json";
-    if (!std::filesystem::is_regular_file(result.midi) ||
-        !std::filesystem::is_regular_file(result.mogg) ||
-        !std::filesystem::is_regular_file(result.mix_metadata))
-        throw std::runtime_error("song directory is missing notes.mid, <shortname>.mogg, or <shortname>.mogg.dta");
+    for (const auto& file : {result.midi, result.mogg, result.mix_metadata})
+        if (!std::filesystem::is_regular_file(file))
+            throw std::runtime_error("Missing " + file.filename().string());
     if (!std::filesystem::is_regular_file(result.manifest))
         throw std::runtime_error("song directory is missing session.json");
     std::ifstream manifest_input(result.manifest, std::ios::binary);
@@ -44,10 +44,10 @@ SongDirectoryFiles resolve_song_directory(const std::filesystem::path& directory
     std::smatch hashes;
     if (!std::regex_search(manifest, hashes, hashes_pattern))
         throw std::runtime_error("song session manifest has no valid hash set");
-    if (inspector::sha256_file(result.midi) != hashes[1].str() ||
-        inspector::sha256_file(result.mogg) != hashes[2].str() ||
-        inspector::sha256_file(result.mix_metadata) != hashes[3].str())
-        throw std::runtime_error("song directory content does not match session.json hashes");
+    const std::array required{result.midi, result.mogg, result.mix_metadata};
+    for (std::size_t index = 0; index < required.size(); ++index)
+        if (inspector::sha256_file(required[index]) != hashes[index + 1].str())
+            throw std::runtime_error(required[index].filename().string() + " does not match its session.json hash");
     result.integrity_verified = true;
     const std::regex schema_key_pattern(R"regex("schemaVersion"\s*:)regex");
     const std::regex schema_pattern(R"regex("schemaVersion"\s*:\s*([0-9]+))regex");

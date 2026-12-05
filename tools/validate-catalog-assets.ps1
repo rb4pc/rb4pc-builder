@@ -1,0 +1,84 @@
+param(
+    [Parameter(Mandatory)][string]$Binaries,
+    [Parameter(Mandatory)][string]$Header,
+    [Parameter(Mandatory)][string]$WaveRecord,
+    [Parameter(Mandatory)][string]$OwnTexture,
+    [Parameter(Mandatory)][string]$Songs,
+    [Parameter(Mandatory)][ValidatePattern('^[a-z0-9_-]+$')][string]$Song,
+    [Parameter(Mandatory)][string]$Output
+)
+
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+$bin = (Resolve-Path -LiteralPath $Binaries).Path
+$sourceHeader = (Resolve-Path -LiteralPath $Header).Path
+$texture = (Resolve-Path -LiteralPath $OwnTexture).Path
+$library = (Resolve-Path -LiteralPath $Songs).Path
+$root = (New-Item -ItemType Directory -Path $Output).FullName
+$assets = (New-Item -ItemType Directory -Path (Join-Path $root assets)).FullName
+$converted = (New-Item -ItemType Directory -Path (Join-Path $root converted)).FullName
+$duplicate = (New-Item -ItemType Directory -Path (Join-Path $root repacked)).FullName
+$utf8 = [Text.UTF8Encoding]::new($false)
+
+function Invoke-Check([string]$Name, [string]$Program, [string[]]$Arguments) {
+    $log = Join-Path $root "$Name.log"
+    & (Join-Path $bin $Program) @Arguments *> $log
+    if ($LASTEXITCODE -ne 0) { throw "$Name failed. Inspect $log." }
+    Write-Output "$Name passed"
+}
+
+Push-Location -LiteralPath $root
+try {
+    Invoke-Check texture-conversion rb4pc-texture-probe.exe @('--convert-pc', $texture, (Join-Path $converted 'accent.png_pc'))
+    Invoke-Check wave-conversion rb4pc-forge-inspector.exe @($sourceHeader, '--convert-riff', $WaveRecord, '--destination', (Join-Path $converted 'preview.wav'))
+    Copy-Item -LiteralPath (Join-Path $converted 'accent.png_pc'), (Join-Path $converted 'preview.wav') -Destination $assets
+    [IO.File]::WriteAllText((Join-Path $assets 'catalog.panel'), "RB4PC-CATALOG-1 accent.png_pc 112" + [char]10, $utf8)
+    [IO.File]::WriteAllText((Join-Path $assets 'difficulty.panel'), "RB4PC-CATALOG-1 accent.png_pc 96" + [char]10, $utf8)
+    Invoke-Check pack RB4PCBuilder.exe @($assets, '--build-pc-archive', $root, 'catalog')
+    Invoke-Check repack RB4PCBuilder.exe @($assets, '--build-pc-archive', $duplicate, 'catalog')
+    foreach ($name in 'catalog_pc.hdr', 'catalog_pc_0.ark') {
+        if ((Get-FileHash (Join-Path $root $name)).Hash -ne (Get-FileHash (Join-Path $duplicate $name)).Hash) {
+            throw "Repacking changed $name"
+        }
+    }
+    $catalog = Join-Path $root 'catalog_pc.hdr'
+    $prefix = 'pc/songs_download/catalog'
+    Invoke-Check texture-render rb4pc-runtime-probe.exe @($catalog, '--render-texture', "$prefix/accent.png_pc")
+    Invoke-Check wave-playback rb4pc-audio-play.exe @($catalog, "$prefix/preview.wav")
+    $selected = @($library, '--play', $Song, '--difficulty', 'EXPERT')
+    Invoke-Check catalog-flow rb4pc-launcher.exe ($selected + '--probe-catalog-artwork')
+    if (!(Select-String -LiteralPath (Join-Path $root 'catalog-flow.log') -SimpleMatch 'Difficulty mounted and rendered artwork' -Quiet)) {
+        throw 'The launcher did not render the mounted difficulty panel'
+    }
+    $missingAssets = (New-Item -ItemType Directory -Path (Join-Path $root missing-assets)).FullName
+    $missingArchive = (New-Item -ItemType Directory -Path (Join-Path $root missing-archive)).FullName
+    [IO.File]::WriteAllText((Join-Path $missingAssets 'catalog.panel'), "RB4PC-CATALOG-1 missing.png_pc 112" + [char]10, $utf8)
+    Invoke-Check missing-dependency-pack RB4PCBuilder.exe @($missingAssets, '--build-pc-archive', $missingArchive, 'catalog')
+    $missingLog = Join-Path $root 'missing-dependency.log'
+    Push-Location -LiteralPath $missingArchive
+    try {
+        & (Join-Path $bin 'rb4pc-launcher.exe') @selected --probe-catalog-artwork *> $missingLog
+        if ($LASTEXITCODE -eq 0 -or !(Select-String -LiteralPath $missingLog -SimpleMatch 'pc/songs_download/catalog/missing.png_pc' -Quiet)) {
+            throw 'The loader did not identify the missing catalog dependency'
+        }
+    } finally {
+        Pop-Location
+    }
+    $replayDir = (New-Item -ItemType Directory -Path (Join-Path $root "replays/$Song")).FullName
+    $quickplay = Join-Path $replayDir quickplay.replay
+    Invoke-Check quickplay rb4pc-launcher.exe ($selected + @('--simulate-gip', '--record-replay', $quickplay))
+    if (!(Select-String -LiteralPath (Join-Path $root 'quickplay.log') -Pattern '^Hits: [1-9][0-9]*$' -Quiet) -or
+        !(Select-String -LiteralPath (Join-Path $root 'quickplay.log') -Pattern '^Misses: 0$' -Quiet)) {
+        throw 'Quickplay did not finish the test chart'
+    }
+    Invoke-Check catalog-replay rb4pc-launcher.exe ($selected + '--probe-catalog-key')
+    Invoke-Check quickplay-replay-audio rb4pc-launcher.exe ($selected + @('--probe-replay-audio', $quickplay))
+    $practice = Join-Path $root practice.replay
+    Invoke-Check practice rb4pc-launcher.exe ($selected + @('--simulate-gip', '--practice', '5', '7', '--speed', '75', '--loops', '1', '--record-replay', $practice))
+    if (!(Select-String -LiteralPath (Join-Path $root 'practice.log') -Pattern 'hits=[1-9][0-9]* misses=0' -Quiet)) {
+        throw 'Practice recorded no clean sequence of notes'
+    }
+    Invoke-Check practice-replay-audio rb4pc-launcher.exe ($selected + @('--probe-replay-audio', $practice))
+} finally {
+    Pop-Location
+}

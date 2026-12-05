@@ -52,6 +52,9 @@ Glyph glyph(char value) {
     case '.': return {0, 0, 0, 0, 0, 12, 12};
     case ':': return {0, 12, 12, 0, 12, 12, 0};
     case '/': return {1, 2, 2, 4, 8, 8, 16};
+    case '%': return {25, 25, 2, 4, 8, 19, 19};
+    case '*': return {4, 4, 31, 14, 14, 10, 17};
+    case '+': return {0, 4, 4, 31, 4, 4, 0};
     case '!': return {4, 4, 4, 4, 4, 0, 4};
     case '?': return {14, 17, 1, 2, 4, 0, 4};
     default: return {};

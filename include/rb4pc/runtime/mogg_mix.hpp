@@ -2,6 +2,7 @@
 
 #include "rb4pc/runtime/vorbis_decoder.hpp"
 
+#include <array>
 #include <filesystem>
 #include <string>
 #include <unordered_map>
@@ -24,7 +25,11 @@ struct MoggMixConfig {
     std::unordered_map<std::string, float> stem_levels;
     float master_level = 1.0F;
     bool clamp_output = true;
+    float guitar_whammy = 0.0F;
 };
+
+inline constexpr std::array live_mix_stems{"guitar", "bass", "drum", "vocals"};
+void apply_live_stem_gains(MoggMixConfig& mix, const std::array<float, 4>& gains);
 
 struct StereoPcmBlock {
     std::uint64_t first_frame = 0;

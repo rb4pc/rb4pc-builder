@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <fstream>
+#include <unordered_set>
 #include <sstream>
 #include <stdexcept>
 #include <vector>
@@ -135,10 +136,11 @@ SelectiveExtractionResult extract_records(const HeaderSetReport& report,
         ExtractionResult extraction;
     };
     std::vector<ManifestEntry> entries;
+    std::unordered_set<std::string> extracted_paths;
     try {
         std::filesystem::create_directory(staging);
         for (const auto& record : report.metadata.file_records) {
-            if (!matches_options(record, options)) continue;
+            if (!matches_options(record, options) || !extracted_paths.insert(record.path).second) continue;
             const auto relative = safe_relative_path(record.path);
             const auto output_path = staging / relative;
             std::filesystem::create_directories(output_path.parent_path());

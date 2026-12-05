@@ -1,3 +1,4 @@
+#include "rb4pc/runtime/vocal_session.hpp"
 #include "rb4pc/inspector/file_inspector.hpp"
 #include "rb4pc/inspector/murmur_hash3.hpp"
 #include "rb4pc/inspector/native_csv.hpp"
@@ -50,6 +51,8 @@
 #include "rb4pc/runtime/pcm_playback_queue.hpp"
 #include "rb4pc/runtime/artwork_texture.hpp"
 #include "rb4pc/runtime/app_config.hpp"
+#include "rb4pc/runtime/local_records.hpp"
+#include "rb4pc/runtime/latency_calibration.hpp"
 #include "rb4pc/runtime/text.hpp"
 #include "rb4pc/builder/midi_session_plan.hpp"
 #include "rb4pc/builder/song_session_plan.hpp"
@@ -68,6 +71,8 @@
 #include "rb4pc/builder/texture_conversion_plan.hpp"
 #include "rb4pc/builder/texture_research.hpp"
 
+#include <cmath>
+#include <numbers>
 #include <array>
 #include <filesystem>
 #include <fstream>
@@ -377,8 +382,11 @@ int main() {
         audio_plan_directory, directory / "audio-batch");
     const auto hash_path = directory / "hash-test.bin";
     const auto config_path = directory / "rb4pc.ini";
-    rb4pc::runtime::save_app_config(config_path, {0.5F, -25});
+    rb4pc::runtime::save_app_config(config_path, {0.5F, -25, true});
     const auto app_config = rb4pc::runtime::load_app_config(config_path);
+    const auto legacy_config_path = directory / "legacy-rb4pc.ini";
+    write_file(legacy_config_path, "master_volume=1.0\nlatency_ms=0\n");
+    const auto legacy_config = rb4pc::runtime::load_app_config(legacy_config_path);
     write_file(directory / "invalid-rb4pc.ini", "master_volume=2.0\nlatency_ms=0\n");
     bool invalid_config_rejected = false;
     try { static_cast<void>(rb4pc::runtime::load_app_config(directory / "invalid-rb4pc.ini")); }
@@ -792,6 +800,20 @@ int main() {
     rb4pc::runtime::SoftwareFramebuffer song_browser_framebuffer(640, 360);
     rb4pc::runtime::render_song_browser(
         song_browser_framebuffer, song_library, song_browser, true);
+    rb4pc::runtime::SongLibrary searchable_library;
+    searchable_library.entries = {
+        {"z_song", {}, true, {}, {}, "Alpha", "Loud Band", true, false},
+        {"a_song", {}, true, {}, {}, "Zeta", "Quiet Band", true, true},
+    };
+    rb4pc::runtime::SongBrowserModel searchable(searchable_library);
+    searchable.move(1);
+    searchable.cycle_sort();
+    searchable.set_query("loud");
+    const bool artist_match = !searchable.empty() && searchable.selected().short_name == "z_song";
+    searchable.set_query("no matches");
+    const bool no_match = searchable.empty();
+    searchable.set_query({});
+    const bool selection_preserved = !searchable.empty() && searchable.selected().short_name == "a_song" && searchable.selected().has_bass;
     rb4pc::runtime::SongLibrary empty_song_library;
     rb4pc::runtime::SongBrowserModel empty_song_browser(empty_song_library);
     rb4pc::runtime::SoftwareFramebuffer empty_song_framebuffer(640, 360);
@@ -1584,7 +1606,148 @@ int main() {
     bool passed = true;
     passed &= expect(file_report.size == contents.size() && file_report.preview_size == contents.size(),
                      "unexpected report size");
-    passed &= expect(app_config.master_volume == 0.5F && app_config.latency_ms == -25 &&
+    {
+        using namespace rb4pc::runtime;
+        const auto records_path = directory / "records";
+        const LocalRecords records(records_path);
+        InteractiveSongResult played;
+        played.score = 1200;
+        played.hits = 20;
+        played.misses = 3;
+        played.rating = StarRating{3, 1000, false};
+        passed &= expect(records.submit("first", ChartDifficulty::easy, played),
+                         "Completed song did not create a record");
+        const LocalRecords reloaded(records_path);
+        const auto best = reloaded.best("first", ChartDifficulty::easy);
+        passed &= expect(best && best->score == 1200 && best->hits == 20 && best->misses == 3 &&
+                             best->stars == 3 && !best->gold &&
+                             !reloaded.best("first", ChartDifficulty::expert) &&
+                             !reloaded.best("second", ChartDifficulty::easy),
+                         "Record did not survive reload or crossed a song/difficulty boundary");
+        const auto bass_record = reloaded.best("first", ChartDifficulty::easy, FiveFretInstrument::bass);
+        passed &= expect(!bass_record && reloaded.submit("first", ChartDifficulty::easy, played, FiveFretInstrument::bass)
+                             && reloaded.best("first", ChartDifficulty::easy, FiveFretInstrument::bass)->score == 1200,
+                         "Guitar and bass records were not stored separately");
+        passed &= expect(!reloaded.submit("first", ChartDifficulty::easy, played),
+                         "A tied score replaced the record");
+        played.score = 1000;
+        passed &= expect(!reloaded.submit("first", ChartDifficulty::easy, played),
+                         "A lower score replaced the record");
+        played.score = 2000;
+        played.cancelled = true;
+        passed &= expect(!reloaded.submit("first", ChartDifficulty::easy, played),
+                         "A cancelled run wrote a record");
+        played.cancelled = false;
+        played.failed = true;
+        passed &= expect(!reloaded.submit("first", ChartDifficulty::easy, played),
+                         "A failed run wrote a record");
+        played.failed = false;
+        played.rating.reset();
+        passed &= expect(!reloaded.submit("first", ChartDifficulty::easy, played),
+                         "An unrated run wrote a record");
+        played.rating = StarRating{4, 1000, false};
+        passed &= expect(reloaded.submit("first", ChartDifficulty::easy, played) &&
+                             reloaded.best("first", ChartDifficulty::easy)->score == 2000,
+                         "A higher completed score did not become the new record");
+    }
+
+    {
+        using rb4pc::runtime::LatencySamples;
+        LatencySamples samples;
+        passed &= expect(samples.tap(1120) && !samples.tap(1130) &&
+                             samples.tap(2130) && !samples.tap(3400) &&
+                             samples.tap(3120) && !samples.suggested_offset() &&
+                             samples.tap(4240) && samples.suggested_offset() == -125,
+                         "Latency median, duplicate rejection, or sample threshold mismatch");
+        const auto delayed = rb4pc::runtime::simulate_latency_samples(140);
+        const auto early = rb4pc::runtime::simulate_latency_samples(-90);
+        passed &= expect(delayed.count() == LatencySamples::beat_count &&
+                             delayed.suggested_offset() == -140 && early.suggested_offset() == 90,
+                         "GIP calibration did not invert the known timing error");
+    }
+    {
+        using namespace rb4pc::runtime;
+        TimedFiveFretChart chart;
+        chart.chords = {{0, 0, 4.0, 4.5, 1}, {0, 0, 5.0, 6.0, 1, true},
+                        {0, 0, 8.5, 10.0, 2}, {0, 0, 9.0, 9.0, 4}};
+        chart.chords[2].lane_end_seconds[1] = 10.0;
+        chart.solo_sections = {{0, 2}};
+        chart.overdrive_phrases = {{2, 4}};
+        chart.quarter_note_times = {4.0, 5.0, 6.0};
+        const auto clipped = slice_practice_chart(chart, 5.0, 9.0);
+        passed &= expect(clipped.chords.size() == 2 && clipped.chords.front().start_seconds == 0.0 &&
+                             !clipped.chords.front().hopo && clipped.chords.back().start_seconds == 3.5 &&
+                             clipped.chords.back().end_seconds == 4.0 &&
+                             clipped.chords.back().lane_end_seconds[1] == 4.0 &&
+                             clipped.solo_sections == decltype(clipped.solo_sections){{0, 1}} &&
+                             clipped.overdrive_phrases == decltype(clipped.overdrive_phrases){{1, 2}} &&
+                             clipped.quarter_note_times.front() == -1.0,
+                         "Practice clipping did not align notes, sustains, phrases, and tempo");
+        StereoPcmBlock tone;
+        tone.sample_rate = 44100;
+        for (unsigned frame = 0; frame < tone.sample_rate; ++frame) {
+            const auto sample = static_cast<float>(std::sin(2 * std::numbers::pi * 440 * frame / tone.sample_rate));
+            tone.samples.push_back(sample);
+            tone.samples.push_back(-sample);
+        }
+        for (const auto speed : {50U, 75U, 100U}) {
+            const auto stretched = stretch_practice_audio(tone, speed);
+            const auto begin = stretched.frame_count() / 4;
+            const auto end = stretched.frame_count() - begin;
+            unsigned crossings = 0;
+            bool stereo_preserved = true;
+            for (auto frame = begin; frame < end; ++frame) {
+                const auto sample = stretched.samples[2 * frame];
+                if (sample > 0 && stretched.samples[2 * frame - 2] <= 0) ++crossings;
+                stereo_preserved &= std::abs(sample + stretched.samples[2 * frame + 1]) < 0.0001F;
+            }
+            const auto pitch = static_cast<double>(crossings) * stretched.sample_rate / (end - begin);
+            passed &= expect(stretched.sample_rate == tone.sample_rate &&
+                             std::abs(static_cast<double>(stretched.frame_count()) - tone.frame_count() * 100.0 / speed) < 1.0 &&
+                             std::abs(pitch - 440.0) < 8.8 && stereo_preserved &&
+                             (speed != 100 || stretched.samples == tone.samples),
+                             "Practice stretch changed pitch, stereo alignment, or expected duration");
+        }
+
+        const auto profile_path = directory / "practice-profile.ini";
+        AppConfig draft;
+        draft.keyboard.keys = {'A', 'S', 'D', 'F', 'G', 'J', 'K', 'H'};
+        draft.set_latency(InputPlayer::bass, -35);
+        draft.set_latency(InputPlayer::drums, 17);
+        draft.set_latency(InputPlayer::vocals, -68);
+        draft.drum_keys[0] = 'A';
+        draft.microphone_index = 1;
+        draft.vocal_capture_ms = 120;
+        draft.stem_levels = {{"guitar", 0.5F}};
+        draft.master_volume = 0.75F;
+        save_app_config(profile_path, draft);
+        const auto loaded = load_app_config(profile_path);
+        passed &= expect(loaded.keyboard.keys == draft.keyboard.keys && loaded.stem_levels == draft.stem_levels &&
+                             loaded.master_volume == draft.master_volume,
+                         "Keyboard and stem configuration did not survive reload");
+        passed &= expect(loaded.latency(InputPlayer::bass) == -35 && loaded.latency(InputPlayer::drums) == 17 &&
+                         loaded.latency(InputPlayer::vocals) == -68 &&
+                         loaded.latency(InputPlayer::guitar) == draft.latency_ms &&
+                         loaded.drum_keys == draft.drum_keys && loaded.microphone_index == 1 &&
+                         loaded.shared_drum_keys() && loaded.vocal_capture_ms == 120,
+                         "Player input preferences did not survive a reload independently");
+        draft.keyboard.keys.back() = 'A';
+        bool duplicate_rejected = false;
+        try {
+            save_app_config(profile_path, draft);
+        } catch (const std::runtime_error&) {
+            duplicate_rejected = true;
+        }
+        passed &= expect(duplicate_rejected && load_app_config(profile_path).keyboard.keys == loaded.keyboard.keys,
+                         "Duplicate key replaced the saved profile");
+        const VorbisPcmBlock block{0, 2, 44100, {0.4F, 0.4F}};
+        const MoggMixMetadata mix{{{"guitar", {0}}, {"vocals", {1}}}, {-1.0F, 1.0F}, {0.0F, 0.0F}};
+        const auto output = mix_mogg_to_stereo(block, mix, {loaded.stem_levels, loaded.master_volume});
+        passed &= expect(std::abs(output.samples[0] - 0.15F) < 0.001F &&
+                             std::abs(output.samples[1] - 0.30F) < 0.001F,
+                         "Configured stem level altered the wrong channel or ignored master volume");
+    }
+    passed &= expect(app_config.master_volume == 0.5F && app_config.latency_ms == -25 && app_config.no_fail && !legacy_config.no_fail &&
                          invalid_config_rejected,
                      "application configuration validation mismatch");
     passed &= expect(file_report.sha256 == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
@@ -2072,6 +2235,199 @@ int main() {
                          resolved_song.mix_metadata.filename() == "example.mogg.dta" &&
                          resolved_song.integrity_verified && tampered_song_rejected,
                      "conventional song-directory resolution mismatch");
+    {
+        using namespace rb4pc::runtime;
+        MidiFileSummary midi;
+        midi.header.division = 480;
+        auto& vocals = midi.tracks.emplace_back();
+        vocals.name = "PART VOCALS";
+        vocals.notes.push_back({0, 105, 100, 0, 1920});
+        const std::array lyrics{"We", "can", "sing", "now"};
+        for (unsigned i = 0; i < lyrics.size(); ++i) {
+            vocals.notes.push_back({0, static_cast<std::uint8_t>(60 + 2 * i), 100, 480 * i, 480 * (i + 1)});
+            vocals.text_events.push_back({480 * i, 5, lyrics[i]});
+        }
+        const auto chart = build_vocal_chart(midi);
+        const auto slice = slice_vocal_chart(chart, 0.25, 1.25);
+        passed &= expect(slice.phrases.size() == 1 && slice.phrases[0].end == 1 &&
+                         slice.notes.size() == 3 && slice.notes.front().start == 0 &&
+                         slice.notes.front().end == 0.25 && slice.notes.back().end == 1,
+                         "Vocal practice did not clip and rebase overlapping lyric notes");
+        passed &= expect(chart.phrases.size() == 1 && chart.notes.size() == 4 &&
+                         chart.notes[3].lyric == "now" && chart.phrases[0].end == 2,
+                         "Vocal phrase timing or lyrics from PART VOCALS did not match");
+        for (const int variant : {0, 3, -1}) {
+            VocalSession session(chart);
+            for (const auto& note : chart.notes) {
+                constexpr unsigned sample_rate = 16000;
+                std::array<float, 800> samples{};
+                if (variant >= 0) {
+                    const auto hz = 440.0 * std::exp2((static_cast<int>(note.pitch) + variant - 69) / 12.0);
+                    for (std::size_t frame = 0; frame < samples.size(); ++frame)
+                        samples[frame] = static_cast<float>(0.4 * std::sin(2 * std::numbers::pi * hz * frame / sample_rate));
+                }
+                const auto measured = detect_vocal_pitch(samples, sample_rate);
+                passed &= expect(variant < 0 ? !measured :
+                                 measured && std::abs(*measured - note.pitch - variant) < 0.03,
+                                 "Synthetic vocal pitch measurement did not match");
+                for (int hop = 0; hop < 10; ++hop)
+                    session.sample(note.start + hop * 0.05, note.start + (hop + 1) * 0.05, measured);
+            }
+            const auto expected_hits = variant == 0 ? 4U : 0U;
+            passed &= expect(session.hits() == expected_hits && session.score() == expected_hits * 100,
+                             "Vocal phrase score did not distinguish correct pitch, detuned audio, and silence");
+        }
+    }
+
+    {
+        using namespace rb4pc::runtime;
+        const MoggMixMetadata separated{{{"guitar", {0}}, {"bass", {1}}, {"drum", {2}}, {"vocals", {3}}},
+                                         {-1, -1, 1, 1}, {0, 0, 0, 0}};
+        const VorbisPcmBlock signal{0, 4, 48000, {0.1F, 0.4F, 0.2F, 0.3F}};
+        MoggMixConfig gain;
+        apply_live_stem_gains(gain, {1, 0.25F, 1, 1});
+        const auto mixed = mix_mogg_to_stereo(signal, separated, gain);
+        passed &= expect(std::abs(mixed.samples[0] - 0.2F) < 0.0001F &&
+                         std::abs(mixed.samples[1] - 0.5F) < 0.0001F &&
+                         gain.stem_levels["guitar"] == 1 && gain.stem_levels["drum"] == 1 &&
+                         gain.stem_levels["vocals"] == 1,
+                         "Live bass attenuation changed an unrelated stem");
+        MidiTrackSummary pro;
+        pro.name = "PART DRUMS";
+        pro.notes = {{0, 110, 100, 50, 150}, {0, 98, 100, 100, 110}, {0, 98, 100, 150, 160}};
+        const auto chart = build_five_fret_chart(pro, ChartDifficulty::expert);
+        passed &= expect(chart.chords.size() == 2 && chart.chords[0].cymbal_mask == 0 &&
+                         chart.chords[1].cymbal_mask == 4,
+                         "Drum marker did not distinguish tom and cymbal at its half-open boundary");
+        TimedFiveFretChart timed;
+        timed.chords = {{0, 0, 1, 1, 4, false, {}, 4}};
+        FiveFretGameplay drums(std::move(timed));
+        const auto wrong = drums.hit_drum_pads(4, 0.98, 0);
+        const auto correct = drums.hit_drum_pads(4, 1, 4);
+        passed &= expect(!wrong && correct && drums.hit_count() == 1,
+                         "Drum cymbal accepted a tom strike");
+    }
+
+    {
+        using namespace rb4pc::runtime;
+        VocalChart chart;
+        chart.notes = {{0, .2, 60, {}}, {.3, .5, 62, {}}, {.5, .7, 64, {}, 0, true}};
+        chart.phrases = {{0, .7}};
+        VocalSession phrase(chart);
+        constexpr unsigned rate = 16000;
+        std::array<float, 800> audio{};
+        for (unsigned block = 0; block < 4; ++block) {
+            const auto pitch = 60.0 + (block % 2 ? 0.3 : -0.3);
+            const auto hz = 440.0 * std::exp2((pitch - 69) / 12.0);
+            for (std::size_t i = 0; i < audio.size(); ++i)
+                audio[i] = static_cast<float>(0.4 * std::sin(2 * std::numbers::pi * hz * i / rate));
+            const auto capture = analyze_vocal_capture(audio, rate);
+            phrase.sample(.05 * block, .05 * (block + 1), capture.pitch, capture.voiced);
+        }
+        phrase.sample(.3, .4, 62.0);
+        audio.fill(0);
+        const auto silence = analyze_vocal_capture(audio, rate);
+        phrase.sample(.4, .5, silence.pitch, silence.voiced);
+        std::uint32_t seed = 11;
+        for (auto& sample : audio) {
+            seed = seed * 1664525U + 1013904223U;
+            sample = (static_cast<int>((seed >> 24) & 0xff) - 128) / 256.0F;
+        }
+        const auto spoken = analyze_vocal_capture(audio, rate);
+        phrase.sample(.5, .7, spoken.pitch, spoken.voiced);
+        const auto evaluation = phrase.phrase_result(0);
+        passed &= expect(!silence.voiced && !silence.pitch && spoken.voiced && !spoken.pitch &&
+                         evaluation.hits == 2 && evaluation.notes == 3 &&
+                         std::abs(evaluation.accuracy - 5.0 / 6.0) < 1e-8,
+                         "Phrase feedback did not distinguish partial pitch, vibrato, silence and speech-like activity");
+    }
+
+    {
+        using namespace rb4pc::runtime;
+        MidiFileSummary midi;
+        midi.header.division = 480;
+        auto& track = midi.tracks.emplace_back();
+        track.name = "PART VOCALS";
+        track.notes = {{0, 105, 100, 0, 960}, {0, 60, 100, 0, 240}, {0, 62, 100, 240, 480},
+                       {0, 67, 100, 480, 720}, {0, 64, 100, 720, 960}};
+        track.text_events = {{0, 5, "sing-"}, {240, 5, "ing"}, {480, 5, "+"}, {720, 5, "now#"}};
+        const auto chart = build_vocal_chart(midi);
+        VocalSession ascending(chart), fixed(chart);
+        for (auto* session : {&ascending, &fixed}) {
+            session->sample(0, .25, 60);
+            session->sample(.25, .5, 62);
+            for (unsigned i = 0; i < 10; ++i) {
+                const auto start = .5 + i * .025;
+                session->sample(start, start + .025,
+                    session == &ascending ? chart.notes[2].target_at(start + .0125) : 67.0);
+            }
+            session->sample(.75, 1, std::nullopt, true);
+        }
+        VocalSession simulated(chart);
+        for (const auto& note : chart.notes) {
+            const auto pitch = detect_simulated_vocal_pitch(note.pitch);
+            const auto capture = simulated_vocal_capture(note, note.start, note.end, pitch);
+            simulated.sample(note.start, note.end, capture.pitch, capture.voiced);
+        }
+        passed &= expect(simulated.hits() == 4, "Simulated band must hit slides and spoken vocals");
+        const auto slice = slice_vocal_chart(chart, .55, .70);
+        passed &= expect(vocal_phrase_lyrics(chart, chart.phrases.front()) == "singing now" &&
+                         ascending.hits() == 4 && fixed.hits() == 3 &&
+                         std::abs(slice.notes.front().target_at(0) - 63.0) < 1e-8 &&
+                         std::abs(slice.notes.front().target_at(.15) - 66.0) < 1e-8,
+                         "Connected lyric, sliding pitch or spoken note did not follow the authored MIDI");
+    }
+
+    {
+        using namespace rb4pc::runtime;
+        VocalChart chart;
+        chart.notes = {{0, .2, 60, {}}, {.2, .4, 60, {}}, {.4, .6, 60, {}}, {.6, .8, 60, {}}};
+        chart.phrases = {{0, .8}};
+        VocalSession vocal(chart);
+        vocal.sample(0, .2, 60.0);
+        vocal.sample(.2, .4, 60.8);
+        vocal.sample(.4, .6, 59.2);
+        vocal.sample(.6, .8, std::nullopt);
+        const auto phrase = vocal.phrase_result(0);
+        passed &= expect(phrase.notes == 4 && phrase.hits == 1 &&
+                         vocal.feedback(0) == VocalNoteFeedback::hit &&
+                         vocal.feedback(1) == VocalNoteFeedback::high &&
+                         vocal.feedback(2) == VocalNoteFeedback::low &&
+                         vocal.feedback(3) == VocalNoteFeedback::undetected,
+                         "Vocal practice phrase feedback failed to distinguish the three miss types");
+    }
+
+    {
+        using namespace rb4pc::runtime;
+        MidiFileSummary midi;
+        midi.header.division = 480;
+        constexpr std::array names{"PART VOCALS", "HARM1", "HARM2", "HARM3"};
+        constexpr std::array pitches{60U, 64U, 67U, 72U};
+        for (std::size_t i = 0; i < names.size(); ++i) {
+            auto& track = midi.tracks.emplace_back();
+            track.name = names[i];
+            if (i == 0) track.notes.push_back({0, 105, 100, 0, 480});
+            track.notes.push_back({0, static_cast<std::uint8_t>(pitches[i]), 100, 0, 480});
+            track.text_events.push_back({0, 5, names[i]});
+        }
+        for (std::size_t source = 0; source < pitches.size(); ++source) {
+            std::array<float, 800> waveform{};
+            const auto hz = 440.0 * std::exp2((static_cast<double>(pitches[source]) - 69.0) / 12.0);
+            for (std::size_t i = 0; i < waveform.size(); ++i)
+                waveform[i] = static_cast<float>(0.4 * std::sin(2 * std::numbers::pi * hz * i / 16000));
+            const auto measured = detect_vocal_pitch(waveform, 16000);
+            for (std::size_t target = 0; target < pitches.size(); ++target) {
+                const auto chart = build_vocal_chart(midi, static_cast<VocalPart>(target));
+                VocalSession session(chart);
+                session.sample(0, .5, measured);
+                passed &= expect(chart.phrases.size() == 1 && chart.phrases.front().end == .5 &&
+                                 session.hits() == (source == target ? 1U : 0U),
+                                 "Selected vocal harmony accepted an overlapping different pitch");
+            }
+        }
+    }
+
+    passed &= expect(artist_match && no_match && selection_preserved, "Catalog search or selection preservation failed");
     passed &= expect(tampered_song_rejected && song_library.entries.size() == 2 &&
                          song_library.valid_entries == 1 &&
                          song_library.entries[0].short_name == "example" &&
@@ -2178,6 +2534,426 @@ int main() {
                          preferred_connected && preferred_connected->index == 3 &&
                          disconnected_fallback && disconnected_fallback->index == 1,
                      "five-fret input mapping mismatch");
+    constexpr rb4pc::runtime::GameInputIdentity stratocaster{0x0738, 0x4161};
+    constexpr std::array<std::uint8_t, 10> guitar_report{0, 2, 0, 0, 0, 1, 16, 0, 0, 0};
+    const auto guitar_input = rb4pc::runtime::decode_stratocaster_gip(stratocaster, 0x20, guitar_report);
+    passed &= expect(guitar_input && guitar_input->connected && guitar_input->buttons == 0x1202 &&
+                         !rb4pc::runtime::decode_stratocaster_gip({0x0738, 0x4262}, 0x20, guitar_report) &&
+                         !rb4pc::runtime::decode_stratocaster_gip(stratocaster, 0x21, guitar_report) &&
+                         !rb4pc::runtime::decode_stratocaster_gip(stratocaster, 0x20,
+                             std::span<const std::uint8_t>{guitar_report}.first(9)),
+                     "Stratocaster GIP report decoding mismatch");
+    constexpr std::array<std::uint16_t, 5> solo_buttons{0x1000, 0x2000, 0x8000, 0x4000, 0x0200};
+    std::array<std::uint8_t, 10> controls_report{};
+    for (const auto [whammy, tilt] : std::array{
+             std::pair<std::uint8_t, std::uint8_t>{0, 255},
+             std::pair<std::uint8_t, std::uint8_t>{128, 208},
+             std::pair<std::uint8_t, std::uint8_t>{255, 0}}) {
+        controls_report[2] = tilt;
+        controls_report[3] = whammy;
+        const auto controls = rb4pc::runtime::decode_stratocaster_gip(stratocaster, 0x20, controls_report);
+        passed &= expect(controls && controls->stratocaster &&
+                             controls->stratocaster->whammy == whammy &&
+                             controls->stratocaster->tilt == tilt && controls->buttons == 0,
+                         "Stratocaster whammy or tilt decoding mismatch");
+    }
+    for (std::size_t lane = 0; lane < solo_buttons.size(); ++lane) {
+        controls_report[6] = static_cast<std::uint8_t>(1U << lane);
+        const auto solo = rb4pc::runtime::decode_stratocaster_gip(stratocaster, 0x20, controls_report);
+        passed &= expect(solo && solo->stratocaster && solo->stratocaster->upper_frets == 0 &&
+                             solo->stratocaster->solo_frets == (1U << lane) &&
+                             solo->buttons == solo_buttons[lane],
+                         "Stratocaster solo fret decoding mismatch");
+    }
+    controls_report[5] = 0xe1;
+    controls_report[6] = 0xf0;
+    const auto mixed_frets = rb4pc::runtime::decode_stratocaster_gip(stratocaster, 0x20, controls_report);
+    passed &= expect(mixed_frets && mixed_frets->stratocaster &&
+                         mixed_frets->stratocaster->upper_frets == 1 &&
+                         mixed_frets->stratocaster->solo_frets == 16 && mixed_frets->buttons == 0x1200,
+                     "Stratocaster mixed upper and solo fret decoding mismatch");
+    rb4pc::runtime::TimedFiveFretChart overdrive_chart;
+    overdrive_chart.chords = {{0, 0, 1, 1, 1}, {0, 0, 2, 2, 1},
+                              {0, 0, 3, 3, 1}, {0, 0, 4, 4, 1}};
+    overdrive_chart.overdrive_phrases = {{0, 1}, {1, 2}, {2, 3}};
+    for (int beat = 0; beat <= 20; ++beat) overdrive_chart.quarter_note_times.push_back(beat);
+    rb4pc::runtime::FiveFretSession overdrive_session(std::move(overdrive_chart));
+    rb4pc::runtime::ControllerState od_controller;
+    od_controller.connected = true;
+    od_controller.stratocaster.emplace();
+    {
+        using namespace rb4pc::runtime;
+        TimedFiveFretChart chart;
+        chart.chords = {{0, 0, 1, 1, 3}, {0, 0, 1.3, 1.3, 4}, {0, 0, 1.6, 1.6, 4}};
+        FiveFretSession drums(std::move(chart), default_xinput_five_fret_profile(), false, true);
+        ControllerState pads;
+        pads.connected = true;
+        pads.buttons = 0x1000; // Kick using the first keyboard lane.
+        const auto partial = drums.step_to(0.99, pads);
+        pads.buttons |= 0x2000;
+        const auto chord = drums.step_to(1.01, pads);
+        pads.buttons = 0x8000;
+        const auto first_yellow = drums.step_to(1.3, pads);
+        const auto still_held = drums.step_to(1.6, pads);
+        pads.buttons = 0;
+        (void)drums.step_to(1.61, pads);
+        pads.buttons = 0x8000;
+        const auto retrigger = drums.step_to(1.62, pads);
+        passed &= expect(!partial.hit && chord.hit && first_yellow.hit && !still_held.hit && retrigger.hit &&
+                         drums.gameplay().hit_count() == 3,
+                         "Drum pad edges did not combine kicks or distinguish held pads from new strikes");
+    }
+
+    (void)overdrive_session.step_to(1.2, od_controller);
+    passed &= expect(overdrive_session.overdrive().energy == 0, "missed Overdrive phrase earned energy");
+    od_controller.buttons = 0x1001;
+    (void)overdrive_session.step_to(2, od_controller);
+    passed &= expect(overdrive_session.overdrive().energy == 0.25, "Overdrive phrase energy mismatch");
+    od_controller.buttons = 0;
+    od_controller.stratocaster->tilt = 240;
+    (void)overdrive_session.step_to(2.1, od_controller);
+    (void)overdrive_session.step_to(2.2, od_controller);
+    passed &= expect(overdrive_session.overdrive().denied_activations == 1 &&
+                         !overdrive_session.overdrive().active,
+                     "Overdrive activated below half or repeated during held tilt");
+    od_controller.stratocaster->tilt = 0;
+    (void)overdrive_session.step_to(2.5, od_controller);
+    od_controller.buttons = 0x1001;
+    (void)overdrive_session.step_to(3, od_controller);
+    od_controller.buttons = 0;
+    od_controller.stratocaster->tilt = 240;
+    (void)overdrive_session.step_to(3.25, od_controller);
+    od_controller.buttons = 0x1001;
+    (void)overdrive_session.step_to(4, od_controller);
+    passed &= expect(overdrive_session.overdrive().activations == 1 &&
+                         overdrive_session.overdrive().bonus_score == 100 &&
+                         overdrive_session.overdrive().energy < 0.5,
+                     "Overdrive activation, bonus, or beat drain mismatch");
+    (void)overdrive_session.step_to(20, od_controller);
+    passed &= expect(!overdrive_session.overdrive().active &&
+                         overdrive_session.overdrive().energy == 0,
+                     "Overdrive stayed active after energy was depleted");
+    rb4pc::runtime::TimedFiveFretChart whammy_chart;
+    whammy_chart.chords = {{0, 0, 1, 2, 1}, {0, 0, 3, 5, 1},
+                           {0, 0, 7, 8, 1}, {0, 0, 9, 40, 1}};
+    whammy_chart.overdrive_phrases = {{1, 2}, {2, 3}, {3, 4}};
+    for (int beat = 0; beat <= 40; ++beat) whammy_chart.quarter_note_times.push_back(beat);
+    rb4pc::runtime::FiveFretSession whammy_session(std::move(whammy_chart));
+    rb4pc::runtime::ControllerState whammy_controller;
+    whammy_controller.connected = true;
+    whammy_controller.stratocaster.emplace();
+    whammy_controller.stratocaster->whammy = 128;
+    whammy_controller.buttons = 0x1001;
+    (void)whammy_session.step_to(1, whammy_controller);
+    whammy_controller.buttons = 0x1000;
+    (void)whammy_session.step_to(2, whammy_controller);
+    passed &= expect(whammy_session.overdrive().energy == 0, "Out-of-phrase sustain earned Overdrive");
+    whammy_controller.buttons = 0x1001;
+    (void)whammy_session.step_to(3, whammy_controller);
+    whammy_controller.buttons = 0x1000;
+    (void)whammy_session.step_to(3.5, whammy_controller);
+    whammy_controller.stratocaster->whammy = 0;
+    (void)whammy_session.step_to(4, whammy_controller);
+    (void)whammy_session.step_to(4.25, whammy_controller);
+    passed &= expect(whammy_session.overdrive().whammy_energy == 1.0 / 32.0,
+                     "Whammy did not stop earning after release");
+    whammy_controller.stratocaster->whammy = 128;
+    (void)whammy_session.step_to(4.5, whammy_controller);
+    whammy_controller.buttons = 0;
+    (void)whammy_session.step_to(4.75, whammy_controller);
+    whammy_controller.buttons = 0x1000;
+    (void)whammy_session.step_to(5, whammy_controller);
+    passed &= expect(whammy_session.overdrive().whammy_energy == 1.25 / 32.0,
+                     "A released fret allowed the sustain to resume");
+    whammy_controller.buttons = 0x1001;
+    (void)whammy_session.step_to(7, whammy_controller);
+    whammy_controller.buttons = 0x1000;
+    (void)whammy_session.step_to(8.25, whammy_controller);
+    passed &= expect(whammy_session.overdrive().whammy_energy == 2.25 / 32.0,
+                     "Whammy earned energy beyond the sustain end");
+    whammy_controller.buttons = 0x1001;
+    (void)whammy_session.step_to(9, whammy_controller);
+    whammy_controller.buttons = 0x1000;
+    (void)whammy_session.step_to(39, whammy_controller);
+    passed &= expect(whammy_session.overdrive().energy == 1 &&
+                         whammy_session.overdrive().whammy_energy == 0.25,
+                     "Whammy energy exceeded the meter cap");
+    rb4pc::runtime::TimedFiveFretChart solo_chart;
+    solo_chart.chords = {{0, 0, 1, 1, 1}, {0, 0, 2, 2, 1}, {0, 0, 3, 3, 1},
+                         {0, 0, 4, 4, 17}, {0, 0, 5, 5, 16}};
+    solo_chart.solo_sections = {{1, 4}};
+    rb4pc::runtime::FiveFretSession solo_session(std::move(solo_chart));
+    const auto solo_input = [&](double seconds, std::uint8_t upper, std::uint8_t lower, std::uint8_t strum) {
+        std::array<std::uint8_t, 10> payload{};
+        payload[1] = strum;
+        payload[5] = upper;
+        payload[6] = lower;
+        return solo_session.step_to(seconds,
+            rb4pc::runtime::decode_stratocaster_gip(stratocaster, 0x20, payload).value());
+    };
+    passed &= expect(!solo_input(1, 0, 1, 0).hit, "Solo tap was accepted before the solo");
+    (void)solo_input(1.5, 0, 0, 0);
+    passed &= expect(!solo_input(2, 1, 0, 0).hit, "Upper fret tapped a solo note");
+    const auto solo_note = solo_input(2, 0, 1, 0);
+    passed &= expect(solo_note.solo_tap_hit && solo_note.hit && !solo_note.input.strum_pressed,
+                     "Lower fret failed to hit without strumming");
+    passed &= expect(!solo_input(3, 0, 1, 0).hit, "Held solo fret hit a repeated note");
+    (void)solo_input(3, 0, 0, 0);
+    passed &= expect(solo_input(3, 0, 1, 0).solo_tap_hit, "Repressed solo fret failed to hit");
+    passed &= expect(solo_input(4, 0, 17, 0).solo_tap_hit, "Solo chord failed to hit");
+    (void)solo_input(4.5, 0, 0, 0);
+    passed &= expect(!solo_input(5, 0, 16, 0).hit && solo_input(5, 0, 16, 1).hit,
+                     "Normal strumming was not required after the solo");
+    passed &= expect(solo_session.solo_results().size() == 1 &&
+                         solo_session.solo_results()[0].hits == 3 &&
+                         solo_session.solo_results()[0].total == 3 &&
+                         solo_session.solo_results()[0].bonus_score == 300 &&
+                         solo_session.score() == solo_session.gameplay().score() + 300,
+                     "Perfect solo bonus was not included exactly once");
+
+    rb4pc::runtime::TimedFiveFretChart bonus_chart;
+    for (int second = 1; second <= 6; ++second) {
+        const auto time = static_cast<double>(second);
+        bonus_chart.chords.push_back({0, 0, time, time, 1});
+    }
+    bonus_chart.solo_sections = {{0, 4}, {4, 6}};
+    rb4pc::runtime::FiveFretSession bonus_session(std::move(bonus_chart));
+    rb4pc::runtime::ControllerState bonus_controller;
+    bonus_controller.connected = true;
+    for (int second = 1; second <= 6; ++second) {
+        bonus_controller.buttons = 0;
+        (void)bonus_session.step_to(second - 0.25, bonus_controller);
+        if (second != 2 && second != 6) bonus_controller.buttons = 0x1001;
+        (void)bonus_session.step_to(second, bonus_controller);
+        const auto live_solo = bonus_session.solo_progress();
+        if (second == 1)
+            passed &= expect(live_solo && live_solo->hits == 1 && live_solo->judged == 1 && live_solo->total == 4,
+                             "Live solo did not show 1/1 after the first note");
+        if (second == 3)
+            passed &= expect(live_solo && live_solo->hits == 2 && live_solo->judged == 3 && live_solo->total == 4,
+                             "Live solo accuracy did not include a judged miss");
+        if (second == 4)
+            passed &= expect(!live_solo && bonus_session.solo_results().size() == 1,
+                             "Finished solo did not replace live accuracy with its result");
+    }
+    (void)bonus_session.step_to(7, bonus_controller);
+    (void)bonus_session.step_to(8, bonus_controller);
+    const auto& solo_bonuses = bonus_session.solo_results();
+    passed &= expect(solo_bonuses.size() == 2 &&
+                         solo_bonuses[0].hits == 3 && solo_bonuses[0].total == 4 &&
+                         solo_bonuses[0].bonus_score == 200 &&
+                         solo_bonuses[1].hits == 1 && solo_bonuses[1].total == 2 &&
+                         solo_bonuses[1].bonus_score == 0 &&
+                         bonus_session.score() == bonus_session.gameplay().score() + 200,
+                     "Partial solo percentage, zero-bonus threshold, or one-time scoring mismatch");
+    rb4pc::runtime::MidiTrackSummary hopo_track;
+    hopo_track.notes = {{0, 84, 100, 0, 10}, {0, 85, 100, 80, 90},
+                        {0, 86, 100, 160, 170}, {0, 90, 100, 160, 170},
+                        {0, 89, 100, 160, 170}, {0, 87, 100, 500, 510},
+                        {0, 89, 100, 500, 510}, {0, 88, 100, 670, 680}};
+    const auto hopo_chart = rb4pc::runtime::build_five_fret_chart(
+        hopo_track, rb4pc::runtime::ChartDifficulty::hard, 480);
+    passed &= expect(hopo_chart.chords.size() == 5 && !hopo_chart.chords[0].hopo &&
+                         hopo_chart.chords[1].hopo && !hopo_chart.chords[2].hopo &&
+                         hopo_chart.chords[3].hopo && !hopo_chart.chords[4].hopo,
+                     "HOPO threshold or MIDI force-marker priority mismatch");
+
+    rb4pc::runtime::TimedFiveFretChart hopo_gameplay_chart;
+    hopo_gameplay_chart.chords = {{0, 0, 1, 1, 1}, {0, 0, 2, 2, 4, true},
+                                  {0, 0, 3, 3, 1, true}, {0, 0, 4, 4, 2},
+                                  {0, 0, 5, 5, 4, true}, {0, 0, 6, 6, 2, true},
+                                  {0, 0, 7, 7, 1, true}};
+    hopo_gameplay_chart.solo_sections = {{6, 7}};
+    rb4pc::runtime::FiveFretSession hopo_session(std::move(hopo_gameplay_chart));
+    const auto hopo_input = [&](double seconds, std::uint8_t upper, std::uint8_t strum) {
+        std::array<std::uint8_t, 10> payload{};
+        payload[1] = strum;
+        payload[5] = upper;
+        return hopo_session.step_to(seconds,
+            rb4pc::runtime::decode_stratocaster_gip(stratocaster, 0x20, payload).value());
+    };
+    passed &= expect(!hopo_input(1, 1, 0).hit && hopo_input(1, 1, 1).hit,
+                     "The first HOPO chain note did not require a strum");
+    passed &= expect(hopo_input(2, 5, 0).hopo_hit == rb4pc::runtime::HopoHit::ascending_hammer_on,
+                     "Hammer-on did not accept a held lower fret");
+    passed &= expect(hopo_input(3, 1, 0).hopo_hit == rb4pc::runtime::HopoHit::pull_off,
+                     "Pull-off did not accept the release of the higher fret");
+    passed &= expect(!hopo_input(4, 2, 0).hit && !hopo_input(5, 4, 0).hit &&
+                         hopo_input(5, 4, 1).hit,
+                     "HOPO accepted a strum-only note or recovered from a miss without strumming");
+    (void)hopo_input(5.5, 6, 0);
+    passed &= expect(hopo_input(6, 2, 0).hopo_hit == rb4pc::runtime::HopoHit::pull_off &&
+                         !hopo_input(7, 1, 0).hit,
+                     "HOPO recovery or authored solo boundary mismatch");
+    rb4pc::runtime::TimedFiveFretChart sustain_chart;
+    sustain_chart.chords = {{0, 0, 1, 4, 3}, {0, 0, 5, 6, 1}};
+    sustain_chart.chords[0].lane_end_seconds = {4, 3, 0, 0, 0};
+    sustain_chart.chords[1].lane_end_seconds[0] = 6;
+    for (int beat = 0; beat <= 7; ++beat) sustain_chart.quarter_note_times.push_back(beat);
+    rb4pc::runtime::FiveFretSession sustain_session(std::move(sustain_chart));
+    const auto sustain_input = [&](double seconds, std::uint8_t frets, std::uint8_t strum) {
+        std::array<std::uint8_t, 10> bytes{};
+        bytes[1] = strum;
+        bytes[5] = frets;
+        return sustain_session.step_to(seconds,
+            rb4pc::runtime::decode_stratocaster_gip(stratocaster, 0x20, bytes).value());
+    };
+    passed &= expect(sustain_input(1, 3, 1).hit.has_value(), "Sustain head was not hit");
+    (void)sustain_input(2, 2, 0);
+    passed &= expect(sustain_session.sustain_score() == 50, "Sustain points before partial release mismatch");
+    (void)sustain_input(2.5, 3, 0);
+    (void)sustain_input(4, 3, 0);
+    passed &= expect(sustain_session.sustain_score() == 75,
+                     "A released fret resumed scoring or a held fret exceeded its own end");
+    (void)sustain_input(5, 1, 1);
+    (void)sustain_input(5.5, 0, 0);
+    const auto points_after_drop = sustain_session.sustain_score();
+    (void)sustain_input(7, 0, 0);
+    passed &= expect(points_after_drop == 87 && sustain_session.sustain_score() == points_after_drop &&
+                         sustain_session.score() == sustain_session.gameplay().score() + points_after_drop,
+                     "Sustain score changed after early release or was omitted from the total");
+    rb4pc::runtime::TimedFiveFretChart streak_chart;
+    for (int beat = 0; beat <= 34; ++beat) {
+        streak_chart.quarter_note_times.push_back(beat);
+        if (beat != 0) streak_chart.chords.push_back({0, 0, static_cast<double>(beat), static_cast<double>(beat), 1});
+    }
+    streak_chart.chords[30].lane_end_seconds[0] = 31.5;
+    streak_chart.chords[30].end_seconds = 31.5;
+    streak_chart.overdrive_phrases = {{0, 1}, {1, 2}};
+    rb4pc::runtime::FiveFretSession streak_session(std::move(streak_chart));
+    rb4pc::runtime::ControllerState streak_input;
+    streak_input.connected = true;
+    streak_input.stratocaster.emplace();
+    for (int beat = 1; beat <= 30; ++beat) {
+        streak_input.buttons = 0;
+        (void)streak_session.step_to(beat - 0.25, streak_input);
+        streak_input.buttons = 0x1001;
+        const auto hit = streak_session.step_to(beat, streak_input);
+        passed &= expect(hit.hit && hit.hit->points == 100U * (1 + (beat - 1) / 10),
+                         "Streak note did not use the previous multiplier");
+    }
+    passed &= expect(streak_session.gameplay().streak() == 30 &&
+                         streak_session.gameplay().multiplier() == 4,
+                     "Streak did not reach 4x");
+    streak_input.buttons = 0;
+    streak_input.stratocaster->tilt = 240;
+    (void)streak_session.step_to(30.25, streak_input);
+    const auto streak_score = streak_session.score();
+    streak_input.buttons = 0x1001;
+    (void)streak_session.step_to(31, streak_input);
+    passed &= expect(streak_session.gameplay().multiplier() == 4 &&
+                         streak_session.score() - streak_score == 800,
+                     "4x and Overdrive did not combine to 8x for the note");
+    streak_input.buttons = 0x1000;
+    (void)streak_session.step_to(31.5, streak_input);
+    passed &= expect(streak_session.sustain_score() == 48 &&
+                         streak_session.score() - streak_score == 896,
+                     "Sustain scoring did not combine streak and Overdrive");
+    streak_input.buttons = 0;
+    (void)streak_session.step_to(32.2, streak_input);
+    passed &= expect(streak_session.gameplay().streak() == 0 &&
+                         streak_session.gameplay().multiplier() == 1,
+                     "Missed note did not reset multiplier to 1x");
+    constexpr std::array<std::uint64_t, 5> star_thresholds{20, 40, 80, 160, 280};
+    for (std::size_t index = 0; index < star_thresholds.size(); ++index) {
+        const auto threshold = star_thresholds[index];
+        passed &= expect(rb4pc::runtime::evaluate_star_rating(threshold - 1, 100) == index &&
+                             rb4pc::runtime::evaluate_star_rating(threshold, 100) == index + 1,
+                         "At or below a star threshold produced the wrong rating");
+    }
+    passed &= expect(rb4pc::runtime::evaluate_star_rating(1000, 0) == 0 &&
+                         rb4pc::runtime::evaluate_star_rating(1000, 100) == 5 &&
+                         sustain_session.star_rating().reference_score == 350,
+                     "Star rating cap or per-fret sustain reference mismatch");
+    using rb4pc::runtime::ChartDifficulty;
+    using rb4pc::runtime::qualifies_for_gold_stars;
+    passed &= expect(!qualifies_for_gold_stars(361930, 95245, ChartDifficulty::expert) &&
+                         qualifies_for_gold_stars(361931, 95245, ChartDifficulty::expert) &&
+                         !qualifies_for_gold_stars(386896, 95245, ChartDifficulty::hard) &&
+                         !qualifies_for_gold_stars(386896, 95245, ChartDifficulty::medium) &&
+                         !qualifies_for_gold_stars(386896, 95245, ChartDifficulty::easy) &&
+                         !qualifies_for_gold_stars(386896, 0, ChartDifficulty::expert),
+                     "Gold star threshold or Expert restriction mismatch");
+    rb4pc::runtime::TimedFiveFretChart performance_chart;
+    for (int second = 1; second <= 47; ++second) {
+        const auto time = static_cast<double>(second);
+        performance_chart.chords.push_back({0, 0, time, time, 1});
+    }
+    rb4pc::runtime::FiveFretSession performance_session(performance_chart);
+    rb4pc::runtime::FiveFretSession no_fail_session(std::move(performance_chart),
+        rb4pc::runtime::default_xinput_five_fret_profile(), false);
+    rb4pc::runtime::ControllerState performance_input;
+    performance_input.connected = true;
+    passed &= expect(performance_session.performance() == 50, "Initial performance was not 50%");
+    for (int second = 1; second <= 26; ++second) {
+        performance_input.buttons = 0;
+        (void)performance_session.step_to(second - 0.25, performance_input);
+        performance_input.buttons = 0x1001;
+        (void)performance_session.step_to(second, performance_input);
+        if (second == 1)
+            passed &= expect(performance_session.performance() == 52, "Hit did not restore performance");
+    }
+    passed &= expect(performance_session.performance() == 100, "Performance exceeded its cap");
+    performance_input.buttons = 0;
+    (void)performance_session.step_to(27.2, performance_input);
+    passed &= expect(performance_session.performance() == 95, "Miss did not reduce performance");
+    (void)performance_session.step_to(46.2, performance_input);
+    performance_input.buttons = 0x1001;
+    passed &= expect(performance_session.failed() && performance_session.performance() == 0 &&
+                         !performance_session.step_to(47, performance_input).hit &&
+                         performance_session.seconds() == 46.2,
+                     "Failure did not end gameplay at zero performance");
+    (void)no_fail_session.step_to(46.2, performance_input);
+    passed &= expect(no_fail_session.performance() == 0 && !no_fail_session.failed(),
+                     "No-fail diagnostics could not continue at zero");
+    rb4pc::runtime::TimedFiveFretChart repeated_recovery_chart;
+    repeated_recovery_chart.difficulty = ChartDifficulty::expert;
+    constexpr std::array miss_counts{10, 20, 20};
+    constexpr int recovery_hits = 50;
+    int note_time = 0;
+    for (const auto misses : miss_counts) {
+        for (int index = 0; index < misses + recovery_hits; ++index) {
+            const auto time = static_cast<double>(++note_time);
+            repeated_recovery_chart.chords.push_back({0, 0, time, time, 1});
+        }
+    }
+    rb4pc::runtime::FiveFretSession failure_control(repeated_recovery_chart);
+    rb4pc::runtime::FiveFretSession repeated_recovery_session(std::move(repeated_recovery_chart),
+        rb4pc::runtime::default_xinput_five_fret_profile(), false);
+    std::array<std::uint8_t, 10> neutral_report{};
+    auto strum_report = neutral_report;
+    strum_report[1] = 1;
+    strum_report[5] = 1;
+    const auto gip_neutral = rb4pc::runtime::decode_stratocaster_gip(stratocaster, 0x20, neutral_report).value();
+    const auto gip_strum = rb4pc::runtime::decode_stratocaster_gip(stratocaster, 0x20, strum_report).value();
+    note_time = 0;
+    for (const auto misses : miss_counts) {
+        for (int index = 0; index < misses; ++index) {
+            const auto time = ++note_time + 0.25;
+            (void)failure_control.step_to(time, gip_neutral);
+            (void)repeated_recovery_session.step_to(time, gip_neutral);
+        }
+        passed &= expect(!repeated_recovery_session.failed() && repeated_recovery_session.performance() == 0,
+                         "Repeated GIP misses did not reach zero with No Fail enabled");
+        for (int index = 0; index < recovery_hits; ++index) {
+            const auto time = static_cast<double>(++note_time);
+            (void)repeated_recovery_session.step_to(time - 0.25, gip_neutral);
+            const auto hit = repeated_recovery_session.step_to(time, gip_strum).hit;
+            (void)failure_control.step_to(time, gip_strum);
+            passed &= expect(hit && repeated_recovery_session.performance() == static_cast<unsigned>(2 * (index + 1)),
+                             "GIP hit did not restore two points of performance");
+        }
+    }
+    const auto recovery_rating = repeated_recovery_session.star_rating();
+    passed &= expect(failure_control.failed() && failure_control.seconds() == 10.25 &&
+                         failure_control.gameplay().hit_count() == 0 && failure_control.gameplay().miss_count() == 10,
+                     "GIP failure control continued after the first drop to zero");
+    passed &= expect(repeated_recovery_session.gameplay().finished() &&
+                         repeated_recovery_session.gameplay().hit_count() == 150 &&
+                         repeated_recovery_session.gameplay().miss_count() == 50 &&
+                         repeated_recovery_session.overdrive().activations == 0 &&
+                         recovery_rating.stars == 4 && !recovery_rating.gold,
+                     "Completed triple recovery produced an unexpected GIP session result");
     rb4pc::runtime::FiveFretSession five_fret_session(timed_five_fret);
     rb4pc::runtime::ControllerState session_controller;
     session_controller.connected = true;

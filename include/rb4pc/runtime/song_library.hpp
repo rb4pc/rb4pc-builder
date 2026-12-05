@@ -2,6 +2,7 @@
 
 #include "rb4pc/runtime/song_directory.hpp"
 
+#include <array>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -14,6 +15,16 @@ struct SongLibraryEntry {
     bool valid = false;
     std::string error;
     SongDirectoryFiles files;
+    std::string title;
+    std::string artist;
+    bool has_guitar = false;
+    bool has_bass = false;
+    std::array<bool, 4> guitar_difficulties{};
+    std::array<bool, 4> bass_difficulties{};
+    std::string chart_error;
+    bool has_drums = false;
+    std::array<bool, 4> drum_difficulties{};
+    bool has_vocals = false;
 };
 
 struct SongLibrary {

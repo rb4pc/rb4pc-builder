@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <fstream>
+#include <sstream>
 #include <stdexcept>
 
 namespace rb4pc::runtime {
@@ -108,10 +109,8 @@ void decode_bc3_block(DecodedArtwork& output, std::uint32_t block_x, std::uint32
     }
     store_block(output, block_x, block_y, colors);
 }
-} // namespace
-
-DecodedArtwork decode_artwork_texture(const std::filesystem::path& path) {
-    const auto texture = inspector::inspect_texture_container(path);
+DecodedArtwork decode_artwork(std::istream& input) {
+    const auto texture = inspector::inspect_texture_container(input);
     if (texture.magic != 6 || texture.platform_version != 9 || texture.marker != 6 ||
         !texture.individual_mipmap_payloads || texture.mipmaps.empty())
         throw std::runtime_error("artwork is not a supported linear PC texture");
@@ -122,7 +121,7 @@ DecodedArtwork decode_artwork_texture(const std::filesystem::path& path) {
     if (mip.data_size != bc1_size && mip.data_size != bc3_size)
         throw std::runtime_error("artwork uses an unsupported texture compression");
     std::vector<unsigned char> payload(mip.data_size);
-    std::ifstream input(path, std::ios::binary);
+    input.clear();
     input.seekg(static_cast<std::streamoff>(mip.data_offset));
     input.read(reinterpret_cast<char*>(payload.data()), static_cast<std::streamsize>(payload.size()));
     if (!input) throw std::runtime_error("could not read artwork texture payload");
@@ -141,6 +140,23 @@ DecodedArtwork decode_artwork_texture(const std::filesystem::path& path) {
         }
     }
     return output;
+}
+
+} // namespace
+
+DecodedArtwork decode_artwork_texture(const std::filesystem::path& path) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) throw std::runtime_error("could not open artwork texture: " + path.string());
+    return decode_artwork(input);
+}
+
+DecodedArtwork decode_artwork_texture(const ArchiveFileSystem& archive, std::string_view internal_path) {
+    const auto size = archive.file_size(internal_path);
+    if (!size || *size > 64 * 1024 * 1024)
+        throw std::runtime_error("missing or oversized artwork texture: " + std::string(internal_path));
+    const auto bytes = archive.read(internal_path, 0, static_cast<std::size_t>(*size));
+    std::istringstream input(std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size()), std::ios::binary);
+    return decode_artwork(input);
 }
 
 void render_artwork(SoftwareFramebuffer& framebuffer, const DecodedArtwork& artwork,

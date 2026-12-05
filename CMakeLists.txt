@@ -57,6 +57,8 @@ add_library(rb4pc_inspection
     src/runtime/audio_output.cpp
     src/runtime/input.cpp
     src/runtime/app_config.cpp
+    src/runtime/local_records.cpp
+    src/runtime/latency_calibration.cpp
     src/runtime/window.cpp
     src/runtime/ui.cpp
     src/runtime/text.cpp
@@ -81,6 +83,7 @@ add_library(rb4pc_inspection
     src/runtime/artwork_texture.cpp
     src/runtime/interactive_song.cpp
     src/runtime/five_fret_chart.cpp
+    src/runtime/vocal_session.cpp
     src/runtime/timed_chart.cpp
     src/runtime/venue_timeline.cpp
     src/runtime/five_fret_gameplay.cpp
@@ -175,7 +178,7 @@ target_link_libraries(rb4pc-song-play PRIVATE rb4pc_inspection)
 add_executable(rb4pc-song-library src/runtime/song_library_main.cpp)
 target_link_libraries(rb4pc-song-library PRIVATE rb4pc_inspection)
 
-add_executable(rb4pc-launcher src/runtime/launcher_main.cpp)
+add_executable(rb4pc-launcher src/runtime/launcher_main.cpp src/runtime/launcher_settings.cpp)
 target_link_libraries(rb4pc-launcher PRIVATE rb4pc_inspection)
 
 add_executable(rb4pc-runtime src/runtime/session_main.cpp)

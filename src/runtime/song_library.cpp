@@ -1,5 +1,9 @@
 #include "rb4pc/runtime/song_library.hpp"
 
+#include "rb4pc/builder/song_metadata_writer.hpp"
+#include "rb4pc/runtime/midi_parser.hpp"
+#include "rb4pc/runtime/vocal_session.hpp"
+
 #include <algorithm>
 #include <stdexcept>
 
@@ -22,7 +26,41 @@ SongLibrary scan_song_library(const std::filesystem::path& root) {
         try {
             entry.files = resolve_song_directory(directory);
             entry.valid = entry.files.integrity_verified;
-            if (entry.valid) ++result.valid_entries;
+            if (entry.valid) {
+                ++result.valid_entries;
+                try {
+                    const auto midi = parse_standard_midi(entry.files.midi);
+                    const auto discover = [&](std::string_view track_name, auto& available) {
+                        const auto track = std::ranges::find(midi.tracks, track_name, &MidiTrackSummary::name);
+                        if (track == midi.tracks.end()) return false;
+                        for (std::size_t index = 0; index < available.size(); ++index) {
+                            const auto base = 60 + 12 * index;
+                            available[index] = std::ranges::any_of(track->notes, [&](const auto& note) {
+                                return note.key >= base && note.key <= base + 4;
+                            });
+                        }
+                        return std::ranges::any_of(available, [](bool enabled) { return enabled; });
+                    };
+                    entry.has_guitar = discover("PART GUITAR", entry.guitar_difficulties);
+                    entry.has_bass = discover("PART BASS", entry.bass_difficulties);
+                    entry.has_drums = discover("PART DRUMS", entry.drum_difficulties);
+                    entry.has_vocals = !build_vocal_chart(midi).notes.empty();
+                    if (!entry.has_guitar && !entry.has_bass && !entry.has_drums && !entry.has_vocals)
+                        entry.chart_error = "No supported instrument chart in notes.mid";
+                } catch (const std::exception& error) {
+                    entry.chart_error = error.what();
+                }
+                const auto ini = directory / "song.ini";
+                if (std::filesystem::is_regular_file(ini)) {
+                    try {
+                        const auto metadata = builder::parse_song_ini(ini);
+                        entry.title = metadata.title;
+                        entry.artist = metadata.artist;
+                    } catch (const std::exception&) {
+                        // Older packages and incomplete metadata use the short name.
+                    }
+                }
+            }
         } catch (const std::exception& error) {
             entry.error = error.what();
         }
