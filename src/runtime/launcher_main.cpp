@@ -3307,12 +3307,12 @@ int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords
                 stroke_rect(framebuffer, {1080, 80, size, size}, 0xff88a3bd, 2);
             }
             if (probe_artwork) {
-                if (page == MenuPage::catalog && artwork_step != 1) {
+                if (page == MenuPage::catalog && (artwork_step == 0 || artwork_step == 3)) {
                     const auto pixel = framebuffer.pixels().at(88 * framebuffer.width() + 32);
-                    if (pixel == 0xff0e1219 || (artwork_step == 2 && pixel != initial_artwork_pixel))
+                    if (pixel == 0xff0e1219 || (artwork_step == 3 && pixel != initial_artwork_pixel))
                         throw std::runtime_error("Catalog artwork is missing or changed after returning");
-                    if (artwork_step == 2) {
-                        std::cout << "Catalog mounted and rendered artwork before and after selection\n";
+                    if (artwork_step == 3) {
+                        std::cout << "Catalog mounted and rendered artwork before and after Quickplay\n";
                         return false;
                     }
                     initial_artwork_pixel = pixel;
@@ -3325,6 +3325,13 @@ int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords
                         std::cout << "Difficulty mounted and rendered artwork\n";
                     }
                     artwork_step = 2;
+                    if (!available_difficulties()[difficulty_index])
+                        throw std::runtime_error("Catalog artwork probe requires Expert");
+                    window.post_key(13);
+                } else if (page == MenuPage::result && artwork_step == 2) {
+                    if (!result || result->cancelled || result->failed || result->hits == 0 || result->misses != 0)
+                        throw std::runtime_error("Quickplay did not complete in the catalog artwork probe");
+                    artwork_step = 3;
                     window.post_key(27);
                 }
             }
@@ -3514,7 +3521,12 @@ int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords
                 }
                 result_replay.clear();
                 auto* trace = &result_replay.emplace_back();
-                result = duo_play ? play_duo(files, config, choice.value, window, options,
+                if (probe_artwork) {
+                    result = run_interactive_song(files, config, choice.value, GameInputIdentity{0x0738, 0x4161},
+                        std::nullopt, false, false, false, true, std::nullopt, false, false, false, false, 0,
+                        false, false, std::nullopt, 0, false, &window, std::nullopt, std::nullopt, nullptr, instrument,
+                        std::nullopt, std::nullopt, std::nullopt, trace);
+                } else result = duo_play ? play_duo(files, config, choice.value, window, options,
                                              band_difficulties ? band_primary : FiveFretInstrument::guitar, std::nullopt, trace)
                                   : run_launcher_song(files, config, choice.value, window, instrument, trace);
                 if (result->exit == SongExit::restart) std::cout << "Song restarted\n" << std::flush;

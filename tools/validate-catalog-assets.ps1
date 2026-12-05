@@ -50,6 +50,9 @@ try {
     if (!(Select-String -LiteralPath (Join-Path $root 'catalog-flow.log') -SimpleMatch 'Difficulty mounted and rendered artwork' -Quiet)) {
         throw 'The launcher did not render the mounted difficulty panel'
     }
+    if (!(Select-String -LiteralPath (Join-Path $root 'catalog-flow.log') -SimpleMatch 'Catalog mounted and rendered artwork before and after Quickplay' -Quiet)) {
+        throw 'The launcher did not return to the mounted catalog after Quickplay'
+    }
     $missingAssets = (New-Item -ItemType Directory -Path (Join-Path $root missing-assets)).FullName
     $missingArchive = (New-Item -ItemType Directory -Path (Join-Path $root missing-archive)).FullName
     [IO.File]::WriteAllText((Join-Path $missingAssets 'catalog.panel'), "RB4PC-CATALOG-1 missing.png_pc 112" + [char]10, $utf8)
