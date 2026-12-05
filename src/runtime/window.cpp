@@ -147,8 +147,30 @@ void RuntimeWindow::run_frames(std::string_view title, SoftwareFramebuffer& fram
         }
         if (!running || !is_open()) break;
         if (!frame_callback()) break;
-        RECT client{}; GetClientRect(window, &client); HDC dc = GetDC(window);
-        StretchDIBits(dc, 0, 0, client.right, client.bottom, 0, 0, framebuffer.width(), framebuffer.height(),
+        RECT client{};
+        GetClientRect(window, &client);
+        if (client.right <= 0 || client.bottom <= 0) {
+            Sleep(16);
+            continue;
+        }
+        const auto client_width = static_cast<std::int64_t>(client.right);
+        const auto client_height = static_cast<std::int64_t>(client.bottom);
+        const auto source_width = static_cast<std::int64_t>(framebuffer.width());
+        const auto source_height = static_cast<std::int64_t>(framebuffer.height());
+        const auto width = static_cast<int>(std::max<std::int64_t>(1, std::min(client_width, client_height * source_width / source_height)));
+        const auto height = static_cast<int>(std::max<std::int64_t>(1, std::min(client_height, client_width * source_height / source_width)));
+        const auto left = (client.right - width) / 2;
+        const auto top = (client.bottom - height) / 2;
+        HDC dc = GetDC(window);
+        if (width < client.right) {
+            PatBlt(dc, 0, 0, left, client.bottom, BLACKNESS);
+            PatBlt(dc, left + width, 0, client.right - left - width, client.bottom, BLACKNESS);
+        }
+        if (height < client.bottom) {
+            PatBlt(dc, 0, 0, client.right, top, BLACKNESS);
+            PatBlt(dc, 0, top + height, client.right, client.bottom - top - height, BLACKNESS);
+        }
+        StretchDIBits(dc, left, top, width, height, 0, 0, framebuffer.width(), framebuffer.height(),
             framebuffer.pixels().data(), &bitmap, DIB_RGB_COLORS, SRCCOPY);
         ReleaseDC(window, dc); Sleep(16);
     }
