@@ -89,6 +89,10 @@ $reports = foreach ($file in $files) {
             sceneString = $sceneString
             sceneReference = $sceneReference
             rawFloatValues = $parameters
+            projectionRectCandidate = [ordered]@{
+                offset = $record + 16
+                values = @(0..3 | ForEach-Object { [BitConverter]::ToSingle($bytes, $record + 16 + 4 * $_) })
+            }
             followingWords = @([BitConverter]::ToUInt32($bytes, $record + 8), [BitConverter]::ToUInt32($bytes, $record + 12))
         }
     }
@@ -120,7 +124,7 @@ $reports = foreach ($file in $files) {
     }
 }
 $report = [ordered]@{
-    schemaVersion = 3
+    schemaVersion = 4
     referenceMethod = 'ASCII relative paths preceded by their exact little-endian byte length'
     geometryVerified = $false
     floatPattern = @(0, 0.1, 1000, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
