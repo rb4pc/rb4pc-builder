@@ -233,6 +233,9 @@ The PS4 executable's scene instance registration declares
 `projection_offset` at object offset `0x88` with children `x` and `y`
 at relative offsets 0 and 4. It declares `projection_rect` at
 `0x90` with `width` and `height` at relative offsets 0 and 4.
+In the examined PS4 executable, the scene instance constructor at
+image address `0x4362e0` initializes the pair at `0x88` to zero
+and the pair at `0x90` to two IEEE-754 values of `1.0`.
 The registration also declares `draw_order` at `0x80` and
 `masked_by_scenes` at `0x98`.
 
