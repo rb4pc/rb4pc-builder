@@ -140,14 +140,17 @@ TextureContainer inspect_texture_container(std::istream& input) {
 TextureCompatibility assess_linear_ps4_texture_conversion(const TextureContainer& texture) {
     if (texture.magic != 6 || texture.platform_version != 0x0c)
         return {false, "requires magic 6 and PS4 platform version 12"};
-    if (!texture.individual_mipmap_payloads ||
-        (texture.mipmaps.size() != 1 && texture.mipmaps.size() != 7 && texture.mipmaps.size() != 8))
-        return {false, "requires one, seven or eight individually stored mipmaps"};
+    const auto levels = texture.mipmaps.size();
+    const bool energy_bar = levels == 6 && texture.mipmaps.front().width == 1024 &&
+        texture.mipmaps.front().height == 128;
+    if (!texture.individual_mipmap_payloads || (levels != 1 && levels != 7 && levels != 8 && !energy_bar))
+        return {false, "requires a supported individually stored mipmap chain"};
     const bool eight_levels = texture.mipmaps.size() == 8;
     const bool album_frame = texture.mipmaps.size() == 1 && texture.mipmaps.front().width == 716;
     std::uint32_t expected_dimension = 256;
     if (eight_levels) expected_dimension = 512;
     if (album_frame) expected_dimension = 716;
+    if (energy_bar) expected_dimension = 1024;
     const bool results_icon = texture.mipmaps.size() == 1 && texture.mipmaps.front().width == 60;
     if (results_icon) expected_dimension = 60;
     const auto& top = texture.mipmaps.front();
@@ -155,7 +158,7 @@ TextureCompatibility assess_linear_ps4_texture_conversion(const TextureContainer
         ((top.width == 1920 && top.height == 56) || (top.width == 396 && top.height == 192));
     auto expected_width = catalog_tile ? static_cast<std::uint32_t>(top.width) : expected_dimension;
     const bool gameplay_track = eight_levels && top.width == 512 && top.height == 1024;
-    auto expected_height = gameplay_track ? 1024U :
+    auto expected_height = energy_bar ? 128U : gameplay_track ? 1024U :
         catalog_tile ? static_cast<std::uint32_t>(top.height) : expected_dimension;
     std::uint32_t bits_per_pixel = 0;
     for (const auto& mip : texture.mipmaps) {
@@ -166,8 +169,8 @@ TextureCompatibility assess_linear_ps4_texture_conversion(const TextureContainer
         const auto level_bpp = static_cast<std::uint32_t>(mip.data_size * 8ULL / pixels);
         if ((level_bpp != 4 && level_bpp != 8) || mip.data_size * 8ULL != pixels * level_bpp)
             return {false, "requires linear 4bpp or 8bpp mipmap payloads"};
-        if (((eight_levels && !gameplay_track) || album_frame || results_icon) && level_bpp != 8)
-            return {false, "requires 8bpp for the 512x512 chain or the 60x60 and 716x716 single levels"};
+        if (((eight_levels && !gameplay_track) || album_frame || results_icon || energy_bar) && level_bpp != 8)
+            return {false, "requires 8bpp for this texture family"};
         if (bits_per_pixel == 0) bits_per_pixel = level_bpp;
         if (level_bpp != bits_per_pixel)
             return {false, "mipmap storage rate changes between levels"};

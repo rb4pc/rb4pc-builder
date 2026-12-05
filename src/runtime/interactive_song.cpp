@@ -29,6 +29,12 @@
 
 namespace rb4pc::runtime {
 namespace {
+struct GameplayHudArtwork {
+    DecodedArtwork performance;
+    DecodedArtwork multiplier;
+    DecodedArtwork overdrive;
+};
+
 const char* instrument_track(FiveFretInstrument instrument) {
     switch (instrument) {
         case FiveFretInstrument::guitar: return "PART GUITAR";
@@ -153,10 +159,20 @@ InteractiveSongResult run_interactive_song(
     FiveFretSession session(std::move(chart), default_xinput_five_fret_profile(), !duo && fail_on_empty,
                             instrument == FiveFretInstrument::drums);
     std::optional<HighwayArtwork> highway_artwork;
+    std::optional<GameplayHudArtwork> hud_artwork;
     if (instrument == FiveFretInstrument::guitar) {
         const auto header = profile_file("catalog_pc.hdr");
-        if (std::filesystem::exists(header))
-            highway_artwork = load_highway_artwork(ArchiveFileSystem::mount(header));
+        if (std::filesystem::exists(header)) {
+            const auto archive = ArchiveFileSystem::mount(header);
+            highway_artwork = load_highway_artwork(archive);
+            constexpr std::string_view performance = "pc/songs_download/catalog/gameplay/performance_meter.png";
+            constexpr std::string_view multiplier = "pc/songs_download/catalog/gameplay/multiplier.png_pc";
+            constexpr std::string_view overdrive = "pc/songs_download/catalog/gameplay/overdrive_meter.png_pc";
+            if (archive.contains(performance) || archive.contains(multiplier) || archive.contains(overdrive)) {
+                hud_artwork = GameplayHudArtwork{decode_artwork_texture(archive, performance),
+                    decode_artwork_texture(archive, multiplier), decode_artwork_texture(archive, overdrive)};
+            }
+        }
     }
     std::optional<FiveFretSession> bass_session, drums_session;
     std::optional<VocalSession> vocal_session;
@@ -957,17 +973,24 @@ InteractiveSongResult run_interactive_song(
             }
             const auto active_multiplier = session.gameplay().multiplier() * (overdrive.active ? 2 : 1);
             render_text(framebuffer, "STREAK " + std::to_string(session.gameplay().streak()) +
-                        "  X" + std::to_string(active_multiplier), 20, 132, 0xfff0f2f5, 2);
+                        (hud_artwork ? std::string{} : "  X" + std::to_string(active_multiplier)), 20, 132, 0xfff0f2f5, 2);
             render_text(framebuffer, overdrive.active ? "OVERDRIVE X2" : "OVERDRIVE",
                         20, 64, 0xffffc857, 2);
             fill_rect(framebuffer, {20, 87, 160, 9}, 0xff424b5c);
+            if (hud_artwork) {
+                render_artwork(framebuffer, hud_artwork->overdrive, 20, 83, 160, 18);
+                render_artwork(framebuffer, hud_artwork->multiplier, 190, 118, 44, 32);
+                render_text(framebuffer, "X" + std::to_string(active_multiplier), 197, 128, 0xfff0f2f5, 2);
+            }
             const auto energy_width = static_cast<std::uint32_t>(overdrive.energy * 160);
             if (energy_width != 0)
-                fill_rect(framebuffer, {20, 87, energy_width, 9},
+                fill_rect(framebuffer, {20, hud_artwork ? 90U : 87U, energy_width, hud_artwork ? 4U : 9U},
                           overdrive.active ? 0xffffe49f : 0xffffa940);
             fill_rect(framebuffer, {99, 87, 2, 9}, 0xfff0f2f5);
             render_text(framebuffer, config.no_fail ? "PERFORMANCE (NO FAIL)" : "PERFORMANCE", 20, 154, 0xfff0f2f5, 2);
             fill_rect(framebuffer, {20, 175, 160, 9}, 0xff424b5c);
+            if (hud_artwork)
+                render_artwork(framebuffer, hud_artwork->performance, 20, 172, 160, 15);
             const auto performance = session.performance();
             minimum_performance = std::min(minimum_performance, performance);
             peak_performance = std::max(peak_performance, performance);
@@ -981,7 +1004,7 @@ InteractiveSongResult run_interactive_song(
                 recovering_from_zero = false;
             }
             if (performance != 0)
-                fill_rect(framebuffer, {20, 175, performance * 160 / 100, 9},
+                fill_rect(framebuffer, {20, hud_artwork ? 178U : 175U, performance * 160 / 100, hud_artwork ? 4U : 9U},
                           performance <= 25 ? 0xffe15b64 : 0xff46c58b);
             if (const auto solo = session.solo_progress()) {
                 const auto accuracy = solo->judged == 0 ? std::string("--")
