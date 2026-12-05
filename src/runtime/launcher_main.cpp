@@ -3195,11 +3195,15 @@ int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords
     SoftwareFramebuffer framebuffer(1280, 720);
     std::optional<CatalogArtwork> catalog_artwork;
     const auto catalog_header = profile_file("catalog_pc.hdr");
+    std::optional<ArchiveFileSystem> catalog_archive;
+    std::optional<std::size_t> archived_cover_selection;
+    std::optional<DecodedArtwork> archived_cover;
     std::optional<DifficultyFonts> difficulty_fonts;
     std::optional<DifficultyHeaderArtwork> difficulty_header;
     std::optional<CatalogArtwork> difficulty_artwork;
     if (std::filesystem::exists(catalog_header)) {
-        const auto archive = ArchiveFileSystem::mount(catalog_header);
+        catalog_archive = ArchiveFileSystem::mount(catalog_header);
+        const auto& archive = *catalog_archive;
         catalog_artwork = load_catalog_artwork(archive, "pc/songs_download/catalog/catalog.panel");
         constexpr std::string_view difficulty_panel = "pc/songs_download/catalog/difficulty.panel";
         if (archive.contains(difficulty_panel)) difficulty_artwork = load_catalog_artwork(archive, difficulty_panel);
@@ -3337,10 +3341,30 @@ int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords
             }
             if (play) return false;
 
-            if (page == MenuPage::catalog)
+            if (page == MenuPage::catalog) {
+                const auto selected = browser.empty() ? std::nullopt
+                    : std::optional{browser.selected_library_index()};
+                if (catalog_archive && selected != archived_cover_selection) {
+                    archived_cover_selection = selected;
+                    archived_cover.reset();
+                    if (selected) {
+                        const auto& name = browser.selected().short_name;
+                        if (!name.empty() && name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.") == std::string::npos) {
+                            const auto path = "pc/songs_download/catalog/covers/" + name + ".png_pc";
+                            if (catalog_archive->contains(path)) {
+                                try {
+                                    archived_cover = decode_artwork_texture(*catalog_archive, path);
+                                } catch (const std::exception& error) {
+                                    std::cerr << "rb4pc-launcher: " << path << ": " << error.what() << '\n';
+                                }
+                            }
+                        }
+                    }
+                }
                 render_song_browser(framebuffer, library, browser, controller.has_value() || window_backend_available(),
-                                    catalog_artwork ? &*catalog_artwork : nullptr);
-            else if (page == MenuPage::difficulty)
+                                    catalog_artwork ? &*catalog_artwork : nullptr,
+                                    archived_cover ? &*archived_cover : nullptr);
+            } else if (page == MenuPage::difficulty)
                 render_difficulty(framebuffer, browser.selected().short_name, difficulty_index, difficulty_records, queue.size(), instrument, available_instruments.size() > 1, available_difficulties(),
                                   difficulty_header ? &*difficulty_header : nullptr,
                                   difficulty_fonts ? &*difficulty_fonts : nullptr, &browser.selected(), probe_artwork);

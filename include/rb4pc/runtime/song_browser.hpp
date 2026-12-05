@@ -48,6 +48,7 @@ struct CatalogArtwork {
 
 void render_song_browser(SoftwareFramebuffer& framebuffer, const SongLibrary& library,
                          const SongBrowserModel& browser, bool controller_connected,
-                         const CatalogArtwork* catalog_artwork = nullptr);
+                         const CatalogArtwork* catalog_artwork = nullptr,
+                         const DecodedArtwork* archived_cover = nullptr);
 
 } // namespace rb4pc::runtime

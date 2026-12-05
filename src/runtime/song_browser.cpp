@@ -116,7 +116,8 @@ CatalogArtwork load_catalog_artwork(const ArchiveFileSystem& archive, std::strin
 }
 
 void render_song_browser(SoftwareFramebuffer& framebuffer, const SongLibrary& library,
-                         const SongBrowserModel& browser, bool controller_connected, const CatalogArtwork* catalog_artwork) {
+                         const SongBrowserModel& browser, bool controller_connected, const CatalogArtwork* catalog_artwork,
+                         const DecodedArtwork* archived_cover) {
     framebuffer.clear(0xff0e1219);
     fill_rect(framebuffer, {0, 0, framebuffer.width(), 10},
               controller_connected ? 0xff2a9d50 : 0xffb43b3b);
@@ -138,7 +139,7 @@ void render_song_browser(SoftwareFramebuffer& framebuffer, const SongLibrary& li
     }
     if (list_x == 80 && catalog_artwork && framebuffer.width() >= 360) {
         const auto size = catalog_artwork->size;
-        render_artwork(framebuffer, catalog_artwork->texture, 24, 80, size, size);
+        render_artwork(framebuffer, archived_cover ? *archived_cover : catalog_artwork->texture, 24, 80, size, size);
         stroke_rect(framebuffer, {24, 80, size, size}, 0xff88a3bd, 2);
         list_x = size + 48;
     }
