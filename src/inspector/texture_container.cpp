@@ -154,7 +154,9 @@ TextureCompatibility assess_linear_ps4_texture_conversion(const TextureContainer
     const bool catalog_tile = texture.mipmaps.size() == 1 &&
         ((top.width == 1920 && top.height == 56) || (top.width == 396 && top.height == 192));
     auto expected_width = catalog_tile ? static_cast<std::uint32_t>(top.width) : expected_dimension;
-    auto expected_height = catalog_tile ? static_cast<std::uint32_t>(top.height) : expected_dimension;
+    const bool gameplay_track = eight_levels && top.width == 512 && top.height == 1024;
+    auto expected_height = gameplay_track ? 1024U :
+        catalog_tile ? static_cast<std::uint32_t>(top.height) : expected_dimension;
     std::uint32_t bits_per_pixel = 0;
     for (const auto& mip : texture.mipmaps) {
         if (mip.width != static_cast<std::int32_t>(expected_width) ||
@@ -164,13 +166,13 @@ TextureCompatibility assess_linear_ps4_texture_conversion(const TextureContainer
         const auto level_bpp = static_cast<std::uint32_t>(mip.data_size * 8ULL / pixels);
         if ((level_bpp != 4 && level_bpp != 8) || mip.data_size * 8ULL != pixels * level_bpp)
             return {false, "requires linear 4bpp or 8bpp mipmap payloads"};
-        if ((eight_levels || album_frame || results_icon) && level_bpp != 8)
+        if (((eight_levels && !gameplay_track) || album_frame || results_icon) && level_bpp != 8)
             return {false, "requires 8bpp for the 512x512 chain or the 60x60 and 716x716 single levels"};
         if (bits_per_pixel == 0) bits_per_pixel = level_bpp;
         if (level_bpp != bits_per_pixel)
             return {false, "mipmap storage rate changes between levels"};
-        if (catalog_tile && level_bpp != 4)
-            return {false, "requires 4bpp for rectangular catalog artwork"};
+        if ((catalog_tile || gameplay_track) && level_bpp != 4)
+            return {false, "requires 4bpp for rectangular catalog or track artwork"};
         expected_width /= 2;
         expected_height /= 2;
     }
