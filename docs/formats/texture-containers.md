@@ -204,3 +204,16 @@ Synthetic BC1 and BC3 fixtures verify decoded pixels. The local PS4 UI
 inventory yielded 35 additional 8bpp textures. All 35 passed the independent
 payload verifier and rendered in RB4PC directly from a generated PC HDR/ARK.
 Compatibility with the original game for this family remains unverified.
+## Difficulty panel bounds experiment
+
+The optional `difficulty.panel` record also accepts the RB4PC-specific
+descriptor `RB4PC-DIFFICULTY-1 <texture.png_pc> <x> <y> <width> <height>`.
+Coordinates are framebuffer pixels in the difficulty screen's artwork
+region. The existing square catalog descriptor remains accepted.
+
+`tools/test-difficulty-layout-fields.ps1` takes a local PS4 layout and a
+tag offset logged by `tools/inspect-ps4-layouts.ps1`. It produces a control
+and four binary copies, each with one altered little-endian float.
+It applies the four deltas to an authored RB4PC panel, packs the panel
+and checks its bounds from the rendered framebuffer. This projection
+is an explicit experiment. Native field semantics remain unresolved.

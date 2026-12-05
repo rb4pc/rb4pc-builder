@@ -94,12 +94,25 @@ CatalogArtwork load_catalog_artwork(const ArchiveFileSystem& archive, std::strin
     std::istringstream input(std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
     std::string signature, texture, trailing;
     unsigned pixels = 0;
-    if (!(input >> signature >> texture >> pixels) || signature != "RB4PC-CATALOG-1" ||
-        pixels < 32 || pixels > 128 || (input >> trailing) ||
+    std::optional<DifficultyArtworkBounds> bounds;
+    input >> signature >> texture;
+    if (signature == "RB4PC-DIFFICULTY-1" && manifest == "pc/songs_download/catalog/difficulty.panel") {
+        DifficultyArtworkBounds box{};
+        if (!(input >> box.x >> box.y >> box.width >> box.height) ||
+            box.x < 980 || box.x > 1248 || box.y < 64 || box.y > 400 ||
+            box.width < 32 || box.width > 128 || box.height < 32 || box.height > 128 ||
+            box.width > 1280 - box.x)
+            throw std::runtime_error("invalid difficulty panel bounds: " + std::string(manifest));
+        pixels = box.width;
+        bounds = box;
+    } else if (signature != "RB4PC-CATALOG-1" || !(input >> pixels)) {
+        throw std::runtime_error("invalid catalog layout: " + std::string(manifest));
+    }
+    if (pixels < 32 || pixels > 128 || (input >> trailing) ||
         !texture.ends_with(".png_pc") || texture.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-.") != std::string::npos)
         throw std::runtime_error("invalid catalog layout: " + std::string(manifest));
     const auto internal_path = std::string(prefix) + texture;
-    return {decode_artwork_texture(archive, internal_path), pixels};
+    return {decode_artwork_texture(archive, internal_path), pixels, bounds};
 }
 
 void render_song_browser(SoftwareFramebuffer& framebuffer, const SongLibrary& library,

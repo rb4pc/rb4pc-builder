@@ -1,0 +1,100 @@
+param(
+    [Parameter(Mandatory)][string]$Layout,
+    [Parameter(Mandatory)][int]$TagOffset,
+    [Parameter(Mandatory)][string]$Texture,
+    [Parameter(Mandatory)][string]$Songs,
+    [Parameter(Mandatory)][ValidatePattern('^[a-z0-9_-]+$')][string]$Song,
+    [Parameter(Mandatory)][string]$Binaries,
+    [Parameter(Mandatory)][string]$Output
+)
+
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+$inputPath = (Resolve-Path -LiteralPath $Layout).Path
+$texturePath = (Resolve-Path -LiteralPath $Texture).Path
+$library = (Resolve-Path -LiteralPath $Songs).Path
+$bin = (Resolve-Path -LiteralPath $Binaries).Path
+$root = (New-Item -ItemType Directory -Path $Output).FullName
+$original = [IO.File]::ReadAllBytes($inputPath)
+$sourceHash = (Get-FileHash -LiteralPath $inputPath).Hash
+$utf8 = [Text.UTF8Encoding]::new($false)
+if ($TagOffset -lt 36 -or $TagOffset -gt $original.Length - 12 -or
+    [BitConverter]::ToUInt32($original, $TagOffset) -ne 3611575049 -or
+    [BitConverter]::ToUInt32($original, $TagOffset - 4) -ne 1 -or
+    [BitConverter]::ToUInt32($original, $TagOffset - 16) -ne [uint32]::MaxValue -or
+    [BitConverter]::ToUInt32($original, $TagOffset - 12) -ne [uint32]::MaxValue) {
+    throw 'The supplied tag is not preceded by the expected four-float record'
+}
+$offset = $TagOffset - 36
+$baseline = @(0..3 | ForEach-Object { [BitConverter]::ToSingle($original, $offset + $_ * 4) })
+if ($baseline | Where-Object { ![single]::IsFinite($_) }) { throw 'Nonfinite baseline field' }
+
+# Experimental mapping in the RB4PC screen only. The console semantics are unknown.
+$rect = @(1056, 80, 96, 96)
+$launcher = Join-Path $bin 'rb4pc-launcher.exe'
+$builder = Join-Path $bin 'RB4PCBuilder.exe'
+$jobs = [Collections.Generic.List[object]]::new()
+try {
+    foreach ($field in -1..3) {
+        $name = if ($field -lt 0) { 'baseline' } else { "float-$field" }
+        $directory = (New-Item -ItemType Directory -Path (Join-Path $root $name)).FullName
+        $assets = (New-Item -ItemType Directory -Path (Join-Path $directory assets)).FullName
+        $copy = [byte[]]$original.Clone()
+        $changed = $null
+        if ($field -ge 0) {
+            $changed = $offset + 4 * $field
+            $replacement = [BitConverter]::GetBytes([single]($baseline[$field] + 16))
+            [Array]::Copy($replacement, 0, $copy, $changed, 4)
+        }
+        $copyPath = Join-Path $directory 'difficulty.layout_ps4'
+        [IO.File]::WriteAllBytes($copyPath, $copy)
+        $saved = [IO.File]::ReadAllBytes($copyPath)
+        $changedBytes = 0
+        for ($i = 0; $i -lt $original.Length; $i++) {
+            if ($original[$i] -eq $saved[$i]) { continue }
+            if ($field -lt 0 -or $i -lt $changed -or $i -ge $changed + 4) {
+                throw "$name changed bytes outside the selected float"
+            }
+            $changedBytes++
+        }
+        if ($field -ge 0 -and !$changedBytes) { throw "$name did not change the selected float" }
+        $projected = @(0..3 | ForEach-Object {
+            $value = [BitConverter]::ToSingle($saved, $offset + $_ * 4)
+            [int]($rect[$_] + [Math]::Round($value - $baseline[$_]))
+        })
+        $expected = [int[]]$rect.Clone()
+        if ($field -ge 0) { $expected[$field] += 16 }
+        if (($projected -join ' ') -cne ($expected -join ' ')) { throw "Unexpected projection for $name" }
+        Copy-Item -LiteralPath $texturePath -Destination (Join-Path $assets 'accent.png_pc')
+        [IO.File]::WriteAllText((Join-Path $assets 'catalog.panel'), "RB4PC-CATALOG-1 accent.png_pc 112" + [char]10, $utf8)
+        [IO.File]::WriteAllText((Join-Path $assets 'difficulty.panel'),
+            "RB4PC-DIFFICULTY-1 accent.png_pc " + ($projected -join ' ') + [char]10, $utf8)
+        & $builder $assets --build-pc-archive $directory catalog *> (Join-Path $directory 'pack.log')
+        if ($LASTEXITCODE -ne 0) { throw "Could not pack $name" }
+        $log = Join-Path $directory 'launcher.log'
+        $errorLog = Join-Path $directory 'launcher.err'
+        $arguments = @(('"' + $library + '"'), '--play', $Song, '--difficulty', 'EXPERT', '--probe-catalog-artwork')
+        $process = Start-Process -FilePath $launcher -ArgumentList $arguments -WorkingDirectory $directory -WindowStyle Hidden -PassThru -RedirectStandardOutput $log -RedirectStandardError $errorLog
+        $jobs.Add([pscustomobject]@{ Process = $process; Log = $log; ErrorLog = $errorLog; Name = $name; Expected = $expected; Offset = $changed; ChangedBytes = $changedBytes })
+    }
+    $report = foreach ($job in $jobs) {
+        if (!$job.Process.WaitForExit(30000)) { throw "Launcher timed out for $($job.Name)" }
+        if ($job.Process.ExitCode -ne 0) { throw "Launcher failed for $($job.Name). See $($job.ErrorLog)" }
+        $matches = @(Select-String -LiteralPath $job.Log -Pattern '^Difficulty pixels: (\d+ \d+ \d+ \d+)$')
+        if ($matches.Count -ne 1 -or $matches[0].Matches[0].Groups[1].Value -cne ($job.Expected -join ' ') -or
+            !(Select-String -LiteralPath $job.Log -SimpleMatch 'Catalog mounted and rendered artwork before and after Quickplay' -Quiet)) {
+            throw "Framebuffer verification failed for $($job.Name). See $($job.Log)"
+        }
+        [ordered]@{ case = $job.Name; changedFloatOffset = $job.Offset; changedBytes = $job.ChangedBytes; renderedBounds = $job.Expected }
+    }
+    if ((Get-FileHash -LiteralPath $inputPath).Hash -ne $sourceHash) { throw 'Source layout changed' }
+    $result = [ordered]@{ originalSha256 = $sourceHash; nativeSemanticsVerified = $false; tagOffset = $TagOffset; cases = @($report) }
+    $path = Join-Path $root 'report.json'
+    [IO.File]::WriteAllText($path, ($result | ConvertTo-Json -Depth 6) + [Environment]::NewLine, $utf8)
+    if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw 'Report is missing' }
+    Get-Item -LiteralPath $path
+} finally {
+    foreach ($job in $jobs) {
+        if (!$job.Process.HasExited) { Stop-Process -InputObject $job.Process -Force }
+    }
+}

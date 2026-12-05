@@ -34,9 +34,14 @@ private:
     std::size_t selected_ = 0;
 };
 
+struct DifficultyArtworkBounds {
+    std::uint32_t x, y, width, height;
+};
+
 struct CatalogArtwork {
     DecodedArtwork texture;
     std::uint32_t size;
+    std::optional<DifficultyArtworkBounds> difficulty_bounds;
 };
 
 [[nodiscard]] CatalogArtwork load_catalog_artwork(const ArchiveFileSystem& archive, std::string_view manifest);

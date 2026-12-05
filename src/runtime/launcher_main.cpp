@@ -3303,8 +3303,26 @@ int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords
                 render_result(framebuffer, browser.selected().short_name, difficulties[difficulty_index], result, new_record);
             if (page == MenuPage::difficulty && difficulty_artwork) {
                 const auto size = difficulty_artwork->size;
-                render_artwork(framebuffer, difficulty_artwork->texture, 1080, 80, size, size);
-                stroke_rect(framebuffer, {1080, 80, size, size}, 0xff88a3bd, 2);
+                const auto box = difficulty_artwork->difficulty_bounds.value_or(DifficultyArtworkBounds{1080, 80, size, size});
+                const auto before = probe_artwork ? framebuffer.pixels() : std::vector<std::uint32_t>{};
+                render_artwork(framebuffer, difficulty_artwork->texture, box.x, box.y, box.width, box.height);
+                stroke_rect(framebuffer, {box.x, box.y, box.width, box.height}, 0xff88a3bd, 2);
+                if (probe_artwork) {
+                    auto left = framebuffer.width(), top = framebuffer.height(), right = 0U, bottom = 0U;
+                    for (std::uint32_t y = 0; y < framebuffer.height(); ++y) {
+                        for (std::uint32_t x = 0; x < framebuffer.width(); ++x) {
+                            const auto index = y * framebuffer.width() + x;
+                            if (before[index] == framebuffer.pixels()[index]) continue;
+                            left = std::min(left, x);
+                            top = std::min(top, y);
+                            right = std::max(right, x + 1);
+                            bottom = std::max(bottom, y + 1);
+                        }
+                    }
+                    if (left != box.x || top != box.y || right != box.x + box.width || bottom != box.y + box.height)
+                        throw std::runtime_error("Rendered difficulty panel bounds do not match the descriptor");
+                    std::cout << "Difficulty pixels: " << left << ' ' << top << ' ' << right - left << ' ' << bottom - top << '\n';
+                }
             }
             if (probe_artwork) {
                 if (page == MenuPage::catalog && (artwork_step == 0 || artwork_step == 3)) {
@@ -3319,11 +3337,7 @@ int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords
                     artwork_step = 1;
                     window.post_key(13);
                 } else if (page == MenuPage::difficulty && artwork_step == 1) {
-                    if (difficulty_artwork) {
-                        const auto pixel = framebuffer.pixels().at(88 * framebuffer.width() + 1088);
-                        if (pixel == 0xff0e1219) throw std::runtime_error("Difficulty artwork was not rendered");
-                        std::cout << "Difficulty mounted and rendered artwork\n";
-                    }
+                    if (difficulty_artwork) std::cout << "Difficulty mounted and rendered artwork\n";
                     artwork_step = 2;
                     if (!available_difficulties()[difficulty_index])
                         throw std::runtime_error("Catalog artwork probe requires Expert");
