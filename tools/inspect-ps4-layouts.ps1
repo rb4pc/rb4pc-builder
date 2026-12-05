@@ -82,6 +82,24 @@ $reports = foreach ($file in $files) {
                 }
             }
         }
+        $maskLists = $null
+        $maskOffset = $record + 32
+        $firstCount = [BitConverter]::ToUInt32($bytes, $maskOffset)
+        if ($firstCount -le [Math]::Floor(($bytes.Length - $maskOffset - 8) / 4)) {
+            $secondOffset = $maskOffset + 4 + 4 * [int]$firstCount
+            $secondCount = [BitConverter]::ToUInt32($bytes, $secondOffset)
+            if ($secondCount -le [Math]::Floor(($bytes.Length - $secondOffset - 4) / 4)) {
+                $maskLists = [ordered]@{
+                    offset = $maskOffset
+                    instanceIds = @(for ($i = 0; $i -lt $firstCount; $i++) {
+                        [BitConverter]::ToUInt32($bytes, $maskOffset + 4 + 4 * $i)
+                    })
+                    sceneStringIndices = @(for ($i = 0; $i -lt $secondCount; $i++) {
+                        [BitConverter]::ToUInt32($bytes, $secondOffset + 4 + 4 * $i)
+                    })
+                }
+            }
+        }
         [ordered]@{
             tagOffset = $record + 4
             valueOffset = $record - 32
@@ -93,6 +111,7 @@ $reports = foreach ($file in $files) {
                 offset = $record + 16
                 values = @(0..3 | ForEach-Object { [BitConverter]::ToSingle($bytes, $record + 16 + 4 * $_) })
             }
+            maskListCandidates = $maskLists
             followingWords = @([BitConverter]::ToUInt32($bytes, $record + 8), [BitConverter]::ToUInt32($bytes, $record + 12))
         }
     }
@@ -124,7 +143,7 @@ $reports = foreach ($file in $files) {
     }
 }
 $report = [ordered]@{
-    schemaVersion = 5
+    schemaVersion = 6
     referenceMethod = 'ASCII relative paths preceded by their exact little-endian byte length'
     geometryVerified = $false
     floatPattern = @(0, 0.1, 1000, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)

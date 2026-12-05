@@ -269,3 +269,10 @@ resolves to the difficulty scene and that the resulting artwork fits
 the launcher. Place the descriptor beside its texture before packing
 the catalog HDR/ARK. The projection rectangle regression uses this
 converter directly.
+
+Two count-prefixed lists start immediately after the four projection
+floats. The first contains 32-bit values consistent with instance IDs.
+The second contains scene string indices. In seven instances in
+`game.layout_ps4`, the second list contains index 39, which resolves
+to `ui/btm/btm_cutscene.scene`. This matches the order and shape of
+the native `masked_by_scenes` and `masked_by_dynamic_scenes` fields.
