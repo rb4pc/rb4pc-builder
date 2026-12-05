@@ -113,11 +113,16 @@ InteractiveSongResult play_duo(const SongDirectoryFiles& files, const AppConfig&
         replay && options.simulate_bass_overdrive ? std::optional{SongExit::result} : std::nullopt, probe, replay);
 }
 
+struct ResultArtwork {
+    DecodedArtwork guitar;
+    DecodedArtwork divider;
+};
+
 void render_result(SoftwareFramebuffer& framebuffer, std::string_view song, const DifficultyChoice& choice,
                    const std::optional<InteractiveSongResult>& result, bool new_record,
                    std::string_view actions = "ENTER/A REPLAY    ESC/B SONG LIBRARY",
                    const SongHeaderArtwork* header = nullptr, const SongHeaderFonts* fonts = nullptr,
-                   const SongLibraryEntry* metadata = nullptr) {
+                   const SongLibraryEntry* metadata = nullptr, const ResultArtwork* artwork = nullptr) {
     framebuffer.clear(0xff0e1219);
     const auto* title = !result ? "COULD NOT START SONG" : result->failed ? "SONG FAILED" :
                         result->cancelled ? "SONG CANCELLED" : "RESULTS";
@@ -137,6 +142,11 @@ void render_result(SoftwareFramebuffer& framebuffer, std::string_view song, cons
     }
     render_text(framebuffer, std::string(choice.label) +
                 " / " + std::string(instrument_label(result ? result->instrument : FiveFretInstrument::guitar)), 80, 192, 0xffa9b8c7, 2);
+    if (result && artwork) {
+        if (result->instrument == FiveFretInstrument::guitar)
+            render_artwork(framebuffer, artwork->guitar, 312, 179, 36, 36);
+        render_artwork(framebuffer, artwork->divider, 494, 212, 8, 164);
+    }
     if (result) {
         render_text(framebuffer, "SCORE " + std::to_string(result->score), 80, 230, text_color, 3);
         render_text(framebuffer, "HITS " + std::to_string(result->hits) + "/" +
@@ -3214,6 +3224,7 @@ int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords
     std::optional<DecodedArtwork> archived_cover;
     std::optional<SongHeaderFonts> song_header_fonts;
     std::optional<SongHeaderArtwork> song_header_artwork;
+    std::optional<ResultArtwork> result_artwork;
     std::optional<CatalogArtwork> difficulty_artwork;
     if (std::filesystem::exists(catalog_header)) {
         catalog_archive = ArchiveFileSystem::mount(catalog_header);
@@ -3233,6 +3244,12 @@ int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords
         if (archive.contains(header_background) || archive.contains(header_strip)) {
             song_header_artwork = SongHeaderArtwork{
                 decode_artwork_texture(archive, header_background), decode_artwork_texture(archive, header_strip)};
+        }
+        constexpr std::string_view result_guitar = "pc/songs_download/catalog/results/result_guitar.png_pc";
+        constexpr std::string_view result_divider = "pc/songs_download/catalog/results/divider_ui.png";
+        if (archive.contains(result_guitar) || archive.contains(result_divider)) {
+            result_artwork = ResultArtwork{
+                decode_artwork_texture(archive, result_guitar), decode_artwork_texture(archive, result_divider)};
         }
     }
     if (probe_artwork && (!catalog_artwork || browser.empty() || browser.selected().files.artwork))
@@ -3387,7 +3404,8 @@ int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords
                 render_result(framebuffer, browser.selected().short_name, difficulties[difficulty_index], result, new_record,
                               "ENTER/A REPLAY    ESC/B SONG LIBRARY",
                               song_header_artwork ? &*song_header_artwork : nullptr,
-                              song_header_fonts ? &*song_header_fonts : nullptr, &browser.selected());
+                              song_header_fonts ? &*song_header_fonts : nullptr, &browser.selected(),
+                              result_artwork ? &*result_artwork : nullptr);
             if (page == MenuPage::difficulty && difficulty_artwork) {
                 const auto size = difficulty_artwork->size;
                 const auto box = difficulty_artwork->difficulty_bounds.value_or(DifficultyArtworkBounds{1080, 80, size, size});
