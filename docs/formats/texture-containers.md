@@ -332,3 +332,15 @@ projection tuple. It copied the four values bit-for-bit into object
 offsets `0x88`, `0x8c`, `0x90` and `0x94`. This includes the
 title overshell vertical offset of -0.19. The isolated test does not
 reproduce the dispatcher's preceding cursor traversal.
+
+A follow-up trace started eight bytes before the rectangle. Native
+property registration places the 32-bit `draw_order` first,
+followed by three one-byte fields: `unique_resource`,
+`use_threaded_poll` and `reenter_shared_children`. The native
+scalar reader aligns the cursor to four bytes before reading
+`x`, so the one remaining byte between the flags and the rectangle
+is padding. Replaying that sequence on the extracted difficulty
+and title records reached the rectangle without resetting the cursor.
+The difficulty background instance also verified the nonzero
+`use_threaded_poll` case. The replay begins at `draw_order`;
+it does not run the original game or deserialize the entire scene.
