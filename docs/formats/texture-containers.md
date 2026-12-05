@@ -226,3 +226,20 @@ variants alongside mipmap payload identity, PC archive rendering,
 audio, Quickplay, Practice and replay. This mode extracts the matching
 layout and scene directly from the supplied HDR/ARK using the inspector.
 Each geometry block is tested with a control and four single-field changes.
+
+### Scene instance projection fields
+
+The PS4 executable's scene instance registration declares
+`projection_offset` at object offset `0x88` with children `x` and `y`
+at relative offsets 0 and 4. It declares `projection_rect` at
+`0x90` with `width` and `height` at relative offsets 0 and 4.
+The registration also declares `draw_order` at `0x80` and
+`masked_by_scenes` at `0x98`.
+
+In extracted layout records, the draw-order candidate is at tag +4.
+The projection candidate occupies tag +12 through tag +27. The
+difficulty record contains four default floats there, while the
+title overshell instance contains `(0, -0.19, 1, 1)`. The field order,
+width, and default values support the candidate mapping. The file
+reader-to-object assignment is still unverified. The separate
+pre-tag group is used in the RB4PC camera experiment.
