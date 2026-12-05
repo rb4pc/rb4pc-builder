@@ -1,6 +1,8 @@
 param(
     [Parameter(Mandatory)][string]$Layout,
     [Parameter(Mandatory)][int]$TagOffset,
+    [string]$Scene,
+    [int]$SceneTupleOffset,
     [Parameter(Mandatory)][string]$Texture,
     [Parameter(Mandatory)][string]$Songs,
     [Parameter(Mandatory)][ValidatePattern('^[a-z0-9_-]+$')][string]$Song,
@@ -28,6 +30,37 @@ if ($TagOffset -lt 36 -or $TagOffset -gt $original.Length - 12 -or
 $offset = $TagOffset - 36
 $baseline = @(0..3 | ForEach-Object { [BitConverter]::ToSingle($original, $offset + $_ * 4) })
 if ($baseline | Where-Object { ![single]::IsFinite($_) }) { throw 'Nonfinite baseline field' }
+
+$cameraEvidence = $null
+if ($Scene) {
+    $scenePath = (Resolve-Path -LiteralPath $Scene).Path
+    $sceneBytes = [IO.File]::ReadAllBytes($scenePath)
+    if ($SceneTupleOffset -lt 64 -or $SceneTupleOffset -gt $sceneBytes.Length - 148 -or
+        $offset -lt 64 -or
+        [Convert]::ToHexString($sceneBytes, $SceneTupleOffset - 64, 40) -cne [Convert]::ToHexString($original, $offset - 64, 40) -or
+        [Convert]::ToHexString($sceneBytes, $SceneTupleOffset + 16, 12) -cne [Convert]::ToHexString($original, $offset + 16, 12)) {
+        throw 'The scene and layout do not share the expected record structure'
+    }
+    $near = [BitConverter]::ToSingle($sceneBytes, $SceneTupleOffset + 92)
+    $forward = @(0..2 | ForEach-Object { [BitConverter]::ToSingle($sceneBytes, $SceneTupleOffset + 112 + 4 * $_) })
+    $sceneDistance = [BitConverter]::ToSingle($sceneBytes, $SceneTupleOffset + 12)
+    $originErrors = @(0..2 | ForEach-Object {
+        $target = [BitConverter]::ToSingle($sceneBytes, $SceneTupleOffset + 4 * $_)
+        $stored = [BitConverter]::ToSingle($sceneBytes, $SceneTupleOffset + 136 + 4 * $_)
+        [Math]::Abs($target - (1.1 * $sceneDistance + $near) * $forward[$_] - $stored)
+    })
+    $maxSceneError = ($originErrors | Measure-Object -Maximum).Maximum
+    if (![double]::IsFinite($maxSceneError) -or $maxSceneError -ge 0.001) {
+        throw 'The camera model does not reproduce the stored difficulty scene origin'
+    }
+    $cameraEvidence = [ordered]@{
+        sceneSha256 = (Get-FileHash -LiteralPath $scenePath).Hash
+        sceneTupleOffset = $SceneTupleOffset
+        distanceOffset = $near
+        forwardAxis = $forward
+        maxSceneOriginAxisError = $maxSceneError
+    }
+}
 
 # Experimental mapping in the RB4PC screen only. The console semantics are unknown.
 $rect = @(1056, 80, 96, 96)
@@ -58,6 +91,13 @@ try {
             $changedBytes++
         }
         if ($field -ge 0 -and !$changedBytes) { throw "$name did not change the selected float" }
+        $cameraOrigin = if ($cameraEvidence) {
+            $distance = [BitConverter]::ToSingle($saved, $offset + 12)
+            @(0..2 | ForEach-Object {
+                $target = [BitConverter]::ToSingle($saved, $offset + 4 * $_)
+                $target - (1.1 * $distance + $near) * $forward[$_]
+            })
+        }
         $projected = @(0..3 | ForEach-Object {
             $value = [BitConverter]::ToSingle($saved, $offset + $_ * 4)
             [int]($rect[$_] + [Math]::Round($value - $baseline[$_]))
@@ -75,7 +115,7 @@ try {
         $errorLog = Join-Path $directory 'launcher.err'
         $arguments = @(('"' + $library + '"'), '--play', $Song, '--difficulty', 'EXPERT', '--probe-catalog-artwork')
         $process = Start-Process -FilePath $launcher -ArgumentList $arguments -WorkingDirectory $directory -WindowStyle Hidden -PassThru -RedirectStandardOutput $log -RedirectStandardError $errorLog
-        $jobs.Add([pscustomobject]@{ Process = $process; Log = $log; ErrorLog = $errorLog; Name = $name; Expected = $expected; Offset = $changed; ChangedBytes = $changedBytes })
+        $jobs.Add([pscustomobject]@{ Process = $process; Log = $log; ErrorLog = $errorLog; Name = $name; Expected = $expected; Offset = $changed; ChangedBytes = $changedBytes; CameraOrigin = $cameraOrigin })
     }
     $report = foreach ($job in $jobs) {
         if (!$job.Process.WaitForExit(30000)) { throw "Launcher timed out for $($job.Name)" }
@@ -85,10 +125,10 @@ try {
             !(Select-String -LiteralPath $job.Log -SimpleMatch 'Catalog mounted and rendered artwork before and after Quickplay' -Quiet)) {
             throw "Framebuffer verification failed for $($job.Name). See $($job.Log)"
         }
-        [ordered]@{ case = $job.Name; changedFloatOffset = $job.Offset; changedBytes = $job.ChangedBytes; renderedBounds = $job.Expected }
+        [ordered]@{ case = $job.Name; changedFloatOffset = $job.Offset; changedBytes = $job.ChangedBytes; renderedBounds = $job.Expected; modeledCameraOrigin = $job.CameraOrigin }
     }
     if ((Get-FileHash -LiteralPath $inputPath).Hash -ne $sourceHash) { throw 'Source layout changed' }
-    $result = [ordered]@{ originalSha256 = $sourceHash; nativeSemanticsVerified = $false; tagOffset = $TagOffset; cases = @($report) }
+    $result = [ordered]@{ originalSha256 = $sourceHash; nativeSemanticsVerified = $false; tagOffset = $TagOffset; cameraEvidence = $cameraEvidence; cases = @($report) }
     $path = Join-Path $root 'report.json'
     [IO.File]::WriteAllText($path, ($result | ConvertTo-Json -Depth 6) + [Environment]::NewLine, $utf8)
     if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw 'Report is missing' }
