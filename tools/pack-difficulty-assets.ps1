@@ -1,7 +1,9 @@
 param(
     [Parameter(Mandatory)][string]$Assets,
     [Parameter(Mandatory)][string]$Builder,
-    [Parameter(Mandatory)][string]$Output
+    [Parameter(Mandatory)][string]$Output,
+    [switch]$FullInterface,
+    [ValidatePattern('^[A-Za-z0-9_.-]+\z')][string[]]$CoveredSong = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -10,9 +12,7 @@ $builderPath = (Resolve-Path -LiteralPath $Builder).Path
 $outputPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
 if (Test-Path -LiteralPath $outputPath) { throw "Output already exists: $outputPath" }
 
-$dependencies = @(
-    'catalog.panel'
-    'difficulty.panel'
+$shared = @(
     'fonts/nobel_regular_32/atlas.png'
     'fonts/nobel_regular_32/glyphs.txt'
     'fonts/nobel_regular_44/atlas.png'
@@ -20,6 +20,22 @@ $dependencies = @(
     'gold_bar_top_ui.png'
     'header_background_ui.png'
 )
+$screens = [ordered]@{
+    catalog = @('catalog.panel')
+    difficulty = @('difficulty.panel') + $shared
+}
+if ($FullInterface) {
+    $screens.catalog += @('song_list_albumborder_ui.png', 'album_generic_ui.png')
+    $screens.result = $shared + @('results/result_guitar.png_pc', 'results/divider_ui.png')
+    $coverDir = Join-Path $source 'covers'
+    if (Test-Path -LiteralPath $coverDir -PathType Container) {
+        $screens.catalog += @(Get-ChildItem -LiteralPath $coverDir -File -Filter '*.png_pc' |
+            ForEach-Object { 'covers/' + $_.Name })
+    }
+    $screens.catalog += @($CoveredSong | ForEach-Object { "covers/$_.png_pc" })
+} elseif ($CoveredSong.Count) {
+    throw 'CoveredSong requires FullInterface'
+}
 foreach ($panel in 'catalog', 'difficulty') {
     $descriptor = Join-Path $source "$panel.panel"
     if (!(Test-Path -LiteralPath $descriptor -PathType Leaf)) { continue }
@@ -27,13 +43,20 @@ foreach ($panel in 'catalog', 'difficulty') {
     if ([IO.File]::ReadAllText($descriptor) -cnotmatch $pattern) {
         throw "Invalid texture reference in $panel.panel"
     }
-    $dependencies += $Matches[1]
+    $screens[$panel] += $Matches[1]
 }
-$dependencies = @($dependencies | Sort-Object -Unique)
+$dependencies = @($screens.Values | ForEach-Object { $_ } | Sort-Object -Unique)
 $missing = @($dependencies | Where-Object {
     !(Test-Path -LiteralPath (Join-Path $source $_) -PathType Leaf)
 })
-if ($missing.Count) { throw "Missing difficulty dependencies: $($missing -join ', ')" }
+if ($missing.Count) {
+    if (!$FullInterface) { throw "Missing difficulty dependencies: $($missing -join ', ')" }
+    $details = foreach ($path in $missing) {
+        $usedBy = @($screens.Keys | Where-Object { $screens[$_] -contains $path })
+        "$path [$($usedBy -join ', ')]"
+    }
+    throw "Missing interface dependencies: $($details -join '; ')"
+}
 
 $parent = Split-Path -Parent $outputPath
 [IO.Directory]::CreateDirectory($parent) | Out-Null
@@ -47,11 +70,15 @@ try {
         $file = Join-Path $staged $relativePath
         [IO.Directory]::CreateDirectory((Split-Path -Parent $file)) | Out-Null
         Copy-Item -LiteralPath (Join-Path $source $relativePath) -Destination $file
-        [ordered]@{
+        $inputFile = [ordered]@{
             path = $relativePath
             bytes = (Get-Item -LiteralPath $file).Length
             sha256 = (Get-FileHash -LiteralPath $file).Hash.ToLowerInvariant()
         }
+        if ($FullInterface) {
+            $inputFile['screens'] = @($screens.Keys | Where-Object { $screens[$_] -contains $relativePath })
+        }
+        $inputFile
     })
 
     & $builderPath $staged '--build-pc-archive' $package 'catalog'
@@ -72,8 +99,13 @@ try {
             }
         })
     }
-    $json = ($manifest | ConvertTo-Json -Depth 4) -replace "`r`n", "`n"
-    [IO.File]::WriteAllText((Join-Path $package 'difficulty-manifest.json'), "$json`n", [Text.UTF8Encoding]::new($false))
+    $manifestName = 'difficulty-manifest.json'
+    if ($FullInterface) {
+        $manifest.schemaVersion = 2
+        $manifestName = 'interface-manifest.json'
+    }
+    $json = ($manifest | ConvertTo-Json -Depth 5) -replace "`r`n", "`n"
+    [IO.File]::WriteAllText((Join-Path $package $manifestName), "$json`n", [Text.UTF8Encoding]::new($false))
     [IO.Directory]::Move($package, $outputPath)
 } finally {
     $cleanup = (Resolve-Path -LiteralPath $temporary).Path
