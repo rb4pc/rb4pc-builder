@@ -16,7 +16,8 @@ struct DecodedArtwork {
 };
 
 [[nodiscard]] DecodedArtwork decode_artwork_texture(const std::filesystem::path& path);
-[[nodiscard]] DecodedArtwork decode_artwork_texture(const ArchiveFileSystem& archive, std::string_view internal_path);
+[[nodiscard]] DecodedArtwork decode_artwork_texture(const ArchiveFileSystem& archive, std::string_view internal_path,
+                                                     std::size_t mip_level = 0);
 void render_artwork(SoftwareFramebuffer& framebuffer, const DecodedArtwork& artwork,
                     std::uint32_t x, std::uint32_t y,
                     std::uint32_t width, std::uint32_t height);

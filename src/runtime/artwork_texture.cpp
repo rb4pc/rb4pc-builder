@@ -109,12 +109,13 @@ void decode_bc3_block(DecodedArtwork& output, std::uint32_t block_x, std::uint32
     }
     store_block(output, block_x, block_y, colors);
 }
-DecodedArtwork decode_artwork(std::istream& input) {
+DecodedArtwork decode_artwork(std::istream& input, std::size_t mip_level) {
     const auto texture = inspector::inspect_texture_container(input);
     if (texture.magic != 6 || texture.platform_version != 9 || texture.marker != 6 ||
         !texture.individual_mipmap_payloads || texture.mipmaps.empty())
         throw std::runtime_error("artwork is not a supported linear PC texture");
-    const auto& mip = texture.mipmaps.front();
+    if (mip_level >= texture.mipmaps.size()) throw std::runtime_error("artwork mipmap index is out of range");
+    const auto& mip = texture.mipmaps[mip_level];
     const auto block_count = static_cast<std::uint64_t>((mip.width + 3) / 4) * ((mip.height + 3) / 4);
     const auto bc1_size = block_count * 8;
     const auto bc3_size = block_count * 16;
@@ -147,16 +148,17 @@ DecodedArtwork decode_artwork(std::istream& input) {
 DecodedArtwork decode_artwork_texture(const std::filesystem::path& path) {
     std::ifstream input(path, std::ios::binary);
     if (!input) throw std::runtime_error("could not open artwork texture: " + path.string());
-    return decode_artwork(input);
+    return decode_artwork(input, 0);
 }
 
-DecodedArtwork decode_artwork_texture(const ArchiveFileSystem& archive, std::string_view internal_path) {
+DecodedArtwork decode_artwork_texture(const ArchiveFileSystem& archive, std::string_view internal_path,
+                                      std::size_t mip_level) {
     const auto size = archive.file_size(internal_path);
     if (!size || *size > 64 * 1024 * 1024)
         throw std::runtime_error("missing or oversized artwork texture: " + std::string(internal_path));
     const auto bytes = archive.read(internal_path, 0, static_cast<std::size_t>(*size));
     std::istringstream input(std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size()), std::ios::binary);
-    return decode_artwork(input);
+    return decode_artwork(input, mip_level);
 }
 
 void render_artwork(SoftwareFramebuffer& framebuffer, const DecodedArtwork& artwork,

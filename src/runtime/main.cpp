@@ -1,14 +1,22 @@
 #include "rb4pc/runtime/archive_file_system.hpp"
 #include "rb4pc/runtime/artwork_texture.hpp"
 
+#include <charconv>
 #include <iomanip>
 #include <iostream>
 
 int main(int argc, char* argv[]) {
-    if (argc == 4 && std::string_view(argv[2]) == "--render-texture") {
+    if ((argc == 4 || argc == 5) && std::string_view(argv[2]) == "--render-texture") {
         try {
             const auto archive = rb4pc::runtime::ArchiveFileSystem::mount(argv[1]);
-            const auto artwork = rb4pc::runtime::decode_artwork_texture(archive, argv[3]);
+            std::size_t mip_level = 0;
+            if (argc == 5) {
+                const std::string_view level(argv[4]);
+                const auto [end, error] = std::from_chars(level.data(), level.data() + level.size(), mip_level);
+                if (error != std::errc{} || end != level.data() + level.size())
+                    throw std::runtime_error("invalid texture mipmap index");
+            }
+            const auto artwork = rb4pc::runtime::decode_artwork_texture(archive, argv[3], mip_level);
             rb4pc::runtime::SoftwareFramebuffer framebuffer(128, 128);
             rb4pc::runtime::render_artwork(framebuffer, artwork, 0, 0, 128, 128);
             std::uint64_t pixel_checksum = 0;

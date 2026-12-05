@@ -288,3 +288,12 @@ rectangle, the title overshell rectangle, and the four single-field
 difficulty copies. Each was tested at matching and differing aspects.
 The harness populated the documented object fields explicitly. It
 did not execute the original layout loader.
+
+### Eight-level 512×512 PS4 textures
+
+Conversion also accepts a linear 8bpp chain of eight square mipmaps,
+from 512×512 down to 4×4, with flag 1 on every level. The independent
+batch verifier checks each level's dimensions, flags and payload.
+Use `rb4pc-runtime-probe <header.hdr> --render-texture <record> <level>`
+to render an individual level from the archive. Omitting the level
+keeps the full-resolution default.
