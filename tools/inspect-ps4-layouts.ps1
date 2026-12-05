@@ -18,6 +18,15 @@ $rootMarker = [regex]::new('(?<=\x00)root\x00(?=StateGraphDriver\x00|RBBrutalMod
 $floatPattern = [Text.Encoding]::Latin1.GetString([byte[]](0,0,0,0,205,204,204,61,0,0,122,68,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0))
 if (!$files.Count) { throw 'No PS4 layout files found' }
 $format = [regex]::new('^(?:[A-Za-z0-9_ .-]+/)+[A-Za-z0-9_ .-]+[.][A-Za-z0-9_]+$')
+function Get-SceneStringOffset([string]$Data, [int]$Root, [uint32]$Index, [int]$End) {
+    if ($Root -ge $End -or $Index -ge $End - $Root) { return $End }
+    $offset = $Root
+    for ($entry = 0; $entry -lt $Index -and $offset -lt $End; $entry++) {
+        $terminator = $Data.IndexOf([char]0, $offset, $End - $offset)
+        $offset = if ($terminator -ge 0) { $terminator + 1 } else { $End }
+    }
+    return $offset
+}
 $reports = foreach ($file in $files) {
     $bytes = [IO.File]::ReadAllBytes($file.FullName)
     $refs = for ($offset = 0; $offset + 4 -lt $bytes.Length; $offset++) {
@@ -68,12 +77,8 @@ $reports = foreach ($file in $files) {
         $sceneIndexValue = [BitConverter]::ToUInt32($bytes, $record - 4)
         $sceneReference = $null
         $sceneString = $null
-        if ($tableRoot.Success -and $tableRoot.Index -lt $record -and $sceneIndexValue -lt $record - $tableRoot.Index) {
-            $entryOffset = $tableRoot.Index
-            for ($entry = 0; $entry -lt $sceneIndexValue -and $entryOffset -lt $record; $entry++) {
-                $terminator = $text.IndexOf([char]0, $entryOffset, $record - $entryOffset)
-                $entryOffset = if ($terminator -ge 0) { $terminator + 1 } else { $record }
-            }
+        if ($tableRoot.Success) {
+            $entryOffset = Get-SceneStringOffset $text $tableRoot.Index $sceneIndexValue $record
             if ($entryOffset -lt $record) {
                 $end = $text.IndexOf([char]0, $entryOffset, $record - $entryOffset)
                 if ($end -ge 0) {
@@ -94,8 +99,12 @@ $reports = foreach ($file in $files) {
                     instanceIds = @(for ($i = 0; $i -lt $firstCount; $i++) {
                         [BitConverter]::ToUInt32($bytes, $maskOffset + 4 + 4 * $i)
                     })
-                    sceneStringIndices = @(for ($i = 0; $i -lt $secondCount; $i++) {
-                        [BitConverter]::ToUInt32($bytes, $secondOffset + 4 + 4 * $i)
+                    dynamicScenes = @(for ($i = 0; $i -lt $secondCount; $i++) {
+                        $index = [BitConverter]::ToUInt32($bytes, $secondOffset + 4 + 4 * $i)
+                        $target = if ($tableRoot.Success) {
+                            $sceneByOffset[(Get-SceneStringOffset $text $tableRoot.Index $index $record)]
+                        }
+                        [ordered]@{ sceneStringIndex = $index; sceneReference = $target }
                     })
                 }
             }
@@ -143,7 +152,7 @@ $reports = foreach ($file in $files) {
     }
 }
 $report = [ordered]@{
-    schemaVersion = 6
+    schemaVersion = 7
     referenceMethod = 'ASCII relative paths preceded by their exact little-endian byte length'
     geometryVerified = $false
     floatPattern = @(0, 0.1, 1000, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
