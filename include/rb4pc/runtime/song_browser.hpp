@@ -44,6 +44,8 @@ struct CatalogArtwork {
     std::optional<DifficultyArtworkBounds> difficulty_bounds;
     std::optional<DecodedArtwork> cover_frame;
     std::optional<DecodedArtwork> default_cover;
+    std::optional<DecodedArtwork> row_default;
+    std::optional<DecodedArtwork> row_focused;
 };
 
 [[nodiscard]] CatalogArtwork load_catalog_artwork(const ArchiveFileSystem& archive, std::string_view manifest);

@@ -150,12 +150,17 @@ TextureCompatibility assess_linear_ps4_texture_conversion(const TextureContainer
     if (album_frame) expected_dimension = 716;
     const bool results_icon = texture.mipmaps.size() == 1 && texture.mipmaps.front().width == 60;
     if (results_icon) expected_dimension = 60;
+    const auto& top = texture.mipmaps.front();
+    const bool catalog_tile = texture.mipmaps.size() == 1 &&
+        ((top.width == 1920 && top.height == 56) || (top.width == 396 && top.height == 192));
+    auto expected_width = catalog_tile ? static_cast<std::uint32_t>(top.width) : expected_dimension;
+    auto expected_height = catalog_tile ? static_cast<std::uint32_t>(top.height) : expected_dimension;
     std::uint32_t bits_per_pixel = 0;
     for (const auto& mip : texture.mipmaps) {
-        if (mip.width != static_cast<std::int32_t>(expected_dimension) ||
-            mip.height != static_cast<std::int32_t>(expected_dimension) || mip.flags != 1)
-            return {false, "requires a supported square mipmap chain with flag 1"};
-        const auto pixels = static_cast<std::uint64_t>(expected_dimension) * expected_dimension;
+        if (mip.width != static_cast<std::int32_t>(expected_width) ||
+            mip.height != static_cast<std::int32_t>(expected_height) || mip.flags != 1)
+            return {false, "requires supported mipmap dimensions with flag 1"};
+        const auto pixels = static_cast<std::uint64_t>(expected_width) * expected_height;
         const auto level_bpp = static_cast<std::uint32_t>(mip.data_size * 8ULL / pixels);
         if ((level_bpp != 4 && level_bpp != 8) || mip.data_size * 8ULL != pixels * level_bpp)
             return {false, "requires linear 4bpp or 8bpp mipmap payloads"};
@@ -164,7 +169,10 @@ TextureCompatibility assess_linear_ps4_texture_conversion(const TextureContainer
         if (bits_per_pixel == 0) bits_per_pixel = level_bpp;
         if (level_bpp != bits_per_pixel)
             return {false, "mipmap storage rate changes between levels"};
-        expected_dimension /= 2;
+        if (catalog_tile && level_bpp != 4)
+            return {false, "requires 4bpp for rectangular catalog artwork"};
+        expected_width /= 2;
+        expected_height /= 2;
     }
     return {true, bits_per_pixel == 4 ? "verified linear 4bpp family" : "verified linear 8bpp family"};
 }

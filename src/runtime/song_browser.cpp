@@ -112,13 +112,19 @@ CatalogArtwork load_catalog_artwork(const ArchiveFileSystem& archive, std::strin
         !texture.ends_with(".png_pc") || texture.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-.") != std::string::npos)
         throw std::runtime_error("invalid catalog layout: " + std::string(manifest));
     const auto internal_path = std::string(prefix) + texture;
-    CatalogArtwork artwork{decode_artwork_texture(archive, internal_path), pixels, bounds, {}, {}};
+    CatalogArtwork artwork{decode_artwork_texture(archive, internal_path), pixels, bounds, {}, {}, {}, {}};
     if (signature == "RB4PC-CATALOG-1") {
         const auto frame = std::string(prefix) + "song_list_albumborder_ui.png";
         const auto cover = std::string(prefix) + "album_generic_ui.png";
         if (archive.contains(frame) || archive.contains(cover)) {
             artwork.cover_frame = decode_artwork_texture(archive, frame);
             artwork.default_cover = decode_artwork_texture(archive, cover);
+        }
+        const auto normal = std::string(prefix) + "rows/row_default.png_pc";
+        const auto focused = std::string(prefix) + "rows/row_focused.png_pc";
+        if (archive.contains(normal) || archive.contains(focused)) {
+            artwork.row_default = decode_artwork_texture(archive, normal);
+            artwork.row_focused = decode_artwork_texture(archive, focused);
         }
     }
     return artwork;
@@ -173,6 +179,10 @@ void render_song_browser(SoftwareFramebuffer& framebuffer, const SongLibrary& li
         const auto color = !library.entries[index].valid ? 0xff6c2730
                          : index == selected ? 0xffd08a28 : 0xff263d52;
         fill_rect(framebuffer, {list_x, y, width, 36}, color);
+        if (library.entries[index].valid && catalog_artwork && catalog_artwork->row_default && catalog_artwork->row_focused) {
+            const auto& backing = index == selected ? *catalog_artwork->row_focused : *catalog_artwork->row_default;
+            render_artwork(framebuffer, backing, list_x, y, width, 36);
+        }
         stroke_rect(framebuffer, {list_x, y, width, 36}, 0xff88a3bd, 1);
         const auto& entry = library.entries[index];
                 const auto display = entry.title.empty() ? entry.short_name : entry.artist.empty() ? entry.title : entry.title + " - " + entry.artist;

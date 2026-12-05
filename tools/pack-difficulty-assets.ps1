@@ -25,7 +25,8 @@ $screens = [ordered]@{
     difficulty = @('difficulty.panel') + $shared
 }
 if ($FullInterface) {
-    $screens.catalog += @('song_list_albumborder_ui.png', 'album_generic_ui.png')
+    $screens.catalog += @('song_list_albumborder_ui.png', 'album_generic_ui.png',
+        'rows/row_default.png_pc', 'rows/row_focused.png_pc')
     $screens.result = $shared + @('results/result_guitar.png_pc', 'results/divider_ui.png')
     $coverDir = Join-Path $source 'covers'
     if (Test-Path -LiteralPath $coverDir -PathType Container) {
