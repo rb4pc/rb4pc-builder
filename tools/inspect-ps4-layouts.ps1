@@ -32,7 +32,7 @@ $reports = foreach ($file in $files) {
     $prefix = for ($offset = 0; $offset -lt 20 -and $offset + 4 -le $bytes.Length; $offset += 4) {
         [BitConverter]::ToUInt32($bytes, $offset)
     }
-    $symbols = foreach ($match in [regex]::Matches([Text.Encoding]::ASCII.GetString($bytes), 'Transform|UILayout|EntityHeader')) {
+    $symbols = foreach ($match in [regex]::Matches([Text.Encoding]::ASCII.GetString($bytes), 'Transform|UILayout|EntityHeader|SceneInstance')) {
         $offset = $match.Index
         if ($offset -lt 4 -or $offset + $match.Length + 8 -gt $bytes.Length -or
             [BitConverter]::ToUInt32($bytes, $offset - 4) -ne $match.Length) { continue }
@@ -124,7 +124,7 @@ $reports = foreach ($file in $files) {
     }
 }
 $report = [ordered]@{
-    schemaVersion = 4
+    schemaVersion = 5
     referenceMethod = 'ASCII relative paths preceded by their exact little-endian byte length'
     geometryVerified = $false
     floatPattern = @(0, 0.1, 1000, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
