@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory)][string]$Binaries,
     [Parameter(Mandatory)][string]$Header,
     [Parameter(Mandatory)][string]$WaveRecord,
-    [Parameter(Mandatory)][string]$OwnTexture,
+    [Parameter(Mandatory, ParameterSetName = 'LocalTexture')][string]$OwnTexture,
+    [Parameter(Mandatory, ParameterSetName = 'ArchivedTexture')][ValidatePattern('^ps4/(?:[a-zA-Z0-9_.+-]+/)*[a-zA-Z0-9_.+-]+[.]png_ps4$')][string]$TextureRecord,
     [Parameter(Mandatory)][string]$Songs,
     [Parameter(Mandatory)][ValidatePattern('^[a-z0-9_-]+$')][string]$Song,
     [switch]$DifficultyCamera,
@@ -14,7 +15,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $bin = (Resolve-Path -LiteralPath $Binaries).Path
 $sourceHeader = (Resolve-Path -LiteralPath $Header).Path
-$texture = (Resolve-Path -LiteralPath $OwnTexture).Path
+$texture = if ($OwnTexture) { (Resolve-Path -LiteralPath $OwnTexture).Path }
 $library = (Resolve-Path -LiteralPath $Songs).Path
 $familySource = if ($TextureFamilySource) { (Resolve-Path -LiteralPath $TextureFamilySource).Path }
 $root = (New-Item -ItemType Directory -Path $Output).FullName
@@ -32,6 +33,16 @@ function Invoke-Check([string]$Name, [string]$Program, [string[]]$Arguments) {
 
 Push-Location -LiteralPath $root
 try {
+    if ($TextureRecord) {
+        $texture = Join-Path $root 'accent.png_ps4'
+        Invoke-Check texture-extraction rb4pc-forge-inspector.exe @($sourceHeader, '--extract', $TextureRecord, '--destination', $texture)
+    }
+    if ($DifficultyCamera) {
+        $layoutPath = Join-Path $root 'difficulty.layout_ps4'
+        $scenePath = Join-Path $root 'difficulty.scene_ps4'
+        Invoke-Check difficulty-layout rb4pc-forge-inspector.exe @($sourceHeader, '--extract', 'ps4/ui/difficulty/difficulty.layout_ps4', '--destination', $layoutPath)
+        Invoke-Check difficulty-scene rb4pc-forge-inspector.exe @($sourceHeader, '--extract', 'ps4/ui/difficulty/difficulty.scene_ps4', '--destination', $scenePath)
+    }
     Invoke-Check texture-conversion rb4pc-texture-probe.exe @('--convert-pc', $texture, (Join-Path $converted 'accent.png_pc'))
     $pcTexture = Join-Path $converted 'accent.png_pc'
     Invoke-Check texture-mipmaps rb4pc-texture-probe.exe @($texture, $pcTexture)
@@ -69,9 +80,26 @@ try {
     Invoke-Check wave-conversion rb4pc-forge-inspector.exe @($sourceHeader, '--convert-riff', $WaveRecord, '--destination', (Join-Path $converted 'preview.wav'))
     Copy-Item -LiteralPath (Join-Path $converted 'accent.png_pc'), (Join-Path $converted 'preview.wav') -Destination $assets
     [IO.File]::WriteAllText((Join-Path $assets 'catalog.panel'), "RB4PC-CATALOG-1 accent.png_pc 112" + [char]10, $utf8)
-    [IO.File]::WriteAllText((Join-Path $assets 'difficulty.panel'), "RB4PC-CATALOG-1 accent.png_pc 96" + [char]10, $utf8)
+    $difficultyPanel = Join-Path $assets 'difficulty.panel'
+    if ($DifficultyCamera) {
+        & (Join-Path $PSScriptRoot 'convert-difficulty-panel.ps1') -Layout $layoutPath -TagOffset 1530 -TextureName 'accent.png_pc' -Output $difficultyPanel
+    } else {
+        [IO.File]::WriteAllText($difficultyPanel, "RB4PC-CATALOG-1 accent.png_pc 96" + [char]10, $utf8)
+    }
     Invoke-Check pack RB4PCBuilder.exe @($assets, '--build-pc-archive', $root, 'catalog')
-    Invoke-Check repack RB4PCBuilder.exe @($assets, '--build-pc-archive', $duplicate, 'catalog')
+    $rebuiltAssets = (New-Item -ItemType Directory -Path (Join-Path $root 'rebuilt-assets')).FullName
+    $rebuiltMedia = (New-Item -ItemType Directory -Path (Join-Path $root 'rebuilt-conversion')).FullName
+    Invoke-Check texture-rebuild rb4pc-texture-probe.exe @('--convert-pc', $texture, (Join-Path $rebuiltMedia 'accent.png_pc'))
+    Invoke-Check wave-rebuild rb4pc-forge-inspector.exe @($sourceHeader, '--convert-riff', $WaveRecord, '--destination', (Join-Path $rebuiltMedia 'preview.wav'))
+    Copy-Item -LiteralPath (Join-Path $rebuiltMedia 'accent.png_pc'), (Join-Path $rebuiltMedia 'preview.wav') -Destination $rebuiltAssets
+    Copy-Item -LiteralPath (Join-Path $assets 'catalog.panel') -Destination $rebuiltAssets
+    $rebuiltPanel = Join-Path $rebuiltAssets 'difficulty.panel'
+    if ($DifficultyCamera) {
+        & (Join-Path $PSScriptRoot 'convert-difficulty-panel.ps1') -Layout $layoutPath -TagOffset 1530 -TextureName 'accent.png_pc' -Output $rebuiltPanel
+    } else {
+        Copy-Item -LiteralPath $difficultyPanel -Destination $rebuiltPanel
+    }
+    Invoke-Check repack RB4PCBuilder.exe @($rebuiltAssets, '--build-pc-archive', $duplicate, 'catalog')
     foreach ($name in 'catalog_pc.hdr', 'catalog_pc_0.ark') {
         if ((Get-FileHash (Join-Path $root $name)).Hash -ne (Get-FileHash (Join-Path $duplicate $name)).Hash) {
             throw "Repacking changed $name"
@@ -89,19 +117,24 @@ try {
     if (!(Select-String -LiteralPath (Join-Path $root 'catalog-flow.log') -SimpleMatch 'Catalog mounted and rendered artwork before and after Quickplay' -Quiet)) {
         throw 'The launcher did not return to the mounted catalog after Quickplay'
     }
-    $missingAssets = (New-Item -ItemType Directory -Path (Join-Path $root missing-assets)).FullName
-    $missingArchive = (New-Item -ItemType Directory -Path (Join-Path $root missing-archive)).FullName
-    [IO.File]::WriteAllText((Join-Path $missingAssets 'catalog.panel'), "RB4PC-CATALOG-1 missing.png_pc 112" + [char]10, $utf8)
-    Invoke-Check missing-dependency-pack RB4PCBuilder.exe @($missingAssets, '--build-pc-archive', $missingArchive, 'catalog')
-    $missingLog = Join-Path $root 'missing-dependency.log'
-    Push-Location -LiteralPath $missingArchive
-    try {
-        & (Join-Path $bin 'rb4pc-launcher.exe') @selected --probe-catalog-artwork *> $missingLog
-        if ($LASTEXITCODE -eq 0 -or !(Select-String -LiteralPath $missingLog -SimpleMatch 'pc/songs_download/catalog/missing.png_pc' -Quiet)) {
-            throw 'The loader did not identify the missing catalog dependency'
+    foreach ($panel in 'catalog', 'difficulty') {
+        $missingAssets = (New-Item -ItemType Directory -Path (Join-Path $root "missing-$panel-assets")).FullName
+        $missingArchive = (New-Item -ItemType Directory -Path (Join-Path $root "missing-$panel-archive")).FullName
+        Copy-Item -LiteralPath (Join-Path $assets 'accent.png_pc'), (Join-Path $assets 'catalog.panel'), $difficultyPanel -Destination $missingAssets
+        $missingTexture = "missing-$panel.png_pc"
+        [IO.File]::WriteAllText((Join-Path $missingAssets "$panel.panel"),
+            "RB4PC-CATALOG-1 $missingTexture 96" + [char]10, $utf8)
+        Invoke-Check "missing-$panel-pack" RB4PCBuilder.exe @($missingAssets, '--build-pc-archive', $missingArchive, 'catalog')
+        $missingLog = Join-Path $root "missing-$panel-dependency.log"
+        Push-Location -LiteralPath $missingArchive
+        try {
+            & (Join-Path $bin 'rb4pc-launcher.exe') @selected --probe-catalog-artwork *> $missingLog
+            if ($LASTEXITCODE -eq 0 -or !(Select-String -LiteralPath $missingLog -SimpleMatch "$prefix/$missingTexture" -Quiet)) {
+                throw "The loader did not identify the missing $panel dependency"
+            }
+        } finally {
+            Pop-Location
         }
-    } finally {
-        Pop-Location
     }
     $replayDir = (New-Item -ItemType Directory -Path (Join-Path $root "replays/$Song")).FullName
     $quickplay = Join-Path $replayDir quickplay.replay
@@ -119,10 +152,6 @@ try {
     }
     Invoke-Check practice-replay-audio rb4pc-launcher.exe ($selected + @('--probe-replay-audio', $practice))
     if ($DifficultyCamera) {
-        $layoutPath = Join-Path $root 'difficulty.layout_ps4'
-        $scenePath = Join-Path $root 'difficulty.scene_ps4'
-        Invoke-Check difficulty-layout rb4pc-forge-inspector.exe @($sourceHeader, '--extract', 'ps4/ui/difficulty/difficulty.layout_ps4', '--destination', $layoutPath)
-        Invoke-Check difficulty-scene rb4pc-forge-inspector.exe @($sourceHeader, '--extract', 'ps4/ui/difficulty/difficulty.scene_ps4', '--destination', $scenePath)
         $cameraRoot = Join-Path $root 'difficulty-camera'
         # Offsets belong to the verified PS4 difficulty records. The probe checks their structure.
         & (Join-Path $PSScriptRoot 'test-difficulty-layout-fields.ps1') -Layout $layoutPath -TagOffset 1530 `

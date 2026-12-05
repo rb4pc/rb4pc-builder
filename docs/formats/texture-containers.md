@@ -303,3 +303,11 @@ family. Its 512656 bytes match the BC3 block count. An independent
 DDS decode matched the PS4 and PC RGBA pixels, including transparent
 pixels. The converted container was mounted by the launcher from
 the PC catalog HDR/ARK.
+
+The standalone texture input in the catalog regression can be
+replaced with `-TextureRecord` to extract the PS4 artwork from
+the supplied HDR/ARK. The difficulty camera mode also extracts
+and converts the difficulty layout before packing. Both archive
+builds convert their texture and wave inputs independently and
+must match byte for byte. Missing catalog and difficulty textures
+are tested separately and must report the respective archive path.
