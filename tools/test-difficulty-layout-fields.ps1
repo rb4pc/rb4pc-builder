@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory)][string]$Layout,
     [Parameter(Mandatory)][int]$TagOffset,
+    [switch]$ProjectionRect,
     [string]$Scene,
     [int]$SceneTupleOffset,
     [Parameter(Mandatory)][string]$Texture,
@@ -20,16 +21,21 @@ $root = (New-Item -ItemType Directory -Path $Output).FullName
 $original = [IO.File]::ReadAllBytes($inputPath)
 $sourceHash = (Get-FileHash -LiteralPath $inputPath).Hash
 $utf8 = [Text.UTF8Encoding]::new($false)
-if ($TagOffset -lt 36 -or $TagOffset -gt $original.Length - 12 -or
+if ($TagOffset -lt 36 -or $TagOffset -gt $original.Length - 28 -or
     [BitConverter]::ToUInt32($original, $TagOffset) -ne 3611575049 -or
     [BitConverter]::ToUInt32($original, $TagOffset - 4) -ne 1 -or
     [BitConverter]::ToUInt32($original, $TagOffset - 16) -ne [uint32]::MaxValue -or
     [BitConverter]::ToUInt32($original, $TagOffset - 12) -ne [uint32]::MaxValue) {
     throw 'The supplied tag is not preceded by the expected four-float record'
 }
-$offset = $TagOffset - 36
+if ($ProjectionRect -and $Scene) { throw 'Choose either the projection rectangle or the camera fields' }
+$offset = if ($ProjectionRect) { $TagOffset + 12 } else { $TagOffset - 36 }
+$increment = if ($ProjectionRect) { 0.125 } else { 16 }
 $baseline = @(0..3 | ForEach-Object { [BitConverter]::ToSingle($original, $offset + $_ * 4) })
 if ($baseline | Where-Object { ![single]::IsFinite($_) }) { throw 'Nonfinite baseline field' }
+if ($ProjectionRect -and ($baseline -join ' ') -cne '0 0 1 1') {
+    throw 'The difficulty projection rectangle does not match the expected neutral values'
+}
 
 $cameraEvidence = $null
 if ($Scene) {
@@ -85,7 +91,7 @@ try {
         $changed = $null
         if ($field -ge 0) {
             $changed = $offset + 4 * $field
-            $replacement = [BitConverter]::GetBytes([single]($baseline[$field] + 16))
+            $replacement = [BitConverter]::GetBytes([single]($baseline[$field] + $increment))
             [Array]::Copy($replacement, 0, $copy, $changed, 4)
         }
         $copyPath = Join-Path $directory 'difficulty.layout_ps4'
@@ -107,7 +113,17 @@ try {
                 $target - (1.1 * $distance + $near) * $forward[$_]
             })
         }
-        if ($cameraEvidence) {
+        if ($ProjectionRect) {
+            $normalized = @(0..3 | ForEach-Object { [BitConverter]::ToSingle($saved, $offset + 4 * $_) })
+            $projected = @(
+                [int]($rect[0] + $normalized[0] * $rect[2])
+                [int]($rect[1] + $normalized[1] * $rect[3])
+                [int]($rect[2] * $normalized[2])
+                [int]($rect[3] * $normalized[3])
+            )
+            $expected = [int[]]$rect.Clone()
+            if ($field -ge 0) { $expected[$field] += 12 }
+        } elseif ($cameraEvidence) {
             # Project a fixed world-space widget centered on the baseline target.
             $translation = @(0..2 | ForEach-Object { $referenceOrigin[$_] - $cameraOrigin[$_] })
             $projectedX = 0.0
@@ -158,7 +174,7 @@ try {
         [ordered]@{ case = $job.Name; changedFloatOffset = $job.Offset; changedBytes = $job.ChangedBytes; renderedBounds = $job.Expected; modeledCameraOrigin = $job.CameraOrigin }
     }
     if ((Get-FileHash -LiteralPath $inputPath).Hash -ne $sourceHash) { throw 'Source layout changed' }
-    $result = [ordered]@{ originalSha256 = $sourceHash; nativeSemanticsVerified = $false; tagOffset = $TagOffset; cameraEvidence = $cameraEvidence; cases = @($report) }
+    $result = [ordered]@{ originalSha256 = $sourceHash; nativeSemanticsVerified = $false; tagOffset = $TagOffset; projectionRect = [bool]$ProjectionRect; increment = $increment; cameraEvidence = $cameraEvidence; cases = @($report) }
     $path = Join-Path $root 'report.json'
     [IO.File]::WriteAllText($path, ($result | ConvertTo-Json -Depth 6) + [Environment]::NewLine, $utf8)
     if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw 'Report is missing' }
