@@ -112,7 +112,16 @@ CatalogArtwork load_catalog_artwork(const ArchiveFileSystem& archive, std::strin
         !texture.ends_with(".png_pc") || texture.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-.") != std::string::npos)
         throw std::runtime_error("invalid catalog layout: " + std::string(manifest));
     const auto internal_path = std::string(prefix) + texture;
-    return {decode_artwork_texture(archive, internal_path), pixels, bounds};
+    CatalogArtwork artwork{decode_artwork_texture(archive, internal_path), pixels, bounds, {}, {}};
+    if (signature == "RB4PC-CATALOG-1") {
+        const auto frame = std::string(prefix) + "song_list_albumborder_ui.png";
+        const auto cover = std::string(prefix) + "album_generic_ui.png";
+        if (archive.contains(frame) || archive.contains(cover)) {
+            artwork.cover_frame = decode_artwork_texture(archive, frame);
+            artwork.default_cover = decode_artwork_texture(archive, cover);
+        }
+    }
+    return artwork;
 }
 
 void render_song_browser(SoftwareFramebuffer& framebuffer, const SongLibrary& library,
@@ -128,20 +137,27 @@ void render_song_browser(SoftwareFramebuffer& framebuffer, const SongLibrary& li
         render_text(framebuffer, "SEARCH " + browser.query(), 440, 30, 0xffa9b8c7, 2);
     const auto selected = browser.empty() ? library.entries.size() : browser.selected_library_index();
     auto list_x = 80U;
-    if (!browser.empty() && browser.selected().files.artwork && framebuffer.width() >= 360) {
-        try {
-            const auto artwork = decode_artwork_texture(*browser.selected().files.artwork);
-            render_artwork(framebuffer, artwork, 24, 80, 128, 128);
-            stroke_rect(framebuffer, {24, 80, 128, 128}, 0xff88a3bd, 2);
-            list_x = 176;
-        } catch (const std::exception&) {
+    if (framebuffer.width() >= 360) {
+        std::optional<DecodedArtwork> local_cover;
+        if (!browser.empty() && browser.selected().files.artwork) {
+            try {
+                local_cover = decode_artwork_texture(*browser.selected().files.artwork);
+            } catch (const std::exception&) {
+            }
         }
-    }
-    if (list_x == 80 && catalog_artwork && framebuffer.width() >= 360) {
-        const auto size = catalog_artwork->size;
-        render_artwork(framebuffer, archived_cover ? *archived_cover : catalog_artwork->texture, 24, 80, size, size);
-        stroke_rect(framebuffer, {24, 80, size, size}, 0xff88a3bd, 2);
-        list_x = size + 48;
+        const auto* cover = local_cover ? &*local_cover : archived_cover;
+        const auto size = local_cover && (!catalog_artwork || !catalog_artwork->cover_frame)
+            ? 128U : catalog_artwork ? catalog_artwork->size : 128U;
+        if (!cover && catalog_artwork)
+            cover = catalog_artwork->default_cover ? &*catalog_artwork->default_cover : &catalog_artwork->texture;
+        if (cover) {
+            render_artwork(framebuffer, *cover, 24, 80, size, size);
+            if (catalog_artwork && catalog_artwork->cover_frame)
+                render_artwork(framebuffer, *catalog_artwork->cover_frame, 24, 80, size, size);
+            else
+                stroke_rect(framebuffer, {24, 80, size, size}, 0xff88a3bd, 2);
+            list_x = size + 48;
+        }
     }
     const auto available_width = framebuffer.width() > list_x ? framebuffer.width() - list_x : 0U;
     const auto width = available_width > 80 ? available_width - 80 : available_width;
