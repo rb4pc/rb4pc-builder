@@ -239,6 +239,14 @@ and the pair at `0x90` to two IEEE-754 values of `1.0`.
 The registration also declares `draw_order` at `0x80` and
 `masked_by_scenes` at `0x98`.
 
+The native projection routine at image address `0x4365f0` reads all
+four fields and returns the rectangle as
+`(0.5 - width/2 + x*aspectCorrection, 0.5 - height/2 + y, width, height)`.
+The correction is the ratio of the target aspect to the supplied
+aspect. With matching aspects it is 1. The RB4PC rectangle probe uses
+that matching-aspect case, so changing width or height preserves the
+panel center when the offsets stay fixed.
+
 In extracted layout records, the draw-order candidate is at tag +4.
 The projection candidate occupies tag +12 through tag +27. The
 difficulty record contains four default floats there, while the

@@ -115,14 +115,18 @@ try {
         }
         if ($ProjectionRect) {
             $normalized = @(0..3 | ForEach-Object { [BitConverter]::ToSingle($saved, $offset + 4 * $_) })
+            # Equal source and target aspect ratios make the horizontal correction 1.
             $projected = @(
-                [int]($rect[0] + $normalized[0] * $rect[2])
-                [int]($rect[1] + $normalized[1] * $rect[3])
+                [int]($rect[0] + ($normalized[0] + 0.5 - 0.5 * $normalized[2]) * $rect[2])
+                [int]($rect[1] + ($normalized[1] + 0.5 - 0.5 * $normalized[3]) * $rect[3])
                 [int]($rect[2] * $normalized[2])
                 [int]($rect[3] * $normalized[3])
             )
             $expected = [int[]]$rect.Clone()
-            if ($field -ge 0) { $expected[$field] += 12 }
+            if ($field -ge 0) {
+                $expected[$field] += 12
+                if ($field -ge 2) { $expected[$field - 2] -= 6 }
+            }
         } elseif ($cameraEvidence) {
             # Project a fixed world-space widget centered on the baseline target.
             $translation = @(0..2 | ForEach-Object { $referenceOrigin[$_] - $cameraOrigin[$_] })
