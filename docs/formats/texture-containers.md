@@ -317,3 +317,18 @@ For the 512×512 family, supply `-TextureFamilyMipLevels 8` with
 levels of each archived texture and rejects an additional index.
 The 12-texture local corpus produced 96 framebuffer checksums
 matching an independent DDS decode of the source BC3 blocks.
+
+The packed scene reader creates components through their registered
+factory and dispatches virtual slot `0x68` at `0x106ccf`. For
+`SceneInstance` this reaches `0x107300`, which calls the property
+iterator at `0x108590`. The generic property reader at `0x112ca0`
+recurses into the two projection structs. Their four scalar members
+are registered with type 0, whose handler at `0x112f0d` reads and
+copies a 32-bit value and advances the cursor by four bytes.
+
+An isolated test of the native scalar instructions used the two
+extracted Entity buffers, with the cursor initialized at each
+projection tuple. It copied the four values bit-for-bit into object
+offsets `0x88`, `0x8c`, `0x90` and `0x94`. This includes the
+title overshell vertical offset of -0.19. The isolated test does not
+reproduce the dispatcher's preceding cursor traversal.
