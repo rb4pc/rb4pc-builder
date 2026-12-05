@@ -13,7 +13,7 @@ $scenePaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordin
 if ($SceneIndex) {
     foreach ($path in Get-Content -LiteralPath $SceneIndex) { [void]$scenePaths.Add($path.Trim()) }
 }
-$scenePattern = [regex]::new('(?<=\x00)ui/(?:[A-Za-z0-9_ .-]+/)+[A-Za-z0-9_ .-]+[.]scene(?=\x00)')
+$scenePattern = [regex]::new('(?<=\x00)(?:[A-Za-z0-9_ .-]+/)+[A-Za-z0-9_ .-]+[.]scene(?=\x00)')
 $rootMarker = [regex]::new('(?<=\x00)root\x00(?=StateGraphDriver\x00|RBBrutalMode\x00)')
 $floatPattern = [Text.Encoding]::Latin1.GetString([byte[]](0,0,0,0,205,204,204,61,0,0,122,68,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0))
 if (!$files.Count) { throw 'No PS4 layout files found' }
@@ -67,18 +67,26 @@ $reports = foreach ($file in $files) {
         if (@($parameters | Where-Object { ![single]::IsFinite($_) }).Count) { continue }
         $sceneIndexValue = [BitConverter]::ToUInt32($bytes, $record - 4)
         $sceneReference = $null
+        $sceneString = $null
         if ($tableRoot.Success -and $tableRoot.Index -lt $record -and $sceneIndexValue -lt $record - $tableRoot.Index) {
             $entryOffset = $tableRoot.Index
             for ($entry = 0; $entry -lt $sceneIndexValue -and $entryOffset -lt $record; $entry++) {
                 $terminator = $text.IndexOf([char]0, $entryOffset, $record - $entryOffset)
                 $entryOffset = if ($terminator -ge 0) { $terminator + 1 } else { $record }
             }
-            if ($entryOffset -lt $record) { $sceneReference = $sceneByOffset[$entryOffset] }
+            if ($entryOffset -lt $record) {
+                $end = $text.IndexOf([char]0, $entryOffset, $record - $entryOffset)
+                if ($end -ge 0) {
+                    $sceneString = $text.Substring($entryOffset, $end - $entryOffset)
+                    $sceneReference = $sceneByOffset[$entryOffset]
+                }
+            }
         }
         [ordered]@{
             tagOffset = $record + 4
             valueOffset = $record - 32
             sceneStringIndex = $sceneIndexValue
+            sceneString = $sceneString
             sceneReference = $sceneReference
             rawFloatValues = $parameters
             followingWords = @([BitConverter]::ToUInt32($bytes, $record + 8), [BitConverter]::ToUInt32($bytes, $record + 12))
@@ -112,7 +120,7 @@ $reports = foreach ($file in $files) {
     }
 }
 $report = [ordered]@{
-    schemaVersion = 2
+    schemaVersion = 3
     referenceMethod = 'ASCII relative paths preceded by their exact little-endian byte length'
     geometryVerified = $false
     floatPattern = @(0, 0.1, 1000, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
