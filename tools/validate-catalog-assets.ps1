@@ -8,6 +8,7 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[a-z0-9_-]+$')][string]$Song,
     [switch]$DifficultyCamera,
     [string]$TextureFamilySource,
+    [ValidateSet(1, 8)][int]$TextureFamilyMipLevels = 1,
     [Parameter(Mandatory)][string]$Output
 )
 
@@ -64,18 +65,29 @@ try {
         $familyHeader = Join-Path $root 'singlemip_pc.hdr'
         $rendered = foreach ($entry in $verified.entries) {
             $path = 'pc/songs_download/singlemip/' + $entry.destination
+            $lastLevel = $TextureFamilyMipLevels - 1
+            $firstDimension = if ($TextureFamilyMipLevels -eq 8) { 512 } else { 256 }
             $renderLog = Join-Path $root 'texture-family-last-render.log'
-            & (Join-Path $bin 'rb4pc-runtime-probe.exe') $familyHeader --render-texture $path *> $renderLog
-            $renderExit = $LASTEXITCODE
-            $lines = @(Get-Content -LiteralPath $renderLog | ForEach-Object { $_.Trim() })
-            $checksum = @($lines | Select-String '^Framebuffer checksum: [1-9][0-9]*$')
-            if ($renderExit -ne 0 -or $lines -cnotcontains 'Texture rendered: 256x256' -or $checksum.Count -ne 1) {
-                throw "Could not verify the rendered family texture: $path. Inspect $renderLog."
+            foreach ($level in 0..$lastLevel) {
+                $dimension = $firstDimension -shr $level
+                & (Join-Path $bin 'rb4pc-runtime-probe.exe') $familyHeader --render-texture $path $level *> $renderLog
+                $renderExit = $LASTEXITCODE
+                $lines = @(Get-Content -LiteralPath $renderLog | ForEach-Object { $_.Trim() })
+                $checksum = @($lines | Select-String '^Framebuffer checksum: \d+$')
+                if ($renderExit -ne 0 -or $lines -cnotcontains "Texture rendered: ${dimension}x$dimension" -or $checksum.Count -ne 1) {
+                    throw "Could not verify $path at mipmap $level. Inspect $renderLog."
+                }
+                "$path | mipmap $level | $($checksum[0].Line)"
             }
-            "$path | $($checksum[0].Line)"
+            if ($TextureFamilyMipLevels -eq 8) {
+                & (Join-Path $bin 'rb4pc-runtime-probe.exe') $familyHeader --render-texture $path $TextureFamilyMipLevels *> $renderLog
+                if ($LASTEXITCODE -eq 0 -or !(Select-String -LiteralPath $renderLog -SimpleMatch 'artwork mipmap index is out of range' -Quiet)) {
+                    throw "Unexpected additional mipmap in $path. Inspect $renderLog."
+                }
+            }
         }
         [IO.File]::WriteAllLines((Join-Path $root 'texture-family-render.log'), @($rendered), $utf8)
-        Write-Output "family-render passed for $familyCount textures"
+        Write-Output "family-render passed for $familyCount textures and $($rendered.Count) mipmaps"
     }
     Invoke-Check wave-conversion rb4pc-forge-inspector.exe @($sourceHeader, '--convert-riff', $WaveRecord, '--destination', (Join-Path $converted 'preview.wav'))
     Copy-Item -LiteralPath (Join-Path $converted 'accent.png_pc'), (Join-Path $converted 'preview.wav') -Destination $assets

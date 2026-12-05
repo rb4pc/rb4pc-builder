@@ -311,3 +311,9 @@ and converts the difficulty layout before packing. Both archive
 builds convert their texture and wave inputs independently and
 must match byte for byte. Missing catalog and difficulty textures
 are tested separately and must report the respective archive path.
+
+For the 512×512 family, supply `-TextureFamilyMipLevels 8` with
+`-TextureFamilySource`. The joint regression renders all eight
+levels of each archived texture and rejects an additional index.
+The 12-texture local corpus produced 96 framebuffer checksums
+matching an independent DDS decode of the source BC3 blocks.
