@@ -8,6 +8,14 @@
 #include <sstream>
 #include <stdexcept>
 
+#include <memory>
+
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
+#define STBI_NO_STDIO
+#define STBI_MAX_DIMENSIONS 4096
+#include <stb_image.h>
+
 namespace rb4pc::runtime {
 namespace {
 struct Color {
@@ -127,6 +135,27 @@ std::uint32_t composite_artwork_pixel(std::uint32_t source, std::uint32_t destin
     return result;
 }
 
+DecodedArtwork decode_png_artwork(const std::vector<std::byte>& bytes, std::string_view path) {
+    const auto* image = reinterpret_cast<const stbi_uc*>(bytes.data());
+    const auto length = static_cast<int>(bytes.size());
+    int width = 0, height = 0, channels = 0;
+    if (!stbi_info_from_memory(image, length, &width, &height, &channels) ||
+        width <= 0 || height <= 0 || width > 4096 || height > 4096)
+        throw std::runtime_error("invalid PNG artwork dimensions: " + std::string(path));
+    const auto rgba = std::unique_ptr<stbi_uc, decltype(&stbi_image_free)>(
+        stbi_load_from_memory(image, length, &width, &height, &channels, STBI_rgb_alpha), stbi_image_free);
+    if (!rgba) throw std::runtime_error("could not decode PNG artwork: " + std::string(path));
+    DecodedArtwork output{static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height), {}};
+    output.pixels.resize(static_cast<std::size_t>(width) * height);
+    for (std::size_t i = 0; i < output.pixels.size(); ++i) {
+        const auto* pixel = rgba.get() + i * 4;
+        output.pixels[i] = static_cast<std::uint32_t>(pixel[3]) << 24U |
+                           static_cast<std::uint32_t>(pixel[0]) << 16U |
+                           static_cast<std::uint32_t>(pixel[1]) << 8U | pixel[2];
+    }
+    return output;
+}
+
 DecodedArtwork decode_artwork(std::istream& input, std::size_t mip_level) {
     const auto texture = inspector::inspect_texture_container(input);
     if (texture.magic != 6 || texture.platform_version != 9 || texture.marker != 6 ||
@@ -175,6 +204,10 @@ DecodedArtwork decode_artwork_texture(const ArchiveFileSystem& archive, std::str
     if (!size || *size > 64 * 1024 * 1024)
         throw std::runtime_error("missing or oversized artwork texture: " + std::string(internal_path));
     const auto bytes = archive.read(internal_path, 0, static_cast<std::size_t>(*size));
+    if (internal_path.ends_with(".png")) {
+        if (mip_level != 0) throw std::runtime_error("artwork mipmap index is out of range");
+        return decode_png_artwork(bytes, internal_path);
+    }
     std::istringstream input(std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size()), std::ios::binary);
     return decode_artwork(input, mip_level);
 }

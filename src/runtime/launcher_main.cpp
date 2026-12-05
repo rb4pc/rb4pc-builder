@@ -54,9 +54,19 @@ enum class MenuPage { catalog, difficulty, result };
 
 using DifficultyRecords = std::array<std::optional<LocalRecord>, difficulties.size()>;
 
+struct DifficultyHeaderArtwork {
+    DecodedArtwork background;
+    DecodedArtwork strip;
+};
+
 void render_difficulty(SoftwareFramebuffer& framebuffer, std::string_view song, std::size_t selected,
-                       const DifficultyRecords& records, std::size_t queued, FiveFretInstrument instrument, bool can_switch, const std::array<bool, 4>& available) {
+                       const DifficultyRecords& records, std::size_t queued, FiveFretInstrument instrument, bool can_switch, const std::array<bool, 4>& available,
+                       const DifficultyHeaderArtwork* header = nullptr) {
     framebuffer.clear(0xff0e1219);
+    if (header) {
+        render_artwork(framebuffer, header->background, 0, 38, 1280, 116);
+        render_artwork(framebuffer, header->strip, 0, 38, 1280, 32);
+    }
     render_text(framebuffer, "SELECT DIFFICULTY", 80, 64, text_color, 4);
     render_text(framebuffer, song, 80, 124, text_color, 2);
     render_text(framebuffer, std::string(instrument_label(instrument)) + (can_switch ? "  (I TO SWITCH)" : ""),
@@ -3161,12 +3171,19 @@ int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords
     SoftwareFramebuffer framebuffer(1280, 720);
     std::optional<CatalogArtwork> catalog_artwork;
     const auto catalog_header = profile_file("catalog_pc.hdr");
+    std::optional<DifficultyHeaderArtwork> difficulty_header;
     std::optional<CatalogArtwork> difficulty_artwork;
     if (std::filesystem::exists(catalog_header)) {
         const auto archive = ArchiveFileSystem::mount(catalog_header);
         catalog_artwork = load_catalog_artwork(archive, "pc/songs_download/catalog/catalog.panel");
         constexpr std::string_view difficulty_panel = "pc/songs_download/catalog/difficulty.panel";
         if (archive.contains(difficulty_panel)) difficulty_artwork = load_catalog_artwork(archive, difficulty_panel);
+        constexpr std::string_view header_background = "pc/songs_download/catalog/header_background_ui.png";
+        constexpr std::string_view header_strip = "pc/songs_download/catalog/gold_bar_top_ui.png";
+        if (archive.contains(header_background) || archive.contains(header_strip)) {
+            difficulty_header = DifficultyHeaderArtwork{
+                decode_artwork_texture(archive, header_background), decode_artwork_texture(archive, header_strip)};
+        }
     }
     if (probe_artwork && (!catalog_artwork || browser.empty() || browser.selected().files.artwork))
         throw std::runtime_error("Catalog probe requires an archive and a song without cover art");
@@ -3298,7 +3315,8 @@ int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords
                 render_song_browser(framebuffer, library, browser, controller.has_value() || window_backend_available(),
                                     catalog_artwork ? &*catalog_artwork : nullptr);
             else if (page == MenuPage::difficulty)
-                render_difficulty(framebuffer, browser.selected().short_name, difficulty_index, difficulty_records, queue.size(), instrument, available_instruments.size() > 1, available_difficulties());
+                render_difficulty(framebuffer, browser.selected().short_name, difficulty_index, difficulty_records, queue.size(), instrument, available_instruments.size() > 1, available_difficulties(),
+                                  difficulty_header ? &*difficulty_header : nullptr);
             else
                 render_result(framebuffer, browser.selected().short_name, difficulties[difficulty_index], result, new_record);
             if (page == MenuPage::difficulty && difficulty_artwork) {
@@ -3337,6 +3355,11 @@ int run_catalog(const SongLibrary& library, AppConfig config, const LocalRecords
                     artwork_step = 1;
                     window.post_key(13);
                 } else if (page == MenuPage::difficulty && artwork_step == 1) {
+                    if (difficulty_header) {
+                        const auto pixel = framebuffer.pixels().at(60 * framebuffer.width() + 640);
+                        if (pixel == 0xff0e1219) throw std::runtime_error("Mounted difficulty header did not render");
+                        std::cout << "Difficulty mounted and rendered header artwork, sample pixel " << pixel << '\n';
+                    }
                     if (difficulty_artwork) std::cout << "Difficulty mounted and rendered artwork\n";
                     artwork_step = 2;
                     if (!available_difficulties()[difficulty_index])
