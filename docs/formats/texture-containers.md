@@ -214,6 +214,14 @@ region. The existing square catalog descriptor remains accepted.
 `tools/test-difficulty-layout-fields.ps1` takes a local PS4 layout and a
 tag offset logged by `tools/inspect-ps4-layouts.ps1`. It produces a control
 and four binary copies, each with one altered little-endian float.
-It applies the four deltas to an authored RB4PC panel, packs the panel
-and checks its bounds from the rendered framebuffer. This projection
-is an explicit experiment. Native field semantics remain unresolved.
+With the matching difficulty scene, it validates the modeled camera
+origin against the scene and projects an RB4PC test panel. It packs
+the panel and checks the bounds from the rendered framebuffer. The
+RB4PC test supplies the panel and focal length. How the console loader
+applies these fields remains unresolved.
+
+Run `tools/validate-catalog-assets.ps1` with `-DifficultyCamera` against
+the verified PS4 difficulty record revision to check the camera
+variants alongside mipmap payload identity, PC archive rendering,
+audio, Quickplay, Practice and replay. This mode extracts the matching
+layout and scene directly from the supplied HDR/ARK using the inspector.

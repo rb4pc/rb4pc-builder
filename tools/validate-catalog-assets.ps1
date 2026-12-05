@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory)][string]$OwnTexture,
     [Parameter(Mandatory)][string]$Songs,
     [Parameter(Mandatory)][ValidatePattern('^[a-z0-9_-]+$')][string]$Song,
+    [switch]$DifficultyCamera,
     [Parameter(Mandatory)][string]$Output
 )
 
@@ -30,6 +31,11 @@ function Invoke-Check([string]$Name, [string]$Program, [string[]]$Arguments) {
 Push-Location -LiteralPath $root
 try {
     Invoke-Check texture-conversion rb4pc-texture-probe.exe @('--convert-pc', $texture, (Join-Path $converted 'accent.png_pc'))
+    $pcTexture = Join-Path $converted 'accent.png_pc'
+    Invoke-Check texture-mipmaps rb4pc-texture-probe.exe @($texture, $pcTexture)
+    if (!(Select-String -LiteralPath (Join-Path $root 'texture-mipmaps.log') -SimpleMatch 'Payload compatible: yes' -Quiet)) {
+        throw 'Converted texture mipmaps differ from the source'
+    }
     Invoke-Check wave-conversion rb4pc-forge-inspector.exe @($sourceHeader, '--convert-riff', $WaveRecord, '--destination', (Join-Path $converted 'preview.wav'))
     Copy-Item -LiteralPath (Join-Path $converted 'accent.png_pc'), (Join-Path $converted 'preview.wav') -Destination $assets
     [IO.File]::WriteAllText((Join-Path $assets 'catalog.panel'), "RB4PC-CATALOG-1 accent.png_pc 112" + [char]10, $utf8)
@@ -82,6 +88,21 @@ try {
         throw 'Practice recorded no clean sequence of notes'
     }
     Invoke-Check practice-replay-audio rb4pc-launcher.exe ($selected + @('--probe-replay-audio', $practice))
+    if ($DifficultyCamera) {
+        $layoutPath = Join-Path $root 'difficulty.layout_ps4'
+        $scenePath = Join-Path $root 'difficulty.scene_ps4'
+        Invoke-Check difficulty-layout rb4pc-forge-inspector.exe @($sourceHeader, '--extract', 'ps4/ui/difficulty/difficulty.layout_ps4', '--destination', $layoutPath)
+        Invoke-Check difficulty-scene rb4pc-forge-inspector.exe @($sourceHeader, '--extract', 'ps4/ui/difficulty/difficulty.scene_ps4', '--destination', $scenePath)
+        $cameraRoot = Join-Path $root 'difficulty-camera'
+        # Offsets belong to the verified PS4 difficulty records. The probe checks their structure.
+        & (Join-Path $PSScriptRoot 'test-difficulty-layout-fields.ps1') -Layout $layoutPath -TagOffset 1530 `
+            -Scene $scenePath -SceneTupleOffset 3724 -Texture $pcTexture -Songs $library -Song $Song -Binaries $bin -Output $cameraRoot
+        $cameraReport = Get-Content -LiteralPath (Join-Path $cameraRoot 'report.json') -Raw | ConvertFrom-Json
+        $bounds = @($cameraReport.cases | ForEach-Object { $_.renderedBounds -join ' ' })
+        if (($bounds -join '|') -cne '1056 80 96 96|1043 78 96 96|1051 84 97 97|1056 93 96 96|1056 80 95 95') {
+            throw 'Verified difficulty camera projection changed'
+        }
+    }
 } finally {
     Pop-Location
 }
