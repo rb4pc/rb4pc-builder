@@ -247,6 +247,13 @@ aspect. With matching aspects it is 1. The RB4PC rectangle probe uses
 that matching-aspect case, so changing width or height preserves the
 panel center when the offsets stay fixed.
 
+The native copy routine at `0x437c90` preserves both projection
+pairs when duplicating the scene instance. In the projection call
+at `0x6b80ab`, the four outputs flow through `0x41a7e0` to
+`0x3d8990`. That routine compares and stores the four floats
+at offsets `0x1c` through `0x28` of the destination and calls
+the associated update routine only when they change.
+
 In extracted layout records, the draw-order candidate is at tag +4.
 The projection candidate occupies tag +12 through tag +27. The
 difficulty record contains four default floats there, while the
