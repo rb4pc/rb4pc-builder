@@ -5,6 +5,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
+#include <locale>
+#include <sstream>
 #include <stdexcept>
 
 namespace rb4pc::runtime {
@@ -42,6 +45,82 @@ std::optional<HighwayArtwork> load_highway_artwork(const ArchiveFileSystem& arch
         }
     }
     return artwork;
+}
+
+std::optional<DecodedArtwork> load_static_gameplay_scene(const ArchiveFileSystem& archive) {
+    constexpr std::string_view mesh_path = "pc/songs_download/catalog/gameplay/scene_mesh.txt";
+    constexpr std::string_view material_path = "pc/songs_download/catalog/gameplay/scene_material.png";
+    if (!archive.contains(mesh_path) && !archive.contains(material_path)) return std::nullopt;
+    const auto size = archive.file_size(mesh_path);
+    if (!size || *size > 512 * 1024)
+        throw std::runtime_error("Missing or oversized static scene mesh: " + std::string(mesh_path));
+    const auto bytes = archive.read(mesh_path, 0, static_cast<std::size_t>(*size));
+    std::istringstream input(std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+    input.imbue(std::locale::classic());
+    std::size_t vertices = 0, triangles = 0;
+    std::string signature;
+    if (!(input >> signature >> vertices >> triangles) || signature != "RB4PC-STATIC-MESH-1" ||
+        vertices < 3 || vertices > 4096 || triangles < 1 || triangles > 8192)
+        throw std::runtime_error("Invalid static scene mesh header");
+    const auto texture = decode_artwork_texture(archive, material_path);
+    constexpr int width = 180, height = 160;
+    DecodedArtwork image{width, height, std::vector<std::uint32_t>(width * height)};
+    std::vector<double> depths(width * height, std::numeric_limits<double>::infinity());
+    struct Vertex { double x, y, depth, u, v; };
+    std::vector<Vertex> points;
+    points.reserve(vertices);
+    for (std::size_t i = 0; i < vertices; ++i) {
+        double x, y, z, u, v;
+        if (!(input >> x >> y >> z >> u >> v) ||
+            !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z) ||
+            std::abs(x) > 10000 || std::abs(y) > 10000 || std::abs(z) > 10000 ||
+            !(u >= 0 && u <= 1 && v >= 0 && v <= 1))
+            throw std::runtime_error("Invalid static scene mesh vertex");
+        // Fixed orthographic test camera. Rotate around the vertical axis
+        // and then tilt the camera so the ground plane has visible depth.
+        const auto forward = -0.342 * x + 0.940 * z;
+        points.push_back({90 + 0.940 * x + 0.342 * z, 80 - 0.6 * forward - 0.8 * y,
+                          0.8 * forward - 0.6 * y, u, v});
+    }
+    const auto edge = [](const Vertex& a, const Vertex& b, double x, double y) {
+        return (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x);
+    };
+    for (std::size_t i = 0; i < triangles; ++i) {
+        std::size_t ia, ib, ic;
+        if (!(input >> ia >> ib >> ic) || ia >= vertices || ib >= vertices || ic >= vertices)
+            throw std::runtime_error("Invalid static scene mesh triangle");
+        const auto& a = points[ia];
+        const auto& b = points[ib];
+        const auto& c = points[ic];
+        const auto area = edge(a, b, c.x, c.y);
+        if (std::abs(area) < 0.000001) continue;
+        const int left = std::max(0, static_cast<int>(std::floor(std::min({a.x, b.x, c.x}))));
+        const int right = std::min(width - 1, static_cast<int>(std::ceil(std::max({a.x, b.x, c.x}))));
+        const int top = std::max(0, static_cast<int>(std::floor(std::min({a.y, b.y, c.y}))));
+        const int bottom = std::min(height - 1, static_cast<int>(std::ceil(std::max({a.y, b.y, c.y}))));
+        for (int y = top; y <= bottom; ++y) {
+            for (int x = left; x <= right; ++x) {
+                const auto wa = edge(b, c, x + 0.5, y + 0.5) / area;
+                const auto wb = edge(c, a, x + 0.5, y + 0.5) / area;
+                const auto wc = 1 - wa - wb;
+                if (wa < 0 || wb < 0 || wc < 0) continue;
+                const auto index = static_cast<std::size_t>(y * width + x);
+                const auto depth = wa * a.depth + wb * b.depth + wc * c.depth;
+                if (depth >= depths[index]) continue;
+                const auto u = std::clamp(wa * a.u + wb * b.u + wc * c.u, 0.0, 1.0);
+                const auto v = std::clamp(wa * a.v + wb * b.v + wc * c.v, 0.0, 1.0);
+                const auto tx = static_cast<unsigned>(u * (texture.width - 1));
+                const auto ty = static_cast<unsigned>(v * (texture.height - 1));
+                const auto color = texture.pixels[ty * texture.width + tx];
+                if (color >> 24) {
+                    image.pixels[index] = color;
+                    depths[index] = depth;
+                }
+            }
+        }
+    }
+    if (input >> signature) throw std::runtime_error("Unexpected static scene mesh data");
+    return image;
 }
 
 HighwayRenderStats render_note_highway(

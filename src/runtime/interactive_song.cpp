@@ -218,6 +218,7 @@ InteractiveSongResult run_interactive_song(
     FiveFretSession session(std::move(chart), default_xinput_five_fret_profile(), !duo && fail_on_empty,
                             instrument == FiveFretInstrument::drums);
     std::optional<HighwayArtwork> highway_artwork;
+    std::optional<DecodedArtwork> static_scene;
     std::optional<GameplayHudArtwork> hud_artwork;
     std::optional<GameplayEffects> effects;
     std::array<std::optional<double>, 5> hit_effect_started;
@@ -227,6 +228,7 @@ InteractiveSongResult run_interactive_song(
         if (std::filesystem::exists(header)) {
             const auto archive = ArchiveFileSystem::mount(header);
             highway_artwork = load_highway_artwork(archive);
+            static_scene = load_static_gameplay_scene(archive);
             constexpr std::string_view curves = "pc/songs_download/catalog/gameplay/curves.txt";
             constexpr std::string_view flash = "pc/songs_download/catalog/gameplay/hit_flash.png_pc";
             if (archive.contains(curves))
@@ -1008,6 +1010,7 @@ InteractiveSongResult run_interactive_song(
             }
             static_cast<void>(session.render(framebuffer, 0.15, 2.0,
                 highway_artwork ? &*highway_artwork : nullptr, hit_effect ? &*hit_effect : nullptr));
+            if (static_scene && !duo) render_artwork(framebuffer, *static_scene, 940, 245, 180, 160);
             if (instrument == FiveFretInstrument::drums)
                 render_text(framebuffer, "DRUMS  KICK R Y B G  /  CONFIGURED PAD KEYS", 24, 690, 0xfff4f6f8, 2);
             if (practice) {

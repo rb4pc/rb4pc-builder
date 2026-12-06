@@ -17,6 +17,8 @@ struct HighwayArtwork {
 
 [[nodiscard]] std::optional<HighwayArtwork> load_highway_artwork(const ArchiveFileSystem& archive);
 
+[[nodiscard]] std::optional<DecodedArtwork> load_static_gameplay_scene(const ArchiveFileSystem& archive);
+
 struct HighwayHitEffect {
     const DecodedArtwork& texture;
     std::array<std::uint8_t, 5> intensity;
