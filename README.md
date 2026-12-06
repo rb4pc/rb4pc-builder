@@ -16,6 +16,23 @@ game content. RB4PC Builder is not yet a complete Rock Band 4 PC port.
   <strong><a href="https://github.com/rb4pc/rb4pc-builder/wiki">Open the RB4PC Builder Wiki</a></strong>
 </p>
 
+## Port Progress
+
+**Estimated progress toward a complete PC port: ~35%.** This is a milestone
+estimate. Physical Stratocaster and reconnection validation are outside its scope.
+
+| Component | Status | Current coverage |
+| --- | --- | --- |
+| Builder GUI and PC archive inspection | Working | Opens supported PC files and HDR/ARK sets. The File Viewer supports browsing, preview, and extraction. |
+| Song conversion | Verified on samples | Writes supported PC song assets, including native chart and metadata files. Validation covers selected songs. |
+| Gameplay runtime | Verified on samples | Supports full songs, difficulty selection, results, practice, and calibration. Gameplay tests use keyboard and simulated GIP input. |
+| Texture and interface conversion | In progress | Converts verified PS4 texture families and reads selected converted UI assets. Broader format and screen coverage is pending. |
+| Stage conversion | In progress | Industrial and Basement run in the PC runtime. Spotlight playback and materials have been tested locally, including a visual comparison of Industrial with the PS4 version. |
+| Full PS4-to-PC game build | In progress | Builds PC HDR/ARK archives for selected assets. Full archive conversion and the boot-to-gameplay flow for the original game are pending. |
+
+See the [project wiki](https://github.com/rb4pc/rb4pc-builder/wiki) for milestone
+history and technical details.
+
 ## Using the Builder GUI
 
 ### 1. Open the Builder
