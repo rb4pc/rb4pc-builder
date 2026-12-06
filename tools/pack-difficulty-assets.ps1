@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory)][string]$Builder,
     [Parameter(Mandatory)][string]$Output,
     [switch]$FullInterface,
+    [switch]$FullGameplay,
     [ValidatePattern('^[A-Za-z0-9_.-]+\z')][string[]]$CoveredSong = @()
 )
 
@@ -11,6 +12,8 @@ $source = (Resolve-Path -LiteralPath $Assets).Path
 $builderPath = (Resolve-Path -LiteralPath $Builder).Path
 $outputPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
 if (Test-Path -LiteralPath $outputPath) { throw "Output already exists: $outputPath" }
+
+if ($FullGameplay) { $FullInterface = $true }
 
 $shared = @(
     'fonts/nobel_regular_32/atlas.png'
@@ -36,6 +39,19 @@ if ($FullInterface) {
     $screens.catalog += @($CoveredSong | ForEach-Object { "covers/$_.png_pc" })
 } elseif ($CoveredSong.Count) {
     throw 'CoveredSong requires FullInterface'
+}
+if ($FullGameplay) {
+    $screens.gameplay = @(
+        'gameplay/track_surface.png_pc'
+        'gameplay/fret_target.png_pc'
+        'gameplay/performance_meter.png'
+        'gameplay/multiplier.png_pc'
+        'gameplay/overdrive_meter.png_pc'
+        'gameplay/curves.txt'
+        'gameplay/hit_flash.png_pc'
+        'gameplay/scene_mesh.txt'
+        'gameplay/scene_material.png'
+    )
 }
 foreach ($panel in 'catalog', 'difficulty') {
     $descriptor = Join-Path $source "$panel.panel"
