@@ -17,12 +17,18 @@ struct HighwayArtwork {
 
 [[nodiscard]] std::optional<HighwayArtwork> load_highway_artwork(const ArchiveFileSystem& archive);
 
+struct HighwayHitEffect {
+    const DecodedArtwork& texture;
+    std::array<std::uint8_t, 5> intensity;
+};
+
 struct HighwayRenderOptions {
     double current_seconds = 0;
     double past_window_seconds = 0.15;
     double future_window_seconds = 2.0;
     bool drums = false;
     const HighwayArtwork* artwork = nullptr;
+    const HighwayHitEffect* hit_effect = nullptr;
 };
 
 struct HighwayRenderStats {

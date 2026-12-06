@@ -21,7 +21,7 @@ struct DecodedArtwork {
                                                      std::size_t mip_level = 0);
 void render_artwork(SoftwareFramebuffer& framebuffer, const DecodedArtwork& artwork,
                     std::uint32_t x, std::uint32_t y,
-                    std::uint32_t width, std::uint32_t height);
+                    std::uint32_t width, std::uint32_t height, std::uint8_t opacity = 255);
 
 struct AtlasGlyph {
     std::uint32_t x, y, width, height;

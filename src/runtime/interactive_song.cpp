@@ -21,7 +21,9 @@
 #include <numbers>
 #include <mutex>
 #include <iostream>
+#include <locale>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -34,6 +36,63 @@ struct GameplayHudArtwork {
     DecodedArtwork multiplier;
     DecodedArtwork overdrive;
 };
+
+struct GameplayEffects {
+    using Curve = std::vector<std::pair<double, double>>;
+    DecodedArtwork flash;
+    Curve hit;
+    Curve activation;
+};
+
+GameplayEffects load_gameplay_effects(const ArchiveFileSystem& archive, std::string_view path,
+                                      std::string_view flash) {
+    const auto size = archive.file_size(path);
+    if (!size || !*size || *size > 2048)
+        throw std::runtime_error("Missing or invalid gameplay curves");
+    const auto data = archive.read(path, 0, static_cast<std::size_t>(*size));
+    std::istringstream input(std::string(reinterpret_cast<const char*>(data.data()), data.size()));
+    input.imbue(std::locale::classic());
+    std::string token;
+    if (!(input >> token) || token != "RB4PC-GAMEPLAY-CURVES-1")
+        throw std::runtime_error("Invalid gameplay curve signature");
+    const auto read_curve = [&](std::string_view label) {
+        unsigned count = 0;
+        if (!(input >> token >> count) || token != label || count < 2 || count > 32)
+            throw std::runtime_error("Invalid gameplay curve: " + std::string(label));
+        GameplayEffects::Curve curve;
+        for (unsigned i = 0; i < count; ++i) {
+            double time = 0, gain = 0;
+            if (!(input >> time >> gain) || !std::isfinite(time) || !std::isfinite(gain) ||
+                time < 0 || time > 3 || gain < 0 || gain > 1 ||
+                (i == 0 ? time != 0 : time <= curve.back().first))
+                throw std::runtime_error("Invalid gameplay key: " + std::string(label));
+            curve.emplace_back(time, gain);
+        }
+        if (curve.back().second != 0) throw std::runtime_error("Gameplay pulse must end at zero");
+        return curve;
+    };
+    auto hit = read_curve("hit");
+    auto activation = read_curve("overdrive");
+    if (input >> token) throw std::runtime_error("Unexpected gameplay curve data");
+    auto texture = decode_artwork_texture(archive, flash);
+    for (auto& pixel : texture.pixels) {
+        const auto alpha = ((pixel >> 24) * ((pixel >> 16) & 255U)) / 255U;
+        pixel = (alpha << 24) | 0xffffffU;
+    }
+    return {std::move(texture), std::move(hit), std::move(activation)};
+}
+
+std::uint8_t effect_intensity(const GameplayEffects::Curve& curve,
+                              const std::optional<double>& started, double now) {
+    if (!started) return 0;
+    const auto elapsed = now - *started;
+    if (elapsed < 0 || elapsed >= curve.back().first) return 0;
+    const auto next = std::upper_bound(curve.begin(), curve.end(), elapsed,
+        [](double time, const auto& key) { return time < key.first; });
+    const auto& [begin, first] = *(next - 1);
+    const auto& [end, last] = *next;
+    return static_cast<std::uint8_t>(std::lround(255 * std::lerp(first, last, (elapsed - begin) / (end - begin))));
+}
 
 const char* instrument_track(FiveFretInstrument instrument) {
     switch (instrument) {
@@ -160,11 +219,18 @@ InteractiveSongResult run_interactive_song(
                             instrument == FiveFretInstrument::drums);
     std::optional<HighwayArtwork> highway_artwork;
     std::optional<GameplayHudArtwork> hud_artwork;
+    std::optional<GameplayEffects> effects;
+    std::array<std::optional<double>, 5> hit_effect_started;
+    std::optional<double> activation_effect_started;
     if (instrument == FiveFretInstrument::guitar) {
         const auto header = profile_file("catalog_pc.hdr");
         if (std::filesystem::exists(header)) {
             const auto archive = ArchiveFileSystem::mount(header);
             highway_artwork = load_highway_artwork(archive);
+            constexpr std::string_view curves = "pc/songs_download/catalog/gameplay/curves.txt";
+            constexpr std::string_view flash = "pc/songs_download/catalog/gameplay/hit_flash.png_pc";
+            if (archive.contains(curves))
+                effects = load_gameplay_effects(archive, curves, flash);
             constexpr std::string_view performance = "pc/songs_download/catalog/gameplay/performance_meter.png";
             constexpr std::string_view multiplier = "pc/songs_download/catalog/gameplay/multiplier.png_pc";
             constexpr std::string_view overdrive = "pc/songs_download/catalog/gameplay/overdrive_meter.png_pc";
@@ -831,7 +897,15 @@ InteractiveSongResult run_interactive_song(
                 const auto multiplier_before = session.gameplay().multiplier();
                 const auto sustain_before = session.sustain_score();
                 const auto bonus_before = session.overdrive().bonus_score;
+                const auto activations_before = session.overdrive().activations;
                 const auto frame = step(seconds, controller);
+                if (effects && session.overdrive().activations > activations_before)
+                    activation_effect_started = frame.gameplay_seconds;
+                if (effects && frame.hit) {
+                    const auto mask = session.gameplay().chart().chords[frame.hit->chord_index].lane_mask;
+                    for (std::size_t lane = 0; lane < hit_effect_started.size(); ++lane)
+                        if (mask & (1U << lane)) hit_effect_started[lane] = frame.gameplay_seconds;
+                }
                 if (!first_overdrive_activation_seconds && session.overdrive().activations != 0)
                     first_overdrive_activation_seconds = frame.gameplay_seconds;
                 const auto& overdrive = session.overdrive();
@@ -926,7 +1000,14 @@ InteractiveSongResult run_interactive_song(
             const auto& overdrive = session.overdrive();
             if (!shared_window) pause_audio.store(session.paused());
 
-            static_cast<void>(session.render(framebuffer, 0.15, 2.0, highway_artwork ? &*highway_artwork : nullptr));
+            std::optional<HighwayHitEffect> hit_effect;
+            if (effects) {
+                hit_effect.emplace(HighwayHitEffect{effects->flash, {}});
+                for (std::size_t lane = 0; lane < hit_effect_started.size(); ++lane)
+                    hit_effect->intensity[lane] = effect_intensity(effects->hit, hit_effect_started[lane], session.seconds());
+            }
+            static_cast<void>(session.render(framebuffer, 0.15, 2.0,
+                highway_artwork ? &*highway_artwork : nullptr, hit_effect ? &*hit_effect : nullptr));
             if (instrument == FiveFretInstrument::drums)
                 render_text(framebuffer, "DRUMS  KICK R Y B G  /  CONFIGURED PAD KEYS", 24, 690, 0xfff4f6f8, 2);
             if (practice) {
@@ -986,6 +1067,10 @@ InteractiveSongResult run_interactive_song(
             if (energy_width != 0)
                 fill_rect(framebuffer, {20, hud_artwork ? 90U : 87U, energy_width, hud_artwork ? 4U : 9U},
                           overdrive.active ? 0xffffe49f : 0xffffa940);
+            if (effects) {
+                const auto pulse = effect_intensity(effects->activation, activation_effect_started, session.seconds());
+                if (pulse) render_artwork(framebuffer, effects->flash, 20, 83, 160, 18, pulse);
+            }
             fill_rect(framebuffer, {99, 87, 2, 9}, 0xfff0f2f5);
             render_text(framebuffer, config.no_fail ? "PERFORMANCE (NO FAIL)" : "PERFORMANCE", 20, 154, 0xfff0f2f5, 2);
             fill_rect(framebuffer, {20, 175, 160, 9}, 0xff424b5c);

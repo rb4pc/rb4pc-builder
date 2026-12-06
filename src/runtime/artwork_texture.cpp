@@ -214,7 +214,7 @@ DecodedArtwork decode_artwork_texture(const ArchiveFileSystem& archive, std::str
 
 void render_artwork(SoftwareFramebuffer& framebuffer, const DecodedArtwork& artwork,
                     std::uint32_t x, std::uint32_t y,
-                    std::uint32_t width, std::uint32_t height) {
+                    std::uint32_t width, std::uint32_t height, std::uint8_t opacity) {
     if (artwork.width == 0 || artwork.height == 0 || artwork.pixels.empty() || width == 0 || height == 0)
         return;
     const auto clipped_width = std::min(width, framebuffer.width() > x ? framebuffer.width() - x : 0U);
@@ -225,7 +225,9 @@ void render_artwork(SoftwareFramebuffer& framebuffer, const DecodedArtwork& artw
         for (std::uint32_t destination_x = 0; destination_x < clipped_width; ++destination_x) {
             const auto source_x = static_cast<std::uint32_t>(
                 static_cast<std::uint64_t>(destination_x) * artwork.width / width);
-            const auto source = artwork.pixels[static_cast<std::size_t>(source_y) * artwork.width + source_x];
+            const auto texel = artwork.pixels[static_cast<std::size_t>(source_y) * artwork.width + source_x];
+            const auto alpha = (texel >> 24) * opacity / 255;
+            const auto source = (texel & 0xffffffU) | (alpha << 24);
             const auto index = static_cast<std::size_t>(y + destination_y) * framebuffer.width() + x + destination_x;
             const auto pixel = composite_artwork_pixel(source, framebuffer.pixels()[index]);
             framebuffer.set_pixel(x + destination_x, y + destination_y, pixel);

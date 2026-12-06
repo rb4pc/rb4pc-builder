@@ -171,8 +171,8 @@ FiveFretFrameResult FiveFretSession::step_to(double transport_seconds, const Con
     return step(transport_seconds - clock_.seconds(), controller);
 }
 
-HighwayRenderStats FiveFretSession::render(SoftwareFramebuffer& framebuffer, double past_window, double future_window, const HighwayArtwork* artwork) const {
-    return render_note_highway(framebuffer, gameplay_.chart(), {clock_.seconds(), past_window, future_window, drums_, artwork});
+HighwayRenderStats FiveFretSession::render(SoftwareFramebuffer& framebuffer, double past_window, double future_window, const HighwayArtwork* artwork, const HighwayHitEffect* effect) const {
+    return render_note_highway(framebuffer, gameplay_.chart(), {clock_.seconds(), past_window, future_window, drums_, artwork, effect});
 }
 
 const FiveFretGameplay& FiveFretSession::gameplay() const { return gameplay_; }

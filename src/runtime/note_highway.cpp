@@ -70,6 +70,14 @@ HighwayRenderStats render_note_highway(
                            hit_y > 8 ? hit_y - 8 : 0, lane_width - 1, 18);
     }
 
+    if (options.hit_effect) {
+        for (std::uint32_t lane = 0; lane < options.hit_effect->intensity.size(); ++lane) {
+            const auto opacity = options.hit_effect->intensity[lane];
+            if (opacity)
+                render_artwork(fb, options.hit_effect->texture, highway_x + lane * lane_width + 1,
+                               hit_y > 12 ? hit_y - 12 : 0, lane_width - 1, 24, opacity);
+        }
+    }
     const auto y_for_time = [&](double seconds) {
         const auto delta = seconds - options.current_seconds;
         const auto pixels = delta >= 0
