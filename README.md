@@ -4,22 +4,25 @@
 
 # RB4PC Builder
 
-RB4PC Builder is an experimental clean-room project for developing independent
-PC tools and runtime components compatible with assets supplied by users from
-their own legally obtained copy of Rock Band 4.
+RB4PC Builder is a community project working toward running Rock Band 4 natively on PC, without using any emulation or traditional recompilation.
+We’re building our own tools and runtime, one part at a time. Today you can
+browse supported archives, work with song files, and try selected assets in the
+PC runtime.
 
-The project does **not** include or distribute game executables, songs, console
-libraries, original HDR/ARK archives, encryption keys, or other proprietary
-game content. RB4PC Builder is not yet a complete Rock Band 4 PC port.
+You’ll need your own PS4 copy of Rock Band 4. The project ships
+its own tools. Game executables, songs, console libraries, HDR/ARK files,
+encryption keys, and other original game content come from your copy.
+A complete PC build is still in development.
 
 <p align="center">
   <strong><a href="https://github.com/rb4pc/rb4pc-builder/wiki">Open the RB4PC Builder Wiki</a></strong>
 </p>
 
-## Port Progress
+## Where things stand
 
-**Estimated progress toward a complete PC port: ~35%.** This is a milestone
-estimate. Physical instrument and reconnection validation are outside its scope.
+We estimate we’re about **35% of the way to a complete PC port**, based on the
+milestones we’ve reached. Physical instrument and reconnection testing are
+tracked separately.
 
 | Component | Status | Current coverage |
 | --- | --- | --- |
@@ -33,39 +36,37 @@ estimate. Physical instrument and reconnection validation are outside its scope.
 See the [project wiki](https://github.com/rb4pc/rb4pc-builder/wiki) for milestone
 history and technical details.
 
-## Using the Builder GUI
+## Getting started with the Builder
 
 ### 1. Open the Builder
 
-Run `RB4PCBuilderGUI.exe`. The main window provides buttons for opening PC
-files and folders and a **Tools** menu containing the available catalogs and
-audits.
+Double-click `RB4PCBuilderGUI.exe` to get started. The main window lets you open
+PC files or folders. Look in **Tools** for catalogs and more detailed checks.
 
-The Windows release package contains only `RB4PCBuilderGUI.exe` and the iconless CLI `RB4PCBuilder.exe`; the other executables produced by development builds are optional diagnostic tools and are excluded from the package.
+The Windows package includes the GUI and `RB4PCBuilder.exe` for command-line use.
+Development builds also produce optional diagnostic tools.
 
-Current GUI inspection workflows accept PC-named ForgeTool output, validated
-`*_pc.hdr` files, and folders containing PC HDR/ARK sets. Inputs named `_ps4`
-are intentionally rejected because general direct PS4 conversion is not yet
-supported.
+For browsing, start with supported PC-format ForgeTool output or a PC HDR/ARK
+set. The open buttons accept PC-format inputs. General PS4 archive conversion
+is still in development.
 
-### 2. Open a PC file
+### 2. Open a PC archive
 
-Select **Open File** and choose a supported PC file. When an HDR is selected,
-the Builder verifies its PC filename, version-10 structure, path-hash index,
-declared ARK volumes, and record table. The original file is not modified.
+Click **Open a Package or Archive...** and choose a supported PC file. If you
+choose an HDR, the Builder checks its structure, path index, and declared ARK
+volumes before opening it. Your source files stay intact.
 
-### 3. Open a PC folder
+### 3. Open a folder
 
-Select **Open Folder** and choose a directory containing PC-format files or
-HDR/ARK sets. Catalog tools can scan the selected directory recursively.
+Click **Open a Folder…** and pick a folder with PC-format files or HDR/ARK sets.
+The catalog tools can look through its subfolders too.
 
-Keyboard access is available for the current GUI workflows: `Ctrl+O` opens a PC
-HDR, `Ctrl+L` clears the selected source, and the File Viewer supports `Ctrl+F`,
-`Enter`, `Ctrl+E`, and `Ctrl+C` for search, preview, extraction, and copying the
-selected internal path. See the Wiki for the complete guide.
+Use `Ctrl+O` to open a PC HDR or `Ctrl+L` to clear the selected source. In the
+File Viewer, use `Ctrl+F` to search, `Enter` to preview, `Ctrl+E` to extract, and
+`Ctrl+C` to copy the selected path.
 
-Keep original game data in a separate, backed-up folder. Save reports and other
-output to a different location whenever possible.
+Keep a backup of your original game files and choose a separate folder for the
+Builder’s reports and output.
 
 ### 4. Convert a supported PS4 texture
 
@@ -325,12 +326,11 @@ counts, no required record is unreadable, and metadata evidence classification
 is complete. Publication is transactional and does not overwrite an existing
 audit.
 
-### 15. Read warnings correctly
+### 15. What a warning means
 
-A warning or an `unknown` classification does not automatically mean a file is
-damaged. It means the current implementation cannot safely confirm that
-structure. Preserve the JSON report when opening an issue, but never attach
-copyrighted game files or extracted proprietary payloads.
+If the Builder shows a warning or marks a file as `unknown`, it couldn’t confirm
+the file’s structure. If you open an issue, attach the JSON report and describe
+what you were trying to do. Keep the game files and extracted assets private.
 
 ## Documentation
 
